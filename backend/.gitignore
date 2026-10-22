@@ -1,0 +1,15 @@
+# Environment
+.env
+
+# Build output
+/bin/
+/tmp/
+
+# Go
+*.exe
+*.test
+*.out
+
+# IDE
+.vscode/
+.idea/
