@@ -25,7 +25,7 @@ func setupTestRouter() (*gin.Engine, *config.Config) {
 		JWTSecret:      "test-jwt-secret-xyz",
 		AllowedOrigins: "http://localhost:5173,http://localhost:3000",
 	}
-	return router.New(cfg), cfg
+	return router.New(cfg, nil), cfg
 }
 
 func TestCORS_PreflightOptions(t *testing.T) {
