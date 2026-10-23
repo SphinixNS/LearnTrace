@@ -1,23 +1,81 @@
 package router
 
 import (
+	"net/http"
+
+	"backend/internal/config"
 	"backend/internal/handler"
+	"backend/internal/middleware"
+	"backend/internal/response"
 
 	"github.com/gin-gonic/gin"
 )
 
-// New membuat dan mengembalikan instance router Gin yang sudah terpasang semua route.
-func New() *gin.Engine {
+// New membuat dan mengembalikan instance router Gin yang sudah terpasang semua middleware dan route.
+func New(cfg *config.Config) *gin.Engine {
 	r := gin.Default()
 
-	// Grup route untuk API versi 1 (nanti bisa ditambah /v2, dst.)
+	// Pasang middleware CORS secara global
+	r.Use(middleware.CORS(cfg.AllowedOrigins))
+
+	// Seragamkan respons untuk rute yang tidak ditemukan (404 Not Found)
+	r.NoRoute(func(c *gin.Context) {
+		response.Error(c, http.StatusNotFound, "Rute tidak ditemukan", "ROUTE_NOT_FOUND")
+	})
+
+	// Route publik di luar /api
+	r.GET("/ping", handler.Ping)
+
+	// Grup route untuk API versi 1
 	api := r.Group("/api/v1")
 	{
+		// Rute publik
 		api.GET("/ping", handler.Ping)
-	}
 
-	// Route di luar /api (misal health check)
-	r.GET("/ping", handler.Ping)
+		// Grup rute terproteksi (memerlukan token JWT)
+		protected := api.Group("/protected")
+		protected.Use(middleware.Authenticate(cfg.JWTSecret))
+		{
+			// Dapat diakses oleh semua peran yang berhasil login
+			protected.GET("/profile", func(c *gin.Context) {
+				claims, _ := c.Get(middleware.ContextClaims)
+				response.Success(c, http.StatusOK, "Profil berhasil diakses", claims)
+			})
+
+			// Khusus peran Admin
+			adminGroup := protected.Group("/admin")
+			adminGroup.Use(middleware.RequireRoles("admin"))
+			{
+				adminGroup.GET("/dashboard", func(c *gin.Context) {
+					response.Success(c, http.StatusOK, "Selamat datang di dashboard Admin", gin.H{
+						"role": "admin",
+					})
+				})
+			}
+
+			// Khusus peran Guru (atau Admin)
+			teacherGroup := protected.Group("/teacher")
+			teacherGroup.Use(middleware.RequireRoles("teacher", "admin"))
+			{
+				teacherGroup.GET("/dashboard", func(c *gin.Context) {
+					response.Success(c, http.StatusOK, "Selamat datang di dashboard Guru", gin.H{
+						"role": c.GetString(middleware.ContextUserRole),
+					})
+				})
+			}
+
+			// Khusus peran Siswa
+			studentGroup := protected.Group("/student")
+			studentGroup.Use(middleware.RequireRoles("student"))
+			{
+				studentGroup.GET("/dashboard", func(c *gin.Context) {
+					response.Success(c, http.StatusOK, "Selamat datang di dashboard Siswa", gin.H{
+						"role": "student",
+					})
+				})
+			}
+		}
+	}
 
 	return r
 }

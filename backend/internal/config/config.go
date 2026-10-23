@@ -17,6 +17,9 @@ type Config struct {
 	DBUser     string
 	DBPassword string
 	DBName     string
+
+	JWTSecret      string
+	AllowedOrigins string
 }
 
 // Load memuat konfigurasi dari file .env (kalau ada) dan environment variable.
@@ -36,6 +39,9 @@ func Load() *Config {
 		DBUser:     getEnv("DB_USER", "root"),
 		DBPassword: getEnv("DB_PASSWORD", ""),
 		DBName:     getEnv("DB_NAME", "db_learntrace"),
+
+		JWTSecret:      getEnv("JWT_SECRET", "learntrace-secret-key-change-in-prod"),
+		AllowedOrigins: getEnv("ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:3000"),
 	}
 }
 
