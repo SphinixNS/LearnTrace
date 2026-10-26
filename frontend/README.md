@@ -1,35 +1,25 @@
-# React + TypeScript + Vite
+# LearnTrace Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+React + Vite + Tailwind CSS dengan source JavaScript/JSX.
 
-Currently, two official plugins are available:
+## Menjalankan
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
-
-Note: This will impact Vite dev & build performances.
-You can also try [the experimental native React Compiler support in plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react/README.md#rust-react-compiler) by using `compiler: true` in the plugin options instead of using the Babel plugin.
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+npm install
+npm run dev
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+## Pratinjau komponen
+
+Halaman `src/pages/UiPreview.jsx` menampilkan seluruh komponen, varian, dan state M0-13. Halaman ini aktif saat development, atau saat membuka `?preview=1`. Halaman tersebut bukan rute produksi dan perlu dipindahkan ke route khusus development ketika router ditambahkan.
+
+## Skrip
+
+- `npm run dev` — menjalankan Vite
+- `npm run build` — build produksi
+- `npm run lint` — menjalankan Oxlint
+- `npm run preview` — melihat hasil build
+
+## Token desain
+
+Semua token warna, font, ukuran teks, radius, tinggi input, bayangan, dan z-index didefinisikan di `tailwind.config.js`. Warna utama LearnTrace adalah `#153b2e` dan `#176b4a`; heading memakai Manrope dan body memakai DM Sans.
