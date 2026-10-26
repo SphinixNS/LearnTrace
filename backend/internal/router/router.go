@@ -18,17 +18,23 @@ import (
 // New membuat dan mengembalikan instance router Gin dengan ketergantungan database.
 func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	var authHandler *handler.AuthHandler
+	var adminHandler *handler.AdminHandler
+
 	if db != nil {
 		userRepo := repository.NewUserRepository(db)
 		authService := service.NewAuthService(userRepo, cfg.JWTSecret, 24*time.Hour)
 		authHandler = handler.NewAuthHandler(authService)
+
+		adminRepo := repository.NewAdminRepository(db)
+		adminService := service.NewAdminService(adminRepo)
+		adminHandler = handler.NewAdminHandler(adminService)
 	}
 
-	return NewWithHandler(cfg, authHandler)
+	return NewWithHandler(cfg, authHandler, adminHandler)
 }
 
 // NewWithHandler membuat instance router Gin dengan authHandler yang di-inject langsung (berguna untuk testing).
-func NewWithHandler(cfg *config.Config, authHandler *handler.AuthHandler) *gin.Engine {
+func NewWithHandler(cfg *config.Config, authHandler *handler.AuthHandler, adminHandler *handler.AdminHandler) *gin.Engine {
 	r := gin.Default()
 
 	// Pasang middleware CORS secara global
@@ -70,11 +76,15 @@ func NewWithHandler(cfg *config.Config, authHandler *handler.AuthHandler) *gin.E
 			adminGroup := protected.Group("/admin")
 			adminGroup.Use(middleware.RequireRoles("admin"))
 			{
-				adminGroup.GET("/dashboard", func(c *gin.Context) {
-					response.Success(c, http.StatusOK, "Selamat datang di dashboard Admin", gin.H{
-						"role": "admin",
+				if adminHandler != nil {
+					adminGroup.GET("/dashboard", adminHandler.GetDashboard)
+				} else {
+					adminGroup.GET("/dashboard", func(c *gin.Context) {
+						response.Success(c, http.StatusOK, "Selamat datang di dashboard Admin (Stub)", gin.H{
+							"role": "admin",
+						})
 					})
-				})
+				}
 			}
 
 			// Khusus peran Guru (atau Admin)
