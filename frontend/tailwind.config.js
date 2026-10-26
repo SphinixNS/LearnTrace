@@ -1,4 +1,5 @@
 // Token warna, font, ukuran, dan bayangan untuk komponen LearnTrace.
+// Nilai warna mengikuti palet desain LearnTrace (figma make) agar hasil slicing identik.
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,jsx,ts,tsx}'],
@@ -9,18 +10,37 @@ export default {
           DEFAULT: '#176b4a',
           dark: '#153b2e',
           darker: '#0f2a21',
-          soft: '#e6f2ec',
+          hover: '#10563b',
+          soft: '#e7f2ec',
           softer: '#f1f8f4',
         },
-        page: '#f6f8f7',
+        page: '#f5f7f5',
         surface: '#ffffff',
-        line: '#e4e7ec',
-        ink: '#1d2939',
-        muted: '#667085',
+        line: '#dfe6e2',
+        ink: '#17241f',
+        muted: '#697871',
+        dark: '#153b2e',
+        // Tone indikator & status dari design (badge-blue, badge-purple, dst.).
+        blue: {
+          DEFAULT: '#356987',
+          soft: '#e7f0f5',
+        },
+        purple: {
+          DEFAULT: '#67558b',
+          soft: '#efeaf6',
+        },
+        amber: {
+          DEFAULT: '#95611c',
+          soft: '#faf0dc',
+        },
+        pink: {
+          DEFAULT: '#9b4660',
+          soft: '#f7e6eb',
+        },
         danger: {
-          DEFAULT: '#b42318',
+          DEFAULT: '#a6463f',
           dark: '#8f1c12',
-          soft: '#fef3f2',
+          soft: '#fdf2f4',
         },
         info: {
           DEFAULT: '#1a63c2',
@@ -86,6 +106,7 @@ export default {
         // PERKIRAAN: bayangan kartu sengaja sangat tipis.
         card: '0 1px 2px 0 rgb(21 59 46 / 0.04)',
         modal: '0 16px 40px -16px rgb(21 59 46 / 0.18)', // PERKIRAAN.
+        panel: '0 16px 40px rgba(21, 59, 46, 0.1)',
       },
       zIndex: {
         modal: '50',
