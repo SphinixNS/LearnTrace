@@ -32,6 +32,28 @@ func (m *mockUserRepository) FindByEmail(email string) (*model.User, error) {
 	return user, nil
 }
 
+func (m *mockUserRepository) FindAll(filters repository.UserFilters) ([]model.User, int64, error) {
+	var list []model.User
+	for _, u := range m.users {
+		list = append(list, *u)
+	}
+	return list, int64(len(list)), nil
+}
+
+func (m *mockUserRepository) FindByID(id int64) (*model.User, error) {
+	for _, u := range m.users {
+		if u.ID == id {
+			return u, nil
+		}
+	}
+	return nil, repository.ErrUserNotFound
+}
+
+func (m *mockUserRepository) Update(user *model.User) error {
+	m.users[user.Email] = user
+	return nil
+}
+
 func hashPassword(t *testing.T, password string) string {
 	bytes, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {

@@ -31,6 +31,28 @@ func (m *mockUserRepoForHandler) FindByEmail(email string) (*model.User, error) 
 	return nil, repository.ErrUserNotFound
 }
 
+func (m *mockUserRepoForHandler) FindAll(filters repository.UserFilters) ([]model.User, int64, error) {
+	var list []model.User
+	for _, u := range m.users {
+		list = append(list, *u)
+	}
+	return list, int64(len(list)), nil
+}
+
+func (m *mockUserRepoForHandler) FindByID(id int64) (*model.User, error) {
+	for _, u := range m.users {
+		if u.ID == id {
+			return u, nil
+		}
+	}
+	return nil, repository.ErrUserNotFound
+}
+
+func (m *mockUserRepoForHandler) Update(user *model.User) error {
+	m.users[user.Email] = user
+	return nil
+}
+
 func setupAuthHandlerTest() (*gin.Engine, *mockUserRepoForHandler) {
 	gin.SetMode(gin.TestMode)
 	mockRepo := &mockUserRepoForHandler{
@@ -45,7 +67,7 @@ func setupAuthHandlerTest() (*gin.Engine, *mockUserRepoForHandler) {
 	authService := service.NewAuthService(mockRepo, cfg.JWTSecret, 1*time.Hour)
 	authHandler := handler.NewAuthHandler(authService)
 
-	return router.NewWithHandler(cfg, authHandler), mockRepo
+	return router.NewWithHandler(cfg, authHandler, nil, nil, nil), mockRepo
 }
 
 func hashPassword(t *testing.T, pass string) string {
