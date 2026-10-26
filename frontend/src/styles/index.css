@@ -22,6 +22,29 @@
     @apply font-heading tracking-tight;
   }
 
+  /* Design memakai Manrope untuk seluruh teks tebal. */
+  strong,
+  b {
+    @apply font-heading;
+  }
+
+  /* Gaya dasar tabel dipakai banyak halaman (kartu tabel design). */
+  table {
+    @apply w-full border-collapse text-[10px];
+  }
+
+  th {
+    @apply border-b border-line bg-[#f6f8f7] p-[11px_14px] text-left text-[8px] uppercase tracking-[0.06em] text-muted;
+  }
+
+  td {
+    @apply border-b border-line p-[13px_14px] whitespace-nowrap;
+  }
+
+  tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
   ::selection {
     @apply bg-brand-soft text-brand-dark;
   }
