@@ -1,0 +1,276 @@
+{
+  "info": {
+    "_postman_id": "b6d0c7e2-4f8a-4a16-8f3e-2c9d51a7e004",
+    "name": "LearnTrace API (Sederhana)",
+    "description": "# LearnTrace API — Koleksi Sederhana\n\nKoleksi ini hanya berisi route yang **sudah ada** di backend. Tidak ada variable, tidak ada test otomatis, dan token diisi manual. Tujuannya supaya semua orang di tim bisa memakai tanpa perlu paham Postman lebih dulu.\n\n## Sebelum mulai\n\n1. Nyalakan MySQL, lalu jalankan backend dari folder `backend`:\n\n```\ngo run ./cmd/migrate seed    # sekali saja, kalau database belum ada datanya\ngo run ./cmd/server\n```\n\n2. Buka `http://localhost:8080/ping` di browser. Kalau muncul `\"message\":\"pong\"`, server siap.\n\n3. Kalau port backend bukan `8080` (lihat `APP_PORT` di `backend/.env`), ganti angka `8080` di setiap URL request.\n\n## Cara pakai (urut dari atas ke bawah)\n\n1. **Folder 1 — Cek Server**: memastikan backend hidup. Tidak butuh token.\n2. **Folder 2 — Login**: jalankan *Login Admin*. Di tab **Response** akan terlihat `data.token` berupa teks panjang. **Salin seluruh token tersebut.**\n3. **Folder 3 — Butuh Token**: request di folder ini sudah punya header:\n\n```\nAuthorization: Bearer TEMPEL_TOKEN_DISINI\n```\n\nGanti tulisan `TEMPEL_TOKEN_DISINI` dengan token yang Anda salin tadi (kata `Bearer` dan satu spasi di depannya jangan dihapus).\n\n4. **Folder 4 — Uji Error**: untuk melihat bentuk respons gagal. Tidak butuh token.\n\n## Akun untuk login ke API\n\nDibuat otomatis oleh seeder backend:\n\n| Peran | Email | Password |\n|---|---|---|\n| Admin | `admin@learntrace.test` | `Admin123!` |\n| Guru | `guru@learntrace.test` | `Guru123!` |\n| Siswa | `siswa@learntrace.test` | `Siswa123!` |\n\n> Akun demo di halaman frontend (`admin@learntrace.demo`) **berbeda** dan tidak berlaku untuk API ini. Frontend saat ini masih memakai data tiruan.\n\n## Yang perlu diingat\n\n- Token berlaku 24 jam. Kalau muncul `TOKEN_EXPIRED`, login ulang dan salin token baru.\n- Token admin hanya bisa membuka rute admin. Rute guru butuh token guru, rute siswa butuh token siswa.\n- Format respons selalu sama: `{ \"success\": bool, \"message\": string, \"data\": ..., \"error\": ... }`.\n- Backend belum punya endpoint CRUD. Total hanya 7 route, semuanya ada di koleksi ini.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Cek Server (tanpa token)",
+      "item": [
+        {
+          "name": "1.1 Ping (root)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8080/ping",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["ping"]
+            },
+            "description": "**Tujuan:** memastikan backend hidup.\n\n**Cara pakai:** klik **Send**. Tidak perlu mengisi apa pun.\n\n**Hasil yang diharapkan — 200 OK:**\n\n```json\n{\n  \"success\": true,\n  \"message\": \"pong\",\n  \"data\": { \"status\": \"ok\" }\n}\n```\n\n**Kalau gagal:**\n- `Could not get response` / connection refused → backend belum jalan. Jalankan `go run ./cmd/server` di folder `backend`.\n- Port berbeda → cek `APP_PORT` di `backend/.env`, lalu ganti `8080` pada URL."
+          },
+          "response": []
+        },
+        {
+          "name": "1.2 Ping (API v1)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8080/api/v1/ping",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["api", "v1", "ping"]
+            },
+            "description": "**Tujuan:** sama seperti 1.1, hanya beda path. Dipakai memastikan prefix `/api/v1` juga aktif.\n\n**Cara pakai:** klik **Send**.\n\n**Hasil yang diharapkan — 200 OK:**\n\n```json\n{\n  \"success\": true,\n  \"message\": \"pong\",\n  \"data\": { \"status\": \"ok\" }\n}\n```"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Login (tanpa token)",
+      "item": [
+        {
+          "name": "2.1 Login Admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@learntrace.test\",\n  \"password\": \"Admin123!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "http://localhost:8080/api/v1/auth/login",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["api", "v1", "auth", "login"]
+            },
+            "description": "**Tujuan:** mendapatkan token untuk membuka rute admin.\n\n**Cara pakai:** klik **Send**. Body sudah terisi email dan password admin.\n\n**Hasil yang diharapkan — 200 OK:**\n\n```json\n{\n  \"success\": true,\n  \"message\": \"Login berhasil\",\n  \"data\": {\n    \"token\": \"eyJhbGciOiJIUzI1NiIs... (teks sangat panjang)\",\n    \"must_change_password\": true,\n    \"user\": {\n      \"id\": 1,\n      \"email\": \"admin@learntrace.test\",\n      \"role\": \"admin\",\n      \"name\": \"Administrator\"\n    }\n  }\n}\n```\n\n**Langkah penting:** salin nilai `data.token` (tanpa tanda kutip), lalu tempelkan di header request folder 3 menggantikan tulisan `TEMPEL_TOKEN_DISINI`.\n\n**Kalau gagal:**\n- 401 `INVALID_CREDENTIALS` → email/password salah, atau database belum di-seed. Jalankan `go run ./cmd/migrate seed`.\n- 500 `INTERNAL_SERVER_ERROR` → backend tidak bisa membaca database. Cek `backend/.env` dan pastikan MySQL hidup.\n\n`must_change_password: true` normal untuk akun seed, karena endpoint ganti password belum ada. Abaikan saja."
+          },
+          "response": []
+        },
+        {
+          "name": "2.2 Login Guru",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"guru@learntrace.test\",\n  \"password\": \"Guru123!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "http://localhost:8080/api/v1/auth/login",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["api", "v1", "auth", "login"]
+            },
+            "description": "**Tujuan:** mendapatkan token untuk membuka rute guru.\n\n**Cara pakai:** klik **Send**, lalu salin `data.token` dan tempel di header request folder 3 (ganti `TEMPEL_TOKEN_DISINI`).\n\n**Hasil yang diharapkan — 200 OK:** `data.user.role` berisi `teacher`, dan `data.token` berupa teks panjang."
+          },
+          "response": []
+        },
+        {
+          "name": "2.3 Login Siswa",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"siswa@learntrace.test\",\n  \"password\": \"Siswa123!\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "http://localhost:8080/api/v1/auth/login",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["api", "v1", "auth", "login"]
+            },
+            "description": "**Tujuan:** mendapatkan token untuk membuka rute siswa.\n\n**Cara pakai:** klik **Send**, lalu salin `data.token` dan tempel di header request folder 3 (ganti `TEMPEL_TOKEN_DISINI`).\n\n**Hasil yang diharapkan — 200 OK:** `data.user.role` berisi `student`, dan `data.token` berupa teks panjang."
+          },
+          "response": []
+        },
+        {
+          "name": "2.4 Login dengan password salah",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"admin@learntrace.test\",\n  \"password\": \"password-salah\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "http://localhost:8080/api/v1/auth/login",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["api", "v1", "auth", "login"]
+            },
+            "description": "**Tujuan:** melihat bentuk respons saat password salah.\n\n**Cara pakai:** klik **Send**.\n\n**Hasil yang diharapkan — 401 Unauthorized:**\n\n```json\n{\n  \"success\": false,\n  \"message\": \"Email atau password salah\",\n  \"error\": \"INVALID_CREDENTIALS\"\n}\n```"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Butuh Token (isi header Authorization)",
+      "item": [
+        {
+          "name": "3.1 Profil Saya",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer TEMPEL_TOKEN_DISINI", "type": "text" }
+            ],
+            "url": {
+              "raw": "http://localhost:8080/api/v1/protected/profile",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["api", "v1", "protected", "profile"]
+            },
+            "description": "**Tujuan:** melihat isi token yang sedang dipakai. Bisa memakai token admin, guru, atau siswa.\n\n**Cara pakai:**\n1. Jalankan salah satu request di folder 2 dan salin `data.token`.\n2. Buka tab **Headers**, cari baris `Authorization`.\n3. Ganti `TEMPEL_TOKEN_DISINI` dengan token tadi. Hasil akhirnya seperti:\n   `Authorization: Bearer eyJhbGciOiJIUzI1NiIs...`\n4. Klik **Send**.\n\n**Hasil yang diharapkan — 200 OK:**\n\n```json\n{\n  \"success\": true,\n  \"message\": \"Profil berhasil diakses\",\n  \"data\": {\n    \"user_id\": 1,\n    \"email\": \"admin@learntrace.test\",\n    \"role\": \"admin\",\n    \"sub\": \"admin@learntrace.test\",\n    \"exp\": 1761234567,\n    \"iat\": 1761148167\n  }\n}\n```\n\n**Kalau gagal:**\n- 401 `INVALID_TOKEN` → kemungkinan `TEMPEL_TOKEN_DISINI` belum diganti, atau token terpotong saat disalin.\n- 401 `MISSING_TOKEN` → header `Authorization` kosong atau baris header terhapus.\n- 401 `INVALID_TOKEN_FORMAT` → kata `Bearer` dan spasi tidak ada di depan token.\n- 401 `INVALID_TOKEN` → token salah ketik atau terpotong saat disalin.\n- 401 `TOKEN_EXPIRED` → token lebih dari 24 jam. Login ulang."
+          },
+          "response": []
+        },
+        {
+          "name": "3.2 Dashboard Admin (butuh token admin)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer TEMPEL_TOKEN_DISINI", "type": "text" }
+            ],
+            "url": {
+              "raw": "http://localhost:8080/api/v1/protected/admin/dashboard",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["api", "v1", "protected", "admin", "dashboard"]
+            },
+            "description": "**Tujuan:** memastikan token admin bisa membuka rute khusus admin.\n\n**Cara pakai:** tempel **token admin** (dari request 2.1) di header `Authorization`, lalu **Send**.\n\n**Hasil yang diharapkan — 200 OK:**\n\n```json\n{\n  \"success\": true,\n  \"message\": \"Selamat datang di dashboard Admin\",\n  \"data\": { \"role\": \"admin\" }\n}\n```\n\n**Kalau 403 `FORBIDDEN`:** token yang dipakai bukan token admin. Login ulang lewat 2.1 dan salin token yang baru."
+          },
+          "response": []
+        },
+        {
+          "name": "3.3 Dashboard Guru (butuh token guru)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer TEMPEL_TOKEN_DISINI", "type": "text" }
+            ],
+            "url": {
+              "raw": "http://localhost:8080/api/v1/protected/teacher/dashboard",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["api", "v1", "protected", "teacher", "dashboard"]
+            },
+            "description": "**Tujuan:** memastikan token guru bisa membuka rute guru.\n\n**Cara pakai:** tempel **token guru** (dari request 2.2) di header `Authorization`, lalu **Send**.\n\n**Hasil yang diharapkan — 200 OK:**\n\n```json\n{\n  \"success\": true,\n  \"message\": \"Selamat datang di dashboard Guru\",\n  \"data\": { \"role\": \"teacher\" }\n}\n```\n\n**Catatan:** saat ini token admin juga masih diterima di rute ini (perilaku sementara di kode). Kalau nanti aturan diubah, admin akan mendapat 403."
+          },
+          "response": []
+        },
+        {
+          "name": "3.4 Dashboard Siswa (butuh token siswa)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer TEMPEL_TOKEN_DISINI", "type": "text" }
+            ],
+            "url": {
+              "raw": "http://localhost:8080/api/v1/protected/student/dashboard",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["api", "v1", "protected", "student", "dashboard"]
+            },
+            "description": "**Tujuan:** memastikan token siswa bisa membuka rute siswa.\n\n**Cara pakai:** tempel **token siswa** (dari request 2.3) di header `Authorization`, lalu **Send**.\n\n**Hasil yang diharapkan — 200 OK:**\n\n```json\n{\n  \"success\": true,\n  \"message\": \"Selamat datang di dashboard Siswa\",\n  \"data\": { \"role\": \"student\" }\n}\n```\n\n**Kalau 403 `FORBIDDEN`:** token yang dipakai bukan token siswa. Login ulang lewat 2.3."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Uji Error (tanpa token)",
+      "item": [
+        {
+          "name": "4.1 Akses profil tanpa token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8080/api/v1/protected/profile",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["api", "v1", "protected", "profile"]
+            },
+            "description": "**Tujuan:** melihat respons ketika header `Authorization` tidak dikirim.\n\n**Cara pakai:** klik **Send** (request ini sengaja tanpa header).\n\n**Hasil yang diharapkan — 401 Unauthorized:**\n\n```json\n{\n  \"success\": false,\n  \"message\": \"Akses ditolak: token autentikasi tidak ditemukan\",\n  \"error\": \"MISSING_TOKEN\"\n}\n```"
+          },
+          "response": []
+        },
+        {
+          "name": "4.2 Akses profil dengan token palsu",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer token-palsu", "type": "text" }
+            ],
+            "url": {
+              "raw": "http://localhost:8080/api/v1/protected/profile",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["api", "v1", "protected", "profile"]
+            },
+            "description": "**Tujuan:** melihat respons ketika token tidak valid.\n\n**Cara pakai:** klik **Send**.\n\n**Hasil yang diharapkan — 401 Unauthorized:**\n\n```json\n{\n  \"success\": false,\n  \"message\": \"Akses ditolak: token autentikasi tidak valid\",\n  \"error\": \"INVALID_TOKEN\"\n}\n```\n\n**Bandingkan:** kalau header ditulis tanpa kata `Bearer` (misal hanya `token-palsu`), hasilnya 401 dengan error `INVALID_TOKEN_FORMAT`."
+          },
+          "response": []
+        },
+        {
+          "name": "4.3 Alamat yang tidak ada",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "http://localhost:8080/api/v1/tidak-ada",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "8080",
+              "path": ["api", "v1", "tidak-ada"]
+            },
+            "description": "**Tujuan:** melihat respons untuk alamat yang tidak terdaftar di backend.\n\n**Cara pakai:** klik **Send**.\n\n**Hasil yang diharapkan — 404 Not Found:**\n\n```json\n{\n  \"success\": false,\n  \"message\": \"Rute tidak ditemukan\",\n  \"error\": \"ROUTE_NOT_FOUND\"\n}\n```"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
