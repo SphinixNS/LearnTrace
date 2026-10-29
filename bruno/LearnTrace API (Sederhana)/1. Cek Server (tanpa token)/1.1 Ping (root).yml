@@ -1,0 +1,35 @@
+info:
+  name: 1.1 Ping (root)
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: http://localhost:8080/ping
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memastikan backend hidup.
+
+  **Cara pakai:** klik **Send**. Tidak perlu mengisi apa pun.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "pong",
+    "data": { "status": "ok" }
+  }
+  ```
+
+  **Kalau gagal:**
+  - `Could not get response` / connection refused → backend belum jalan. Jalankan `go run ./cmd/server` di folder `backend`.
+  - Port berbeda → cek `APP_PORT` di `backend/.env`, lalu ganti `8080` pada URL.

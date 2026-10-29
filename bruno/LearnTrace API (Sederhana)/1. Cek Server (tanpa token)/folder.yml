@@ -1,0 +1,7 @@
+info:
+  name: 1. Cek Server (tanpa token)
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit

@@ -1,0 +1,36 @@
+info:
+  name: 4.2 Akses profil dengan token palsu
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: http://localhost:8080/api/v1/protected/profile
+  headers:
+    - name: Authorization
+      value: Bearer token-palsu
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** melihat respons ketika token tidak valid.
+
+  **Cara pakai:** klik **Send**.
+
+  **Hasil yang diharapkan — 401 Unauthorized:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Akses ditolak: token autentikasi tidak valid",
+    "error": "INVALID_TOKEN"
+  }
+  ```
+
+  **Bandingkan:** kalau header ditulis tanpa kata `Bearer` (misal hanya `token-palsu`), hasilnya 401 dengan error `INVALID_TOKEN_FORMAT`.

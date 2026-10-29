@@ -1,0 +1,36 @@
+info:
+  name: 3.2 Dashboard Admin (butuh token admin)
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: http://localhost:8080/api/v1/protected/admin/dashboard
+  headers:
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memastikan token admin bisa membuka rute khusus admin.
+
+  **Cara pakai:** tempel **token admin** (dari request 2.1) di header `Authorization`, lalu **Send**.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Selamat datang di dashboard Admin",
+    "data": { "role": "admin" }
+  }
+  ```
+
+  **Kalau 403 `FORBIDDEN`:** token yang dipakai bukan token admin. Login ulang lewat 2.1 dan salin token yang baru.

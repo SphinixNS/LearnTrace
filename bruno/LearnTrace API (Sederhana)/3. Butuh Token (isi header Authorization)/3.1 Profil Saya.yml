@@ -1,0 +1,53 @@
+info:
+  name: 3.1 Profil Saya
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: http://localhost:8080/api/v1/protected/profile
+  headers:
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** melihat isi token yang sedang dipakai. Bisa memakai token admin, guru, atau siswa.
+
+  **Cara pakai:**
+  1. Jalankan salah satu request di folder 2 dan salin `data.token`.
+  2. Buka tab **Headers**, cari baris `Authorization`.
+  3. Ganti `TEMPEL_TOKEN_DISINI` dengan token tadi. Hasil akhirnya seperti:
+     `Authorization: Bearer eyJhbGciOiJIUzI1NiIs...`
+  4. Klik **Send**.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Profil berhasil diakses",
+    "data": {
+      "user_id": 1,
+      "email": "admin@learntrace.test",
+      "role": "admin",
+      "sub": "admin@learntrace.test",
+      "exp": 1761234567,
+      "iat": 1761148167
+    }
+  }
+  ```
+
+  **Kalau gagal:**
+  - 401 `INVALID_TOKEN` → kemungkinan `TEMPEL_TOKEN_DISINI` belum diganti, atau token terpotong saat disalin.
+  - 401 `MISSING_TOKEN` → header `Authorization` kosong atau baris header terhapus.
+  - 401 `INVALID_TOKEN_FORMAT` → kata `Bearer` dan spasi tidak ada di depan token.
+  - 401 `INVALID_TOKEN` → token salah ketik atau terpotong saat disalin.
+  - 401 `TOKEN_EXPIRED` → token lebih dari 24 jam. Login ulang.
