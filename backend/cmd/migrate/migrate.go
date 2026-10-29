@@ -19,7 +19,9 @@ func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "fresh":
-			if err := database.Fresh(cfg); err != nil {
+			// `fresh` menghapus seluruh tabel, jadi di luar development harus
+			// disengaja lewat `go run ./cmd/migrate fresh --force`.
+			if err := database.Fresh(cfg, hasForceFlag(os.Args[2:])); err != nil {
 				log.Fatal(err)
 			}
 			return
@@ -32,4 +34,14 @@ func main() {
 	}
 
 	cmd.Execute()
+}
+
+// hasForceFlag mencari penanda --force di antara argumen perintah.
+func hasForceFlag(args []string) bool {
+	for _, arg := range args {
+		if arg == "--force" || arg == "-force" {
+			return true
+		}
+	}
+	return false
 }

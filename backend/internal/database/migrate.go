@@ -1,6 +1,7 @@
 package database
 
 import (
+	"errors"
 	"fmt"
 	"reflect"
 	"strconv"
@@ -34,8 +35,25 @@ func Configure(cfg *appconfig.Config) error {
 	return nil
 }
 
+// ErrFreshNotAllowed dikembalikan saat `migrate fresh` dijalankan di luar
+// lingkungan development tanpa penanda --force.
+var ErrFreshNotAllowed = errors.New("migrate fresh hanya boleh dijalankan saat APP_ENV=development, atau sengaja memakai --force")
+
+// GuardFresh memeriksa apakah `migrate fresh` boleh dijalankan. Fresh menghapus
+// seluruh tabel, jadi perintah itu harus disengaja di luar development.
+func GuardFresh(appEnv string, force bool) error {
+	if appEnv == "development" || force {
+		return nil
+	}
+	return ErrFreshNotAllowed
+}
+
 // Fresh menghapus semua tabel, menjalankan ulang seluruh migrasi, lalu seed.
-func Fresh(cfg *appconfig.Config) error {
+func Fresh(cfg *appconfig.Config, force bool) error {
+	if err := GuardFresh(cfg.AppEnv, force); err != nil {
+		return err
+	}
+
 	if err := Configure(cfg); err != nil {
 		return err
 	}

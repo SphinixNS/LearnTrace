@@ -18,7 +18,8 @@ const (
 	studentPass   = "Siswa123!"
 )
 
-// Run mengisi data awal. Aman dipanggil berulang selama data belum di-soft-delete.
+// Run mengisi data awal. Aman dipanggil berulang karena setiap baris dicari
+// dulu sebelum dibuat (sejak BE-01 tabel memakai hard delete, bukan soft delete).
 func Run(db *gorm.DB) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		adminUser, err := ensureUser(tx, adminEmail, adminPassword, "admin")

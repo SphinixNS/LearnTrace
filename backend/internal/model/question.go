@@ -3,8 +3,6 @@ package model
 import (
 	"encoding/json"
 	"time"
-
-	"gorm.io/gorm"
 )
 
 type Question struct {
@@ -16,10 +14,9 @@ type Question struct {
 	Language     *string         `gorm:"column:language;size:30"`
 	Weight       float64         `gorm:"column:weight;type:decimal(5,2);not null"`
 	AnswerKey    *string         `gorm:"column:answer_key;type:text"`
-	AltKeywords  json.RawMessage `gorm:"column:alt_keywords;type:text"`
+	AltKeywords  json.RawMessage `gorm:"column:alt_keywords;type:json"`
 	CreatedAt    time.Time       `gorm:"column:created_at;not null"`
 	UpdatedAt    time.Time       `gorm:"column:updated_at;not null"`
-	DeletedAt    gorm.DeletedAt  `gorm:"column:deleted_at;index"`
 
 	Assignment         Assignment          `gorm:"foreignKey:AssignmentID;references:ID"`
 	Answers            []Answer            `gorm:"foreignKey:QuestionID;references:ID"`

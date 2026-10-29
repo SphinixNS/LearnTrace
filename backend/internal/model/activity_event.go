@@ -12,8 +12,8 @@ type ActivityEvent struct {
 	Seq            int             `gorm:"column:seq;not null"`
 	Type           string          `gorm:"column:type;size:40;not null"`
 	ClientOffsetMs int             `gorm:"column:client_offset_ms;not null"`
-	Payload        json.RawMessage `gorm:"column:payload;type:text"`
-	CreatedAt      time.Time       `gorm:"column:created_at;type:datetime;not null"`
+	Payload        json.RawMessage `gorm:"column:payload;type:json"`
+	CreatedAt      time.Time       `gorm:"column:created_at;type:datetime(3);not null"`
 
 	Submission Submission `gorm:"foreignKey:SubmissionID;references:ID"`
 	Answer     *Answer    `gorm:"foreignKey:AnswerID;references:ID"`
