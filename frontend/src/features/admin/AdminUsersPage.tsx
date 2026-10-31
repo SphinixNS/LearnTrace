@@ -42,6 +42,30 @@ function initials(name: string) {
     .join('')
 }
 
+const TEMP_PASSWORD_ALPHABET =
+  'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+// Password sementara dibuat otomatis supaya admin tidak perlu mengarang sendiri.
+// Nilainya tetap dikirim lewat POST /admin/users dan hanya ditampilkan sekali.
+function generateTemporaryPassword(length = 12) {
+  const values = new Uint32Array(length)
+  if (
+    typeof crypto !== 'undefined' &&
+    typeof crypto.getRandomValues === 'function'
+  ) {
+    crypto.getRandomValues(values)
+  } else {
+    for (let index = 0; index < length; index += 1) {
+      values[index] = Math.floor(Math.random() * 0xffffffff)
+    }
+  }
+
+  return Array.from(
+    values,
+    (value) => TEMP_PASSWORD_ALPHABET[value % TEMP_PASSWORD_ALPHABET.length],
+  ).join('')
+}
+
 function adminUserErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     switch (error.code) {
@@ -602,7 +626,9 @@ function UserForm({
   const isEdit = mode === 'edit'
   const [name, setName] = useState(user?.name ?? '')
   const [email, setEmail] = useState(user?.email ?? '')
-  const [password, setPassword] = useState('')
+  const [password, setPassword] = useState(() =>
+    isEdit ? '' : generateTemporaryPassword(),
+  )
   const [selectedRole, setSelectedRole] = useState<AdminUserRole>('student')
   const [classId, setClassId] = useState(
     user?.class_id ? String(user.class_id) : '',
@@ -771,19 +797,26 @@ function UserForm({
 
         {!isEdit ? (
           <label className="text-[10px] font-bold">
-            Password awal
+            Password sementara
             <input
               autoComplete="new-password"
               className={fieldClass}
               onChange={(event) => setPassword(event.target.value)}
               placeholder="Minimal 8 karakter"
-              type="password"
+              type="text"
               value={password}
             />
             <span className="mt-[5px] block text-[8px] font-normal text-muted">
-              Password ini ditampilkan sekali setelah akun dibuat. Pengguna wajib
-              menggantinya saat login.
+              Password ini dibuat otomatis dan hanya ditampilkan sekali setelah
+              akun disimpan. Pengguna wajib menggantinya saat login.
             </span>
+            <button
+              className="mt-[5px] border-0 bg-transparent p-0 text-[8px] font-bold text-brand"
+              onClick={() => setPassword(generateTemporaryPassword())}
+              type="button"
+            >
+              Acak ulang password
+            </button>
           </label>
         ) : null}
       </div>
