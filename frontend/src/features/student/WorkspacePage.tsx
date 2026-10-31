@@ -1,40 +1,85 @@
 import { useEffect, useRef, useState } from 'react'
-import { questions, starterAnswers } from '../../app/data'
-import { paths } from '../../app/paths'
+import { useParams } from 'react-router-dom'
+import { parseRecordId, paths } from '../../app/paths'
 import { useGo } from '../../app/useGo'
 import { Badge } from '../../components/app/Badge'
 import { Button } from '../../components/app/Button'
 import { Icon } from '../../components/app/Icon'
 import { Modal } from '../../components/app/Modal'
 import { cn } from '../../lib/cn'
+import { endpoints } from '../../lib/endpoints'
+import type { StudentWorkspace } from '../../lib/types'
+import { useResource } from '../../lib/useResource'
+import { EmptyState, ResourceState } from '../../components/app/states'
+
+function questionType(type: StudentWorkspace['questions'][number]['type']) {
+  if (type === 'code') return 'Kode'
+  if (type === 'query') return 'Query'
+  if (type === 'short') return 'Jawaban Singkat'
+  return 'Essay'
+}
 
 export function WorkspacePage() {
+  const { submissionId } = useParams()
+  const id = parseRecordId(submissionId)
   const go = useGo()
-  const [answers, setAnswers] = useState(starterAnswers)
+  const resource = useResource<StudentWorkspace>(
+    id ? endpoints.student.submissionWorkspace(id) : null,
+  )
+  const loadedWorkspace = resource.status === 'ready' ? resource.data : null
+  const [editedAnswers, setEditedAnswers] = useState<{
+    submissionId: number
+    values: string[]
+  } | null>(null)
   const [active, setActive] = useState(0)
-  const [pastes, setPastes] = useState(1)
-  const [leaves, setLeaves] = useState(2)
-  const [saveState, setSaveState] = useState('Tersimpan otomatis 14:32:05')
+  const [pastes, setPastes] = useState(0)
+  const [leaves, setLeaves] = useState(0)
+  const [saveState, setSaveState] = useState('Jawaban dimuat dari server')
   const [toast, setToast] = useState('')
   const [confirm, setConfirm] = useState(false)
   const [submitState, setSubmitState] = useState<'idle' | 'loading' | 'error'>(
     'idle',
   )
-  const [seconds, setSeconds] = useState(32 * 60 + 18)
+  const [timer, setTimer] = useState<{
+    submissionId: number
+    seconds: number
+  } | null>(null)
+  const seconds =
+    loadedWorkspace && timer?.submissionId === loadedWorkspace.submission_id
+      ? timer.seconds
+      : (loadedWorkspace?.remaining_seconds ?? 0)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const saveAttempts = useRef(0)
   const hiddenAt = useRef(false)
 
   useEffect(() => {
+    if (!loadedWorkspace) return
     const timer = window.setInterval(
-      () => setSeconds((value) => Math.max(0, value - 1)),
+      () =>
+        setTimer((current) => {
+          const currentSeconds =
+            current?.submissionId === loadedWorkspace.submission_id
+              ? current.seconds
+              : loadedWorkspace.remaining_seconds
+          return {
+            submissionId: loadedWorkspace.submission_id,
+            seconds: Math.max(0, currentSeconds - 1),
+          }
+        }),
       1000,
     )
     return () => window.clearInterval(timer)
-  }, [])
+  }, [loadedWorkspace])
 
   useEffect(() => {
-    const timeout = () => setSeconds(0)
+    const timeout = () => {
+      if (loadedWorkspace) {
+        setTimer({
+          submissionId: loadedWorkspace.submission_id,
+          seconds: 0,
+        })
+      }
+    }
     const submitError = () => {
       setConfirm(true)
       setSubmitState('error')
@@ -45,7 +90,7 @@ export function WorkspacePage() {
       window.removeEventListener('demo-timeout', timeout)
       window.removeEventListener('demo-submit-error', submitError)
     }
-  }, [])
+  }, [loadedWorkspace])
 
   useEffect(() => {
     const registerLeave = () => {
@@ -78,10 +123,23 @@ export function WorkspacePage() {
     return () => window.clearTimeout(timer)
   }, [toast])
 
+  const onPaste = () => {
+    setPastes((value) => value + 1)
+    setToast('Teks tempelan terdeteksi dan dicatat.')
+  }
+
+  if (resource.status !== 'ready') {
+    return <ResourceState emptyTitle="Workspace kosong" resource={resource} />
+  }
+
+  const workspace = resource.data
   const updateAnswer = (value: string) => {
-    setAnswers((current) =>
-      current.map((answer, index) => (index === active ? value : answer)),
-    )
+    setEditedAnswers({
+      submissionId: workspace.submission_id,
+      values: answerValues.map((answer, index) =>
+        index === active ? value : answer,
+      ),
+    })
     saveAttempts.current += 1
     setSaveState('Menyimpan...')
     if (saveTimer.current) clearTimeout(saveTimer.current)
@@ -110,17 +168,29 @@ export function WorkspacePage() {
     }, 800)
   }
 
-  const onPaste = () => {
-    setPastes((value) => value + 1)
-    setToast('Teks tempelan terdeteksi dan dicatat.')
+  const questions = workspace.questions
+  if (!questions.length) {
+    return (
+      <div className="p-6">
+        <EmptyState
+          description="Pengerjaan ini belum memiliki soal."
+          title="Tidak ada soal"
+        />
+      </div>
+    )
   }
-
+  const answerValues = questions.map(
+    (question, index) =>
+      editedAnswers?.submissionId === workspace.submission_id
+        ? (editedAnswers.values[index] ?? question.content ?? '')
+        : (question.content ?? ''),
+  )
   const current = questions[active]
-  const answered = answers.filter((answer) => answer.trim()).length
+  const answered = answerValues.filter((answer) => answer.trim()).length
   const count =
-    current.kind === 'Essay'
-      ? `${answers[active].trim() ? answers[active].trim().split(/\s+/).length : 0} kata`
-      : `${answers[active].length} karakter`
+    current.type === 'essay'
+      ? `${answerValues[active].trim() ? answerValues[active].trim().split(/\s+/).length : 0} kata`
+      : `${answerValues[active].length} karakter`
   const timerText = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(
     seconds % 60,
   ).padStart(2, '0')}`
@@ -130,14 +200,14 @@ export function WorkspacePage() {
       <header className="flex h-[68px] items-center gap-[13px] border-b border-line bg-surface px-[21px] max-[760px]:sticky max-[760px]:top-0 max-[760px]:z-[8]">
         <button
           className="flex h-[37px] w-[37px] items-center justify-center rounded-lg border border-line bg-surface"
-          onClick={() => go(paths.student.assignment)}
+          onClick={() => go(paths.student.assignment(workspace.assignment_id))}
           type="button"
         >
           <Icon name="back" />
         </button>
         <div className="min-w-0 flex-1">
           <b className="block truncate text-[12px] max-[760px]:max-w-[130px]">
-            Latihan Struktur Kontrol dan Perulangan
+            {workspace.title}
           </b>
           <span className="mt-[3px] flex items-center gap-[5px] text-[8px] text-muted">
             <i
@@ -174,7 +244,7 @@ export function WorkspacePage() {
               DAFTAR SOAL
             </span>
             <h2 className="mb-[18px] mt-0 font-heading text-[13px]">
-              {answered} dari 4 terisi
+              {answered} dari {questions.length} terisi
             </h2>
           </div>
           <nav className="flex flex-col gap-[5px] max-[760px]:flex-row">
@@ -185,7 +255,7 @@ export function WorkspacePage() {
                   active === index && 'border-[#cfe1d8] bg-brand-soft',
                   'max-[760px]:min-w-[58px] max-[760px]:p-[7px]',
                 )}
-                key={question.prompt}
+                key={question.question_id}
                 onClick={() => setActive(index)}
                 type="button"
               >
@@ -200,17 +270,17 @@ export function WorkspacePage() {
                 <div className="max-[760px]:hidden">
                   <b className="block text-[9px]">Soal {index + 1}</b>
                   <small className="mt-[2px] block text-[8px] text-muted">
-                    {question.kind}
+                    {questionType(question.type)}
                   </small>
                 </div>
                 <i
                   className={cn(
                     'h-[8px] w-[8px] rounded-full border border-[#b9c3be] max-[760px]:hidden',
-                    answers[index].trim() && 'border-brand bg-brand',
+                    answerValues[index].trim() && 'border-brand bg-brand',
                   )}
                 />
                 <em className="hidden text-[7px] not-italic text-muted max-[760px]:block">
-                  {answers[index].trim() ? 'Terisi' : 'Kosong'}
+                  {answerValues[index].trim() ? 'Terisi' : 'Kosong'}
                 </em>
               </button>
             ))}
@@ -247,12 +317,12 @@ export function WorkspacePage() {
           <article className="mx-auto max-w-[900px] px-[clamp(22px,5vw,65px)] pb-[70px] pt-[38px] max-[760px]:p-[26px_15px_55px]">
             <div className="flex items-center gap-2">
               <span className="font-heading text-[9px] font-extrabold tracking-[0.12em] text-brand">
-                SOAL {active + 1} DARI 4
+                SOAL {active + 1} DARI {questions.length}
               </span>
               <Badge
-                tone={active === 1 ? 'purple' : active === 2 ? 'amber' : 'blue'}
+                tone={current.type === 'code' ? 'purple' : current.type === 'query' ? 'amber' : 'blue'}
               >
-                {current.kind}
+                {questionType(current.type)}
               </Badge>
               <b className="ml-auto text-[9px] text-muted">{current.weight} poin</b>
             </div>
@@ -267,7 +337,7 @@ export function WorkspacePage() {
               <span className="text-[9px] text-muted">{count}</span>
             </div>
 
-            {current.kind === 'Essay' && (
+            {current.type === 'essay' && (
               <textarea
                 className="min-h-[340px] w-full resize-y rounded-[10px] border border-line bg-surface p-[17px] outline-none focus:border-brand focus:shadow-[0_0_0_3px_rgba(23,107,74,0.08)] read-only:cursor-not-allowed read-only:bg-[#f2f4f3] read-only:text-muted max-[760px]:min-h-[330px]"
                 id="answer"
@@ -275,15 +345,15 @@ export function WorkspacePage() {
                 onPaste={onPaste}
                 placeholder="Tulis jawabanmu di sini..."
                 readOnly={seconds === 0}
-                value={answers[active]}
+                value={answerValues[active]}
               />
             )}
 
-            {(current.kind === 'Kode' || current.kind === 'Query') && (
+            {(current.type === 'code' || current.type === 'query') && (
               <div className="overflow-hidden rounded-[10px] bg-[#17231e] text-[#d8e8e1]">
                 <div className="flex items-center justify-between border-b border-[#2c3c35] bg-[#101a16] px-[15px] py-[11px]">
                   <span className="font-heading text-[10px] font-bold text-[#9ed3bc]">
-                    {current.language}
+                    {current.language || 'Teks'}
                   </span>
                   <small className="text-[8px] text-[#71847b]">
                     Editor jawaban
@@ -292,7 +362,7 @@ export function WorkspacePage() {
                 <div className="grid min-h-[340px] grid-cols-[42px_1fr]">
                   <div className="flex flex-col border-r border-[#2c3c35] px-[11px] py-[15px] text-right font-mono text-[11px] leading-[1.75] text-[#63746c]">
                     {Array.from(
-                      { length: Math.max(8, answers[active].split('\n').length) },
+                      { length: Math.max(8, answerValues[active].split('\n').length) },
                       (_, index) => (
                         <span key={index}>{index + 1}</span>
                       ),
@@ -305,13 +375,13 @@ export function WorkspacePage() {
                     onPaste={onPaste}
                     readOnly={seconds === 0}
                     spellCheck={false}
-                    value={answers[active]}
+                    value={answerValues[active]}
                   />
                 </div>
               </div>
             )}
 
-            {current.kind === 'Jawaban Singkat' && (
+            {current.type === 'short' && (
               <input
                 className="w-full rounded-[10px] border border-line bg-surface p-[17px] text-[15px] outline-none focus:border-brand focus:shadow-[0_0_0_3px_rgba(23,107,74,0.08)] read-only:cursor-not-allowed read-only:bg-[#f2f4f3] read-only:text-muted"
                 id="answer"
@@ -319,7 +389,7 @@ export function WorkspacePage() {
                 onPaste={onPaste}
                 placeholder="Ketik jawaban singkat..."
                 readOnly={seconds === 0}
-                value={answers[active]}
+                value={answerValues[active]}
               />
             )}
 
@@ -331,7 +401,7 @@ export function WorkspacePage() {
               >
                 <Icon name="back" size={16} /> Sebelumnya
               </Button>
-              {active < 3 && (
+              {active < questions.length - 1 && (
                 <Button
                   className="ml-auto"
                   onClick={() => setActive((value) => value + 1)}
@@ -369,15 +439,15 @@ export function WorkspacePage() {
             </div>
             <div className="p-[14px] text-center">
               <strong className="block font-heading text-[22px]">
-                {4 - answered}
+                {questions.length - answered}
               </strong>
               <span className="block text-[8px] text-muted">Belum terjawab</span>
             </div>
           </div>
-          {answered < 4 && (
+          {answered < questions.length && (
             <div className="flex items-center gap-[7px] rounded-[7px] bg-amber-soft p-[10px] text-[9px] text-amber">
               <Icon name="info" size={18} />
-              Masih ada {4 - answered} soal yang belum dijawab.
+              Masih ada {questions.length - answered} soal yang belum dijawab.
             </div>
           )}
           {submitState === 'error' && (

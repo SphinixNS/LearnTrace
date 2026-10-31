@@ -11,14 +11,14 @@ import { EmptyState } from '../../components/app/states'
 import { TaskSymbol } from '../../components/app/TaskSymbol'
 
 const activeTasks = [
-  [assignmentTitle, 'Kelas A · Pemrograman Dasar', '14 Mei, 23:59', '20', '12'],
-  ['Latihan Percabangan dan Fungsi', 'Kelas B · Pemrograman Dasar', '18 Mei, 20:00', '8', '4'],
-  ['Kuis SQL Dasar', 'Kelas A · Pemrograman Dasar', '22 Mei, 23:59', '0', '0'],
+  [1, assignmentTitle, 'Kelas A · Pemrograman Dasar', '14 Mei, 23:59', '20', '12'],
+  [2, 'Latihan Percabangan dan Fungsi', 'Kelas B · Pemrograman Dasar', '18 Mei, 20:00', '8', '4'],
+  [3, 'Kuis SQL Dasar', 'Kelas A · Pemrograman Dasar', '22 Mei, 23:59', '0', '0'],
 ]
 
 const completedTasks = [
-  ['Kuis Dasar Pemodelan Data', 'Kelas A · Pemrograman Dasar', '8 Mei, 23:59', '32', '0'],
-  ['Essay Struktur Data', 'Kelas B · Pemrograman Dasar', '2 Mei, 20:00', '30', '0'],
+  [4, 'Kuis Dasar Pemodelan Data', 'Kelas A · Pemrograman Dasar', '8 Mei, 23:59', '32', '0'],
+  [5, 'Essay Struktur Data', 'Kelas B · Pemrograman Dasar', '2 Mei, 20:00', '30', '0'],
 ]
 
 export function TeacherTasksPage() {
@@ -97,7 +97,7 @@ export function TeacherTasksPage() {
                 </span>
               </div>
               <div className="mt-auto grid gap-[7px]">
-                <Button onClick={() => go(paths.teacher.edit)}>
+                <Button onClick={() => go(paths.teacher.edit(6))}>
                   Lanjutkan edit
                 </Button>
                 <Button
@@ -124,31 +124,31 @@ export function TeacherTasksPage() {
                 </Badge>
               </div>
               <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
-                {task[1].toUpperCase()}
+                {String(task[2]).toUpperCase()}
               </span>
               <h2 className="mb-4 mt-[5px] min-h-[45px] font-heading text-[16px] leading-[1.4]">
-                {task[0]}
+                {task[1]}
               </h2>
               <div className="my-[3px] mb-3 grid grid-cols-2 border-y border-line py-3">
                 <span className="text-[9px] text-muted">
                   <b className="block font-heading text-[16px] text-ink">
-                    {task[3]}
+                    {task[4]}
                   </b>{' '}
                   Sudah submit
                 </span>
                 <span className="text-[9px] text-muted">
                   <b className="block font-heading text-[16px] text-ink">
-                    {task[4]}
+                    {task[5]}
                   </b>{' '}
                   Perlu dinilai
                 </span>
               </div>
               <p className="flex items-center gap-[5px] text-[9px] text-muted">
-                <Icon name="clock" size={15} /> {task[2]}
+                <Icon name="clock" size={15} /> {task[3]}
               </p>
               <Button
                 className="mt-auto w-full"
-                onClick={() => go(paths.teacher.taskDetail)}
+                onClick={() => go(paths.teacher.taskDetail(task[0]))}
                 variant="secondary"
               >
                 Lihat detail <Icon name="arrow" size={16} />

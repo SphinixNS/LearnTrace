@@ -11,15 +11,16 @@ import { Page, PageHeader } from '../../components/app/Page'
 import { StatCard } from '../../components/app/StatCard'
 import { TaskSymbol } from '../../components/app/TaskSymbol'
 
-const reviews: [string, string, IndicatorLevel, string][] = [
-  ['AP', 'Andi Pratama', 'Tinggi', '82% teks ditempel'],
-  ['MA', 'Maya Ananda', 'Tinggi', '93% dengan Raka Aditya'],
-  ['RA', 'Raka Aditya', 'Tinggi', '93% dengan Maya Ananda'],
-  ['DM', 'Dina Maharani', 'Sedang', '84% dengan Siti Nurhaliza'],
+const reviews: [string, string, IndicatorLevel, string, number][] = [
+  ['AP', 'Andi Pratama', 'Tinggi', '82% teks ditempel', 1],
+  ['MA', 'Maya Ananda', 'Tinggi', '93% dengan Raka Aditya', 2],
+  ['RA', 'Raka Aditya', 'Tinggi', '93% dengan Maya Ananda', 3],
+  ['DM', 'Dina Maharani', 'Sedang', '84% dengan Siti Nurhaliza', 4],
 ]
 
 export function TeacherDashboardPage() {
   const go = useGo()
+  const assignmentId = 1
 
   return (
     <Page>
@@ -116,7 +117,7 @@ export function TeacherDashboardPage() {
               <span className="text-[9px] text-muted">20 jawaban sudah masuk</span>
               <Button
                 variant="secondary"
-                onClick={() => go(paths.teacher.monitoring)}
+                onClick={() => go(paths.teacher.monitoring(assignmentId))}
               >
                 Buka Monitoring
               </Button>
@@ -136,7 +137,7 @@ export function TeacherDashboardPage() {
             </div>
           </div>
           <div className="rounded-[11px] border border-line bg-surface px-[18px] py-[6px]">
-            {reviews.map((student, index) => (
+            {reviews.map((student) => (
               <article
                 className="flex items-center gap-[10px] border-b border-line py-[14px] last:border-0"
                 key={student[1]}
@@ -151,9 +152,7 @@ export function TeacherDashboardPage() {
                 <LevelBadge level={student[2]} />
                 <button
                   className="border-0 bg-transparent p-1 text-brand"
-                  onClick={() =>
-                    go(index === 0 ? paths.teacher.review : paths.teacher.monitoring)
-                  }
+                  onClick={() => go(paths.teacher.review(student[4]))}
                   type="button"
                 >
                   <Icon name="arrow" size={16} />

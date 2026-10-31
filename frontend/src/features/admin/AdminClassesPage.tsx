@@ -26,23 +26,23 @@ export function AdminClassesPage() {
 
       <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
         {[
-          ['Kelas A', '32', '2'],
-          ['Kelas B', '30', '1'],
+          [1, 'Kelas A', '32', '2'],
+          [2, 'Kelas B', '30', '1'],
         ].map((item) => (
           <article
             className="flex items-center gap-[14px] rounded-[11px] border border-line bg-surface p-[19px] max-[760px]:flex-wrap max-[760px]:items-start"
-            key={item[0]}
+            key=            {item[1]}
           >
             <TaskSymbol>KA</TaskSymbol>
             <div className="flex-1">
               <h2 className="mb-[3px] font-heading text-[15px]">{item[0]}</h2>
               <p className="m-0 text-[8px] text-muted">
-                <b>{item[1]}</b> siswa · <b>{item[2]}</b> mapel
+                <b>{item[2]}</b> siswa · <b>{item[3]}</b> mapel
               </p>
             </div>
             <Button
               className="max-[760px]:ml-[62px]"
-              onClick={() => go(paths.admin.classDetail)}
+              onClick={() => go(paths.admin.classDetail(item[0]))}
               variant="secondary"
             >
               Kelola <Icon name="arrow" size={15} />

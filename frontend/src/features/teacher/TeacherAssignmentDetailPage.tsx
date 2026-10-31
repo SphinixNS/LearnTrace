@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { assignmentTitle, questions } from '../../app/data'
+import { useParams } from 'react-router-dom'
 import { paths } from '../../app/paths'
+import { parseRecordId } from '../../app/paths'
 import { useGo } from '../../app/useGo'
 import { Badge } from '../../components/app/Badge'
 import { Button } from '../../components/app/Button'
@@ -8,21 +9,69 @@ import { Icon } from '../../components/app/Icon'
 import { BackLink } from '../../components/app/links'
 import { Modal } from '../../components/app/Modal'
 import { ContentCard, Page, PageHeader } from '../../components/app/Page'
+import { EmptyState, ResourceState } from '../../components/app/states'
+import { endpoints } from '../../lib/endpoints'
+import type { TeacherAssignmentDetail } from '../../lib/types'
+import { useResource } from '../../lib/useResource'
+
+function questionType(type: TeacherAssignmentDetail['questions'][number]['type']) {
+  if (type === 'code') return 'Kode'
+  if (type === 'query') return 'Query'
+  if (type === 'short') return 'Jawaban Singkat'
+  return 'Essay'
+}
+
+function formatDate(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime())
+    ? 'Tidak ditentukan'
+    : new Intl.DateTimeFormat('id-ID', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(date)
+}
 
 export function TeacherAssignmentDetailPage() {
+  const { assignmentId } = useParams()
+  const id = parseRecordId(assignmentId)
   const go = useGo()
   const [modal, setModal] = useState<null | 'deadline' | 'close'>(null)
   const [toast, setToast] = useState('')
+  const resource = useResource<TeacherAssignmentDetail>(
+    id ? endpoints.teacher.assignment(id) : null,
+  )
+
+  if (resource.status !== 'ready') {
+    return <ResourceState emptyTitle="Detail tugas kosong" resource={resource} />
+  }
+
+  const assignment = resource.data
 
   return (
     <Page>
       <BackLink onClick={() => go(paths.teacher.tasks)}>Kembali ke Tugas</BackLink>
 
       <PageHeader
-        action={<Badge tone="blue">Aktif</Badge>}
-        copy="Kelas A · Pemrograman Dasar · 4 soal"
+        action={
+          <Badge
+            tone={
+              assignment.status === 'published'
+                ? 'blue'
+                : assignment.status === 'closed'
+                  ? 'neutral'
+                  : 'amber'
+            }
+          >
+            {assignment.status === 'published'
+              ? 'Aktif'
+              : assignment.status === 'closed'
+                ? 'Ditutup'
+                : 'Draf'}
+          </Badge>
+        }
+        copy={`${assignment.class_name} · ${assignment.subject_name} · ${assignment.questions.length} soal`}
         eyebrow="DETAIL TUGAS"
-        title={assignmentTitle}
+        title={assignment.title}
       />
 
       <div className="grid grid-cols-[1fr_350px] gap-[18px] max-[1080px]:grid-cols-1">
@@ -34,9 +83,14 @@ export function TeacherAssignmentDetailPage() {
             <h2 className="mb-3 mt-1 font-heading text-[18px]">Informasi tugas</h2>
             <div className="my-[15px] grid grid-cols-3 gap-[10px] border-y border-line py-[15px]">
               {[
-                ['Deadline', '14 Mei 2026, 23:59'],
-                ['Durasi', '45 menit'],
-                ['Pengumpulan', '20 dari 32 siswa'],
+                ['Deadline', formatDate(assignment.due_at)],
+                [
+                  'Durasi',
+                  assignment.time_limit_minutes
+                    ? `${assignment.time_limit_minutes} menit`
+                    : 'Tanpa batas waktu',
+                ],
+                ['Pengumpulan', `${assignment.submissions.length} pengerjaan`],
               ].map(([label, value]) => (
                 <span key={label}>
                   <small className="block text-[8px] text-muted">{label}</small>
@@ -45,7 +99,7 @@ export function TeacherAssignmentDetailPage() {
               ))}
             </div>
             <p className="mb-0 text-[12px] leading-[1.7] text-[#53625b]">
-              Jawab setiap soal dengan jelas dan sesuai format yang diminta.
+              {assignment.instructions || 'Tidak ada instruksi tambahan.'}
             </p>
           </ContentCard>
 
@@ -54,20 +108,26 @@ export function TeacherAssignmentDetailPage() {
               DAFTAR SOAL · BACA SAJA
             </span>
             <h2 className="mb-3 mt-1 font-heading text-[18px]">
-              4 soal · Total 100 poin
+              {assignment.questions.length} soal · Total{' '}
+              {assignment.questions.reduce(
+                (total, question) => total + question.weight,
+                0,
+              )}{' '}
+              poin
             </h2>
+            {assignment.questions.length ? (
             <div>
-              {questions.map((question, index) => (
+              {assignment.questions.map((question) => (
                 <article
                   className="flex items-start gap-[14px] border-t border-line py-4 last:pb-0"
-                  key={question.prompt}
+                  key={question.id}
                 >
                   <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] bg-[#f0f4f2] font-heading text-[11px] font-extrabold">
-                    {index + 1}
+                    {question.order_no}
                   </span>
                   <div className="flex-1">
                     <div className="flex items-center justify-between gap-[10px] text-[11px] text-muted">
-                      <Badge tone="blue">{question.kind}</Badge>
+                      <Badge tone="blue">{questionType(question.type)}</Badge>
                       <b>{question.weight} poin</b>
                     </div>
                     <p className="mb-0 mt-2 text-[11px] leading-[1.55]">
@@ -77,6 +137,12 @@ export function TeacherAssignmentDetailPage() {
                 </article>
               ))}
             </div>
+            ) : (
+              <EmptyState
+                description="Belum ada soal yang ditambahkan ke tugas ini."
+                title="Daftar soal kosong"
+              />
+            )}
           </ContentCard>
         </main>
 
@@ -86,13 +152,13 @@ export function TeacherAssignmentDetailPage() {
           </span>
           <Button
             className="w-full"
-            onClick={() => go(paths.teacher.monitoring)}
+            onClick={() => go(paths.teacher.monitoring(assignment.id))}
           >
             Buka Monitoring
           </Button>
           <Button
             className="w-full"
-            onClick={() => go(paths.teacher.editPublished)}
+            onClick={() => go(paths.teacher.edit(assignment.id))}
             variant="secondary"
           >
             Edit
