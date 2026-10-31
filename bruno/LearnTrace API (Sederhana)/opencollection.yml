@@ -62,6 +62,8 @@ docs:
     Ganti tulisan `TEMPEL_TOKEN_DISINI` dengan token yang Anda salin tadi (kata `Bearer` dan satu spasi di depannya jangan dihapus).
 
     4. **Folder 4 — Uji Error**: untuk melihat bentuk respons gagal. Tidak butuh token.
+    5. **Folder 5 — CRUD User**: melihat, menambah, mengubah, dan menonaktifkan akun guru/siswa. Butuh token admin.
+    6. **Folder 6 — Login & Keamanan Sesi (BE-05)**: mengambil data diri (`GET /auth/me`) dan mengganti password (`POST /auth/change-password`). Token diisi manual seperti folder 3.
 
     ## Akun untuk login ke API
 
@@ -80,7 +82,7 @@ docs:
     - Token berlaku 24 jam. Kalau muncul `TOKEN_EXPIRED`, login ulang dan salin token baru.
     - Token admin hanya bisa membuka rute admin. Rute guru butuh token guru, rute siswa butuh token siswa.
     - Format respons selalu sama: `{ "success": bool, "message": string, "data": ..., "error": ... }`.
-    - Backend belum punya endpoint CRUD. Total hanya 7 route, semuanya ada di koleksi ini.
+    - Jumlah route bertambah seiring tugas backend. Folder 6 berisi route BE-05; endpoint guru/siswa lainnya menyusul.
   type: text/markdown
 bundled: false
 extensions:

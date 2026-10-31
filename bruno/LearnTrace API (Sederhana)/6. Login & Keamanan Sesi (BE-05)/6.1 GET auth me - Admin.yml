@@ -1,0 +1,57 @@
+info:
+  name: 6.1 GET auth me - Admin
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: http://localhost:8080/api/v1/auth/me
+  headers:
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengambil data diri akun yang sedang login.
+
+  **Cara pakai:**
+  1. Jalankan `2.1 Login Admin`, salin `data.token`.
+  2. Ganti `TEMPEL_TOKEN_DISINI` di header dengan token admin.
+  3. Klik **Send**.
+
+  **Hasil yang diharapkan - 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Data diri berhasil diambil",
+    "data": {
+      "id": 1,
+      "name": "Administrator",
+      "email": "admin@learntrace.test",
+      "role": "admin",
+      "is_active": true,
+      "must_change_password": true,
+      "class_id": null,
+      "class_name": null,
+      "subject_id": null,
+      "subject_name": null,
+      "classes": []
+    }
+  }
+  ```
+
+  **Catatan:** admin tidak punya kelas/mapel, jadi field itu bernilai `null` atau `[]`. Respons tidak pernah memuat `password_hash`.
+
+  **Kalau gagal:**
+  - 401 `MISSING_TOKEN` - header `Authorization` belum diisi.
+  - 401 `INVALID_TOKEN` - token terpotong atau salah salin.
+  - 401 `TOKEN_EXPIRED` - token lebih dari 24 jam. Login ulang.
+  - 403 `ACCOUNT_INACTIVE` - akun sudah dinonaktifkan admin.

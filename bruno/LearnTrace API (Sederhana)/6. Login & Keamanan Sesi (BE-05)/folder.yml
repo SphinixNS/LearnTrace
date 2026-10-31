@@ -1,0 +1,22 @@
+info:
+  name: 6. Login & Keamanan Sesi (BE-05)
+  type: folder
+  seq: 6
+
+request:
+  auth: inherit
+
+docs: |-
+  **Isi folder ini:** dua alamat baru dari BE-05, yaitu `GET /api/v1/auth/me` dan `POST /api/v1/auth/change-password`. Semua token ditulis manual (tidak memakai variable) supaya mudah diedit pemula.
+
+  **Urutan pemakaian:**
+
+  1. Jalankan login di folder **2. Login (tanpa token)**:
+     - `2.1 Login Admin` untuk request 6.1 dan 6.10.
+     - `2.2 Login Guru` untuk request 6.2 dan 6.4 sampai 6.7.
+     - `2.3 Login Siswa` untuk request 6.3 dan 6.9.
+  2. Salin nilai `data.token` dari tab **Response**.
+  3. Buka request yang ingin dicoba, masuk ke tab **Headers**, lalu ganti tulisan `TEMPEL_TOKEN_DISINI` dengan token tadi. Jangan hapus kata `Bearer` dan spasinya.
+  4. Klik **Send**.
+
+  **Penting:** backend memakai port `8080` secara default. Kalau `APP_PORT` di `backend/.env` berbeda, ganti angka `8080` di setiap URL.

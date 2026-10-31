@@ -33,4 +33,4 @@ docs: |-
   }
   ```
 
-  **Catatan:** saat ini token admin juga masih diterima di rute ini (perilaku sementara di kode). Kalau nanti aturan diubah, admin akan mendapat 403.
+  **Catatan:** rute ini hanya untuk peran guru. Token admin sekarang mendapat 403 `FORBIDDEN` (lihat request 6.10).

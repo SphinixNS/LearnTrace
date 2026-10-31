@@ -1,0 +1,36 @@
+info:
+  name: 6.8 GET auth me tanpa token
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: http://localhost:8080/api/v1/auth/me
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memastikan alamat `/auth/me` tidak bisa dibuka tanpa login.
+
+  **Cara pakai:** request ini sengaja tidak punya header `Authorization`. Langsung klik **Send**.
+
+  **Hasil yang diharapkan - 401 Unauthorized:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Akses ditolak: token autentikasi tidak ditemukan",
+    "error": "MISSING_TOKEN"
+  }
+  ```
+
+  **Arti kode lain:**
+  - `INVALID_TOKEN_FORMAT` - header ada, tetapi tidak diawali `Bearer ` (pakai spasi, bukan titik dua).
+  - `INVALID_TOKEN` - token salah atau terpotong.
+  - `TOKEN_EXPIRED` - token lebih dari 24 jam.

@@ -2,7 +2,9 @@ package service
 
 import (
 	"errors"
+	"sort"
 	"time"
+	"unicode/utf8"
 
 	"backend/internal/model"
 	"backend/internal/pkg/jwt"
@@ -14,6 +16,9 @@ import (
 var (
 	ErrInvalidCredentials = errors.New("email atau password salah")
 	ErrAccountInactive    = errors.New("akun Anda dinonaktifkan, silakan hubungi administrator")
+	ErrUnauthenticated    = errors.New("sesi tidak valid, silakan login lagi")
+	ErrInvalidOldPassword = errors.New("password lama salah")
+	ErrPasswordMismatch   = errors.New("konfirmasi password baru tidak sama")
 )
 
 // LoginRequest menyimpan data input untuk proses login.
@@ -37,9 +42,48 @@ type LoginResponse struct {
 	User               UserDTO `json:"user"`
 }
 
+// ClassSummary adalah satu kelas yang diajar guru.
+type ClassSummary struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// MeResponse adalah isi data GET /api/v1/auth/me.
+//
+// ClassID/ClassName hanya terisi untuk siswa, SubjectID/SubjectName dan
+// Classes hanya terisi untuk guru. Field yang tidak relevan dikirim null/[]
+// supaya bentuk JSON-nya selalu sama.
+type MeResponse struct {
+	ID                 int64          `json:"id"`
+	Name               string         `json:"name"`
+	Email              string         `json:"email"`
+	Role               string         `json:"role"`
+	IsActive           bool           `json:"is_active"`
+	MustChangePassword bool           `json:"must_change_password"`
+	ClassID            *int64         `json:"class_id"`
+	ClassName          *string        `json:"class_name"`
+	SubjectID          *int64         `json:"subject_id"`
+	SubjectName        *string        `json:"subject_name"`
+	Classes            []ClassSummary `json:"classes"`
+}
+
+// ChangePasswordRequest adalah body POST /api/v1/auth/change-password.
+type ChangePasswordRequest struct {
+	OldPassword             string `json:"old_password"`
+	NewPassword             string `json:"new_password"`
+	NewPasswordConfirmation string `json:"new_password_confirmation"`
+}
+
+// ChangePasswordResponse menandakan kewajiban ganti password sudah selesai.
+type ChangePasswordResponse struct {
+	MustChangePassword bool `json:"must_change_password"`
+}
+
 // AuthService mendefinisikan kontrak layanan autentikasi.
 type AuthService interface {
 	Login(req LoginRequest) (*LoginResponse, error)
+	Me(userID int64) (*MeResponse, error)
+	ChangePassword(userID int64, req ChangePasswordRequest) (*ChangePasswordResponse, error)
 }
 
 type authService struct {
@@ -98,6 +142,104 @@ func (s *authService) Login(req LoginRequest) (*LoginResponse, error) {
 			Name:  userName,
 		},
 	}, nil
+}
+
+// Me mengambil data diri pengguna yang sedang login dari database.
+func (s *authService) Me(userID int64) (*MeResponse, error) {
+	user, err := s.userRepo.FindByID(userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return nil, ErrUnauthenticated
+		}
+		return nil, err
+	}
+	if !user.IsActive {
+		return nil, ErrAccountInactive
+	}
+
+	result := &MeResponse{
+		ID:                 user.ID,
+		Name:               resolveUserName(user),
+		Email:              user.Email,
+		Role:               user.Role,
+		IsActive:           user.IsActive,
+		MustChangePassword: user.MustChangePassword,
+		Classes:            []ClassSummary{},
+	}
+
+	switch user.Role {
+	case "student":
+		if user.Student != nil && len(user.Student.ClassStudents) > 0 {
+			class := user.Student.ClassStudents[0].Class
+			result.ClassID = &class.ID
+			result.ClassName = &class.Name
+		}
+
+	case "teacher":
+		if user.Teacher != nil {
+			if len(user.Teacher.TeacherSubjects) > 0 {
+				subject := user.Teacher.TeacherSubjects[0].Subject
+				result.SubjectID = &subject.ID
+				result.SubjectName = &subject.Name
+			}
+
+			seen := make(map[int64]bool)
+			for _, classSubject := range user.Teacher.ClassSubjects {
+				if seen[classSubject.ClassID] {
+					continue
+				}
+				seen[classSubject.ClassID] = true
+				result.Classes = append(result.Classes, ClassSummary{
+					ID:   classSubject.ClassID,
+					Name: classSubject.Class.Name,
+				})
+			}
+			sort.Slice(result.Classes, func(i, j int) bool {
+				return result.Classes[i].Name < result.Classes[j].Name
+			})
+		}
+	}
+
+	return result, nil
+}
+
+// ChangePassword memverifikasi password lama lalu menyimpan password baru
+// dalam bentuk hash. Tanda login lama tetap berlaku sampai kedaluwarsa.
+func (s *authService) ChangePassword(userID int64, req ChangePasswordRequest) (*ChangePasswordResponse, error) {
+	if req.NewPassword != req.NewPasswordConfirmation {
+		return nil, ErrPasswordMismatch
+	}
+	if utf8.RuneCountInString(req.NewPassword) < minPasswordLength {
+		return nil, ErrPasswordTooShort
+	}
+
+	user, err := s.userRepo.FindByID(userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return nil, ErrUnauthenticated
+		}
+		return nil, err
+	}
+	if !user.IsActive {
+		return nil, ErrAccountInactive
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.OldPassword)); err != nil {
+		return nil, ErrInvalidOldPassword
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.userRepo.UpdatePasswordHash(user.ID, string(hash)); err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return nil, ErrUnauthenticated
+		}
+		return nil, err
+	}
+
+	return &ChangePasswordResponse{MustChangePassword: false}, nil
 }
 
 func resolveUserName(u *model.User) string {

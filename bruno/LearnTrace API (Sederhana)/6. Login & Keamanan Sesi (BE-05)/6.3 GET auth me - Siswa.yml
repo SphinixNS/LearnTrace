@@ -1,0 +1,51 @@
+info:
+  name: 6.3 GET auth me - Siswa
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: http://localhost:8080/api/v1/auth/me
+  headers:
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** melihat data siswa beserta kelasnya.
+
+  **Cara pakai:**
+  1. Jalankan `2.3 Login Siswa`, salin `data.token`.
+  2. Ganti `TEMPEL_TOKEN_DISINI` di header dengan token siswa.
+  3. Klik **Send**.
+
+  **Hasil yang diharapkan - 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Data diri berhasil diambil",
+    "data": {
+      "id": 3,
+      "name": "Siswa Contoh",
+      "email": "siswa@learntrace.test",
+      "role": "student",
+      "is_active": true,
+      "must_change_password": true,
+      "class_id": 1,
+      "class_name": "XII RPL 1",
+      "subject_id": null,
+      "subject_name": null,
+      "classes": []
+    }
+  }
+  ```
+
+  **Kalau `class_id` bernilai `null`:** siswa belum dimasukkan ke kelas. Minta admin memasukkannya lewat halaman kelola kelas.

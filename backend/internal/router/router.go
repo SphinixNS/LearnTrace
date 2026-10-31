@@ -19,17 +19,19 @@ import (
 func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	var authHandler *handler.AuthHandler
 	var adminUserHandler *handler.AdminUserHandler
+	var activeCheckers []func(userID int64) (bool, error)
 	if db != nil {
 		userRepo := repository.NewUserRepository(db)
 		authService := service.NewAuthService(userRepo, cfg.JWTSecret, 24*time.Hour)
 		authHandler = handler.NewAuthHandler(authService)
+		activeCheckers = append(activeCheckers, userRepo.IsUserActive)
 
 		adminUserRepo := repository.NewAdminUserRepository(db)
 		adminUserService := service.NewAdminUserService(adminUserRepo)
 		adminUserHandler = handler.NewAdminUserHandler(adminUserService)
 	}
 
-	return NewWithHandlers(cfg, authHandler, adminUserHandler)
+	return NewWithHandlers(cfg, authHandler, adminUserHandler, activeCheckers...)
 }
 
 // NewWithHandler membuat instance router Gin dengan authHandler yang di-inject langsung (berguna untuk testing).
@@ -40,11 +42,15 @@ func NewWithHandler(cfg *config.Config, authHandler *handler.AuthHandler) *gin.E
 
 // NewWithHandlers membuat instance router Gin dengan semua handler yang di-inject langsung.
 // Handler yang nil tidak didaftarkan route-nya.
-func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler) *gin.Engine {
+// activeCheckers opsional: dipakai untuk menolak akun nonaktif di setiap permintaan.
+func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, activeCheckers ...func(userID int64) (bool, error)) *gin.Engine {
 	r := gin.Default()
 
 	// Pasang middleware CORS secara global
 	r.Use(middleware.CORS(cfg.AllowedOrigins))
+
+	// Semua route terproteksi memakai pemeriksaan token + status akun.
+	requireAuth := middleware.Authenticate(cfg.JWTSecret, activeCheckers...)
 
 	// Seragamkan respons untuk rute yang tidak ditemukan (404 Not Found)
 	r.NoRoute(func(c *gin.Context) {
@@ -65,13 +71,15 @@ func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, admin
 			auth := api.Group("/auth")
 			{
 				auth.POST("/login", authHandler.Login)
+				auth.GET("/me", requireAuth, authHandler.Me)
+				auth.POST("/change-password", requireAuth, authHandler.ChangePassword)
 			}
 		}
 
 		// BE-02: Kelola akun pengguna (khusus Admin), alamat: /api/v1/admin/...
 		if adminUserHandler != nil {
 			admin := api.Group("/admin")
-			admin.Use(middleware.Authenticate(cfg.JWTSecret), middleware.RequireRoles("admin"))
+			admin.Use(requireAuth, middleware.RequireRoles("admin"))
 			{
 				admin.GET("/user-options", adminUserHandler.UserOptions)
 				admin.GET("/users", adminUserHandler.List)
@@ -85,7 +93,7 @@ func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, admin
 
 		// Grup rute terproteksi (memerlukan token JWT)
 		protected := api.Group("/protected")
-		protected.Use(middleware.Authenticate(cfg.JWTSecret))
+		protected.Use(requireAuth)
 		{
 			// Dapat diakses oleh semua peran yang berhasil login
 			protected.GET("/profile", func(c *gin.Context) {
@@ -104,9 +112,9 @@ func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, admin
 				})
 			}
 
-			// Khusus peran Guru (atau Admin)
+			// Khusus peran Guru
 			teacherGroup := protected.Group("/teacher")
-			teacherGroup.Use(middleware.RequireRoles("teacher", "admin"))
+			teacherGroup.Use(middleware.RequireRoles("teacher"))
 			{
 				teacherGroup.GET("/dashboard", func(c *gin.Context) {
 					response.Success(c, http.StatusOK, "Selamat datang di dashboard Guru", gin.H{

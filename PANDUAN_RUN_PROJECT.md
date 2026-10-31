@@ -137,7 +137,7 @@ Data contoh yang dibuat seed:
 | Guru | `guru@learntrace.test` | `Guru123!` |
 | Siswa | `siswa@learntrace.test` | `Siswa123!` |
 
-Akun seed punya `must_change_password = true`. Endpoint ganti password belum ada di backend, jadi untuk sementara abaikan saja.
+Akun seed punya `must_change_password = true`. Setelah login, ganti password lewat `POST /api/v1/auth/change-password` (contoh ada di koleksi Bruno folder 6).
 
 > Perintah migrasi lain yang tersedia: `go run ./cmd/migrate rollback` (batalkan migrasi terakhir), `reset` (batalkan semua), `refresh` (reset + jalankan ulang). Cek daftar lengkap dengan `go run ./cmd/migrate --help`.
 
@@ -329,9 +329,11 @@ Saat ini backend baru punya route fondasi + autentikasi. Endpoint CRUD (admin/gu
 | GET | `/ping` | publik |
 | GET | `/api/v1/ping` | publik |
 | POST | `/api/v1/auth/login` | publik |
+| GET | `/api/v1/auth/me` | semua yang login (Bearer token) |
+| POST | `/api/v1/auth/change-password` | semua yang login (Bearer token) |
 | GET | `/api/v1/protected/profile` | semua yang login (Bearer token) |
 | GET | `/api/v1/protected/admin/dashboard` | role `admin` |
-| GET | `/api/v1/protected/teacher/dashboard` | role `teacher` (saat ini `admin` juga diizinkan) |
+| GET | `/api/v1/protected/teacher/dashboard` | role `teacher` |
 | GET | `/api/v1/protected/student/dashboard` | role `student` |
 
 Format respons seragam: `{ "success": bool, "message": string, "data": ..., "error": ... }`.
