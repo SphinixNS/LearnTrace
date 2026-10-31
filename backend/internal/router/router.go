@@ -18,17 +18,29 @@ import (
 // New membuat dan mengembalikan instance router Gin dengan ketergantungan database.
 func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	var authHandler *handler.AuthHandler
+	var adminUserHandler *handler.AdminUserHandler
 	if db != nil {
 		userRepo := repository.NewUserRepository(db)
 		authService := service.NewAuthService(userRepo, cfg.JWTSecret, 24*time.Hour)
 		authHandler = handler.NewAuthHandler(authService)
+
+		adminUserRepo := repository.NewAdminUserRepository(db)
+		adminUserService := service.NewAdminUserService(adminUserRepo)
+		adminUserHandler = handler.NewAdminUserHandler(adminUserService)
 	}
 
-	return NewWithHandler(cfg, authHandler)
+	return NewWithHandlers(cfg, authHandler, adminUserHandler)
 }
 
 // NewWithHandler membuat instance router Gin dengan authHandler yang di-inject langsung (berguna untuk testing).
+// Dipertahankan agar tes BE-01 yang sudah ada tetap berjalan tanpa perubahan.
 func NewWithHandler(cfg *config.Config, authHandler *handler.AuthHandler) *gin.Engine {
+	return NewWithHandlers(cfg, authHandler, nil)
+}
+
+// NewWithHandlers membuat instance router Gin dengan semua handler yang di-inject langsung.
+// Handler yang nil tidak didaftarkan route-nya.
+func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler) *gin.Engine {
 	r := gin.Default()
 
 	// Pasang middleware CORS secara global
@@ -53,6 +65,15 @@ func NewWithHandler(cfg *config.Config, authHandler *handler.AuthHandler) *gin.E
 			auth := api.Group("/auth")
 			{
 				auth.POST("/login", authHandler.Login)
+			}
+		}
+
+		// BE-02: Kelola akun pengguna (khusus Admin), alamat: /api/v1/admin/...
+		if adminUserHandler != nil {
+			admin := api.Group("/admin")
+			admin.Use(middleware.Authenticate(cfg.JWTSecret), middleware.RequireRoles("admin"))
+			{
+				admin.GET("/user-options", adminUserHandler.UserOptions)
 			}
 		}
 
