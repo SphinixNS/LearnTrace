@@ -12,6 +12,7 @@ import { TaskSymbol } from '../../components/app/TaskSymbol'
 
 export function StudentDashboardPage() {
   const go = useGo()
+  const activeTask = tasks.find((task) => task.status === 'Sedang Dikerjakan')
 
   return (
     <Page>
@@ -71,7 +72,7 @@ export function StudentDashboardPage() {
               <span>Kelas A · Pemrograman Dasar</span>
             </div>
             <h3 className="mb-[6px] mt-[10px] font-heading text-[19px]">
-              Latihan Struktur Kontrol dan Perulangan
+              {activeTask?.title}
             </h3>
             <p className="m-0 flex items-center gap-[7px] text-[10px] text-[#b9c9c3]">
               <Icon name="clock" size={15} /> Deadline 19 Mei, 20:00
@@ -80,7 +81,10 @@ export function StudentDashboardPage() {
           </div>
           <Button
             className="bg-surface text-brand hover:bg-surface max-[760px]:ml-[67px]"
-            onClick={() => go(paths.student.assignment)}
+            disabled={!activeTask}
+            onClick={() => {
+              if (activeTask) go(paths.student.assignment(activeTask.id))
+            }}
           >
             Lanjutkan <Icon name="arrow" size={16} />
           </Button>
@@ -109,7 +113,7 @@ export function StudentDashboardPage() {
           {tasks.map((task) => (
             <article
               className="grid grid-cols-[auto_1fr_auto_auto_auto] items-center gap-[13px] border-b border-line p-[14px_17px] last:border-0 max-[760px]:grid-cols-[auto_1fr_auto]"
-              key={task.title}
+              key={task.id}
             >
               <TaskSymbol small>PD</TaskSymbol>
               <div>
@@ -130,7 +134,15 @@ export function StudentDashboardPage() {
               <button
                 aria-label={`Buka ${task.title}`}
                 className="border-0 bg-transparent text-muted max-[760px]:col-start-3 max-[760px]:row-span-2 max-[760px]:row-start-1"
-                onClick={() => go(studentTaskTarget(task.status))}
+                onClick={() =>
+                  go(
+                    studentTaskTarget(
+                      task.status,
+                      task.id,
+                      task.submissionId,
+                    ),
+                  )
+                }
                 type="button"
               >
                 <Icon name="arrow" />

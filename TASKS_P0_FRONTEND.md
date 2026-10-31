@@ -152,6 +152,8 @@
 
 **Alamat API yang dipakai:** tidak ada alamat baru. Task ini menyiapkan cara semua halaman memanggil API.
 
+**Catatan kontrak:** tidak ada perubahan bentuk API. Halaman detail memakai endpoint yang sudah ditetapkan pada FE-07, FE-09, FE-10, FE-13, FE-14, dan FE-16.
+
 **Alamat halaman yang diubah:**
 
 | Halaman sekarang | Alamat baru |
@@ -620,4 +622,3 @@
 - Simpan nilai berhasil dan siswa melihat hasilnya.
 - Tidak ada tab Kemiripan/AI yang bisa diklik.
 - `npm run build` dan `npm run lint` lulus.
-

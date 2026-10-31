@@ -47,7 +47,6 @@ export type ClassRoom = {
 
 export type ClassMember = {
   id: number
-  student_id: number
   name: string
   email: string
   is_active: boolean
@@ -96,17 +95,180 @@ export type Assignment = {
 export type Question = {
   id: number
   assignment_id: number
-  order: number
+  order_no: number
   type: QuestionType
   prompt: string
   weight: number
   language: string | null
   answer_key: string | null
-  alternatives: string[]
+  alt_keywords: string[]
 }
 
 export type AssignmentDetail = Assignment & {
   questions: Question[]
+}
+
+export type ApiQuestion = {
+  id: number
+  order_no: number
+  type: QuestionType
+  prompt: string
+  weight: number
+  language: string | null
+}
+
+export type StudentAssignmentDetail = {
+  id: number
+  title: string
+  instructions: string | null
+  class_name: string
+  subject_name: string
+  due_at: ApiDate
+  time_limit_minutes: number | null
+  status: AssignmentStatus
+  submission_status: SubmissionStatus | null
+  submission_id: number | null
+  consent_at: ApiDate | null
+  recording_notice: string
+  questions: ApiQuestion[]
+}
+
+export type StudentWorkspaceQuestion = {
+  answer_id: number
+  question_id: number
+  type: QuestionType
+  prompt: string
+  language: string | null
+  weight: number
+  content: string
+}
+
+export type StudentWorkspace = {
+  submission_id: number
+  assignment_id: number
+  title: string
+  status: SubmissionStatus
+  started_at: ApiDate
+  expires_at: ApiDate | null
+  remaining_seconds: number
+  questions: StudentWorkspaceQuestion[]
+}
+
+export type StudentSubmissionDetail = Submission & {
+  assignment: Assignment
+  answers: Answer[]
+}
+
+export type StudentResultAnswer = {
+  question_id: number
+  prompt: string
+  type: QuestionType
+  weight: number
+  content: string
+  score: number | null
+  feedback: string | null
+  auto_graded: boolean
+}
+
+export type StudentResult = {
+  submission_id: number
+  status: SubmissionStatus
+  total_score: number | null
+  general_feedback: string | null
+  graded_at: ApiDate | null
+  answers: StudentResultAnswer[]
+}
+
+export type TeacherClassDetail = {
+  id: number
+  name: string
+  subject_name: string
+  student_count: number
+  assignment_count: number
+  students: ClassMember[]
+  assignments: Array<{
+    id: number
+    title: string
+    status: AssignmentStatus
+    due_at: ApiDate
+  }>
+}
+
+export type AdminClassSubject = {
+  class_subject_id: number
+  subject_id: number
+  subject_name: string
+  teacher_id: number
+  teacher_name: string
+}
+
+export type AdminClassDetail = {
+  id: number
+  name: string
+  student_count: number
+  subject_count: number
+  students: ClassMember[]
+  subjects: AdminClassSubject[]
+}
+
+export type TeacherAssignmentDetail = AssignmentDetail & {
+  submissions: Array<{
+    submission_id: number
+    student_id: number
+    student_name: string
+    status: SubmissionStatus
+    total_score: number | null
+  }>
+}
+
+export type TeacherSubmissionRow = {
+  submission_id: number
+  student_id: number
+  student_name: string
+  status: SubmissionStatus
+  started_at: ApiDate | null
+  submitted_at: ApiDate | null
+  total_score: number | null
+  paste_ratio: number
+  paste_count: number
+  typing_cpm: number
+  tab_leaves: number
+  level: IndicatorLevel
+  graded_at: ApiDate | null
+}
+
+export type TeacherReviewAnswer = {
+  answer_id: number
+  question_id: number
+  prompt: string
+  type: QuestionType
+  weight: number
+  content: string
+  score: number | null
+  feedback: string | null
+  auto_graded: boolean
+}
+
+export type TeacherReviewMetrics = {
+  paste_ratio: number
+  paste_count: number
+  typing_cpm: number
+  tab_leaves: number
+}
+
+export type TeacherSubmissionDetail = {
+  submission_id: number
+  assignment_id: number
+  student: { id: number; name: string; email?: string }
+  assignment: Pick<Assignment, 'id' | 'title' | 'class_name' | 'subject_name'>
+  status: SubmissionStatus
+  submitted_at: ApiDate | null
+  total_score: number | null
+  general_feedback: string | null
+  answers: TeacherReviewAnswer[]
+  metrics: TeacherReviewMetrics
+  level: IndicatorLevel
+  level_reason: string
 }
 
 // ---------------------------------------------------------------------------
@@ -296,4 +458,3 @@ export type GradeSubmissionInput = {
   answers: GradeAnswerInput[]
   general_feedback?: string | null
 }
-

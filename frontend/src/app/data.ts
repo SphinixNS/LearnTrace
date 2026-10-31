@@ -48,6 +48,8 @@ export const starterAnswers = [
 ]
 
 export const tasks: {
+  id: number
+  submissionId: number
   title: string
   subject: string
   status: Status
@@ -55,6 +57,8 @@ export const tasks: {
   questions: number
 }[] = [
   {
+    id: 1,
+    submissionId: 1,
     title: assignmentTitle,
     subject: 'Kelas A · Pemrograman Dasar',
     status: 'Sudah Submit',
@@ -62,6 +66,8 @@ export const tasks: {
     questions: 4,
   },
   {
+    id: 2,
+    submissionId: 2,
     title: 'Latihan Struktur Kontrol dan Perulangan',
     subject: 'Kelas A · Pemrograman Dasar',
     status: 'Sedang Dikerjakan',
@@ -69,6 +75,8 @@ export const tasks: {
     questions: 4,
   },
   {
+    id: 3,
+    submissionId: 3,
     title: 'Kuis Dasar Pemodelan Data',
     subject: 'Kelas A · Basis Data',
     status: 'Sudah Dinilai',
@@ -76,6 +84,8 @@ export const tasks: {
     questions: 4,
   },
   {
+    id: 4,
+    submissionId: 4,
     title: 'Latihan Pseudocode Dasar',
     subject: 'Kelas A · Pemrograman Dasar',
     status: 'Ditutup',

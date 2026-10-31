@@ -20,8 +20,8 @@ export function ClassesPage() {
 
       <div className="grid grid-cols-3 gap-[14px] max-[1080px]:grid-cols-2 max-[760px]:grid-cols-1">
         {[
-          ['Kelas A', '32', '2'],
-          ['Kelas B', '30', '1'],
+          [1, 'Kelas A', '32', '2'],
+          [2, 'Kelas B', '30', '1'],
         ].map((item, index) => (
           <article
             className="overflow-hidden rounded-[12px] border border-line bg-surface"
@@ -40,26 +40,26 @@ export function ClassesPage() {
                 PEMROGRAMAN DASAR
               </span>
               <h2 className="my-[5px] mb-[3px] font-heading text-[16px]">
-                {item[0]}
+                {item[1]}
               </h2>
               <p className="text-[9px] text-muted">Mapel yang Anda ajar</p>
               <div className="my-[17px] flex gap-[28px]">
                 <span className="text-[9px] text-muted">
                   <b className="block font-heading text-[15px] text-ink">
-                    {item[1]}
+                    {item[2]}
                   </b>{' '}
                   Siswa
                 </span>
                 <span className="text-[9px] text-muted">
                   <b className="block font-heading text-[15px] text-ink">
-                    {item[2]}
+                    {item[3]}
                   </b>{' '}
                   Tugas aktif
                 </span>
               </div>
               <Button
                 className="mt-[18px] w-full"
-                onClick={() => go(paths.teacher.classDetail)}
+                onClick={() => go(paths.teacher.classDetail(item[0]))}
                 variant="secondary"
               >
                 Lihat Kelas <Icon name="arrow" size={16} />
