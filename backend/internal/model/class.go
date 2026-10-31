@@ -1,8 +1,6 @@
 package model
 
-import (
-	"time"
-)
+import "time"
 
 type Class struct {
 	ID        int64     `gorm:"column:id;primaryKey;autoIncrement"`
