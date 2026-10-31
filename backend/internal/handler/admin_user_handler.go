@@ -59,6 +59,31 @@ func (h *AdminUserHandler) List(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Daftar pengguna berhasil diambil", result)
 }
 
+// GetByID menangani GET /api/v1/admin/users/:id.
+//
+// ID diambil dari path, lalu diubah ke angka. ID bukan angka ditolak sebagai
+// VALIDATION_ERROR; ID yang tidak ada / akun admin dijawab USER_NOT_FOUND.
+func (h *AdminUserHandler) GetByID(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id < 1 {
+		response.Error(c, http.StatusBadRequest, "ID pengguna tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.adminUserService.GetUserByID(id)
+	if err != nil {
+		if errors.Is(err, service.ErrUserNotFound) {
+			response.Error(c, http.StatusNotFound, "Pengguna tidak ditemukan", "USER_NOT_FOUND")
+			return
+		}
+
+		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Data pengguna berhasil diambil", result)
+}
+
 // parseListUsersQuery membaca query string menjadi ListUsersQuery.
 // Nilai default dipasang di sini (page=1, limit=10) agar service menerima
 // angka yang selalu masuk akal.

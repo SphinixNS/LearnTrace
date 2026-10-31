@@ -22,9 +22,11 @@ type mockAdminUserRepoForHandler struct {
 	classes    []model.Class
 	subjects   []model.Subject
 	users      []model.User
+	userByID   *model.User
 	total      int64
 	err        error
 	lastFilter repository.AdminUserFilter
+	lastID     int64
 }
 
 func (m *mockAdminUserRepoForHandler) ListClasses() ([]model.Class, error) {
@@ -50,6 +52,17 @@ func (m *mockAdminUserRepoForHandler) CountUsers(filter repository.AdminUserFilt
 	return m.total, nil
 }
 
+func (m *mockAdminUserRepoForHandler) FindUserByID(id int64) (*model.User, error) {
+	m.lastID = id
+	if m.err != nil {
+		return nil, m.err
+	}
+	if m.userByID == nil {
+		return nil, repository.ErrUserNotFound
+	}
+	return m.userByID, nil
+}
+
 // setupAdminUserHandlerTest memasang handler pada router kosong.
 // Middleware auth/role tidak ikut dipasang; pengecekannya dites lewat Bruno.
 func setupAdminUserHandlerTest(repo *mockAdminUserRepoForHandler) *gin.Engine {
@@ -61,6 +74,7 @@ func setupAdminUserHandlerTest(repo *mockAdminUserRepoForHandler) *gin.Engine {
 	r := gin.New()
 	r.GET("/api/v1/admin/user-options", adminUserHandler.UserOptions)
 	r.GET("/api/v1/admin/users", adminUserHandler.List)
+	r.GET("/api/v1/admin/users/:id", adminUserHandler.GetByID)
 	return r
 }
 
@@ -343,5 +357,112 @@ func TestAdminUserHandler_List_DatabaseError(t *testing.T) {
 	_ = json.Unmarshal(w.Body.Bytes(), &resp)
 	if resp.Error != "INTERNAL_SERVER_ERROR" {
 		t.Errorf("Ekspektasi error code INTERNAL_SERVER_ERROR, didapat %v", resp.Error)
+	}
+}
+
+func TestAdminUserHandler_GetByID_Success(t *testing.T) {
+	siswa := newSampleUsers()[1] // role student, punya kelas
+	repo := &mockAdminUserRepoForHandler{userByID: &siswa}
+	r := setupAdminUserHandlerTest(repo)
+
+	req, _ := http.NewRequest(http.MethodGet, "/api/v1/admin/users/3", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi HTTP 200, didapat %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	var resp struct {
+		Success bool                 `json:"success"`
+		Data    service.UserListItem `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("Gagal unmarshal response: %v", err)
+	}
+
+	if repo.lastID != 3 {
+		t.Errorf("Ekspektasi ID yang diminta 3, didapat %d", repo.lastID)
+	}
+	if !resp.Success {
+		t.Errorf("Ekspektasi success=true")
+	}
+	if resp.Data.ID != 3 || resp.Data.Name != "Siswa Contoh" || resp.Data.Role != "student" {
+		t.Errorf("Data pengguna tidak sesuai: %+v", resp.Data)
+	}
+	if resp.Data.ClassID == nil || *resp.Data.ClassID != 7 {
+		t.Errorf("Ekspektasi class_id=7, didapat %+v", resp.Data.ClassID)
+	}
+	if resp.Data.ClassName == nil || *resp.Data.ClassName != "XII RPL 1" {
+		t.Errorf("Ekspektasi class_name=XII RPL 1, didapat %+v", resp.Data.ClassName)
+	}
+}
+
+func TestAdminUserHandler_GetByID_NotFound(t *testing.T) {
+	r := setupAdminUserHandlerTest(&mockAdminUserRepoForHandler{})
+
+	req, _ := http.NewRequest(http.MethodGet, "/api/v1/admin/users/99", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("Ekspektasi HTTP 404, didapat %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	var resp response.Response
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	if resp.Error != "USER_NOT_FOUND" {
+		t.Errorf("Ekspektasi error code USER_NOT_FOUND, didapat %v", resp.Error)
+	}
+}
+
+func TestAdminUserHandler_GetByID_AdminIsHidden(t *testing.T) {
+	admin := model.User{
+		ID:    1,
+		Email: "admin@learntrace.test",
+		Role:  "admin",
+		Admin: &model.Admin{ID: 1, UserID: 1, Name: "Administrator"},
+	}
+	r := setupAdminUserHandlerTest(&mockAdminUserRepoForHandler{userByID: &admin})
+
+	req, _ := http.NewRequest(http.MethodGet, "/api/v1/admin/users/1", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	// Akun admin tidak dikelola lewat halaman ini, jadi dianggap tidak ada.
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("Ekspektasi HTTP 404, didapat %d. Body: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestAdminUserHandler_GetByID_InvalidID(t *testing.T) {
+	r := setupAdminUserHandlerTest(&mockAdminUserRepoForHandler{})
+
+	req, _ := http.NewRequest(http.MethodGet, "/api/v1/admin/users/abc", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("Ekspektasi HTTP 400, didapat %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	var resp response.Response
+	_ = json.Unmarshal(w.Body.Bytes(), &resp)
+	if resp.Error != "VALIDATION_ERROR" {
+		t.Errorf("Ekspektasi error code VALIDATION_ERROR, didapat %v", resp.Error)
+	}
+}
+
+func TestAdminUserHandler_GetByID_DatabaseError(t *testing.T) {
+	r := setupAdminUserHandlerTest(&mockAdminUserRepoForHandler{
+		err: errors.New("koneksi database putus"),
+	})
+
+	req, _ := http.NewRequest(http.MethodGet, "/api/v1/admin/users/3", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("Ekspektasi HTTP 500, didapat %d. Body: %s", w.Code, w.Body.String())
 	}
 }

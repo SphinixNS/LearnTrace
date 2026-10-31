@@ -1,6 +1,8 @@
 package repository
 
 import (
+	"errors"
+
 	"backend/internal/model"
 
 	"gorm.io/gorm"
@@ -26,6 +28,7 @@ type AdminUserRepository interface {
 	ListSubjects() ([]model.Subject, error)
 	ListUsers(filter AdminUserFilter) ([]model.User, error)
 	CountUsers(filter AdminUserFilter) (int64, error)
+	FindUserByID(id int64) (*model.User, error)
 }
 
 type gormAdminUserRepository struct {
@@ -56,12 +59,7 @@ func (r *gormAdminUserRepository) ListSubjects() ([]model.Subject, error) {
 // baris seperti kalau memakai JOIN biasa.
 func (r *gormAdminUserRepository) ListUsers(filter AdminUserFilter) ([]model.User, error) {
 	var users []model.User
-	err := r.userQuery(filter).
-		Preload("Admin").
-		Preload("Teacher").
-		Preload("Teacher.TeacherSubjects.Subject").
-		Preload("Student").
-		Preload("Student.ClassStudents.Class").
+	err := withUserRelations(r.userQuery(filter)).
 		Order("`User`.id ASC").
 		Offset(filter.Offset).
 		Limit(filter.Limit).
@@ -76,6 +74,36 @@ func (r *gormAdminUserRepository) CountUsers(filter AdminUserFilter) (int64, err
 	var total int64
 	err := r.userQuery(filter).Count(&total).Error
 	return total, err
+}
+
+// FindUserByID mengambil satu pengguna beserta profil dan kelas/mapel-nya.
+// Mengembalikan ErrUserNotFound kalau ID tidak ada.
+func (r *gormAdminUserRepository) FindUserByID(id int64) (*model.User, error) {
+	var user model.User
+	err := withUserRelations(r.db).
+		Where("`User`.id = ?", id).
+		First(&user).Error
+
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, err
+	}
+
+	return &user, nil
+}
+
+// withUserRelations memasang semua relasi yang dibutuhkan daftar/detail
+// pengguna. Diletakkan di satu tempat supaya ListUsers dan FindUserByID selalu
+// mengambil relasi yang sama.
+func withUserRelations(query *gorm.DB) *gorm.DB {
+	return query.
+		Preload("Admin").
+		Preload("Teacher").
+		Preload("Teacher.TeacherSubjects.Subject").
+		Preload("Student").
+		Preload("Student.ClassStudents.Class")
 }
 
 // userQuery membangun query dasar yang sama untuk CountUsers dan ListUsers.

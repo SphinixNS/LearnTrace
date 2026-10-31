@@ -20,6 +20,7 @@ const (
 var (
 	ErrInvalidRoleFilter   = errors.New("filter role hanya boleh teacher atau student")
 	ErrInvalidStatusFilter = errors.New("filter status hanya boleh active atau inactive")
+	ErrUserNotFound        = errors.New("pengguna tidak ditemukan")
 )
 
 // UserOption adalah satu pilihan (kelas atau mapel) untuk dropdown form.
@@ -74,6 +75,7 @@ type UserListResponse struct {
 type AdminUserService interface {
 	GetUserOptions() (*UserOptionsResponse, error)
 	ListUsers(query ListUsersQuery) (*UserListResponse, error)
+	GetUserByID(id int64) (*UserListItem, error)
 }
 
 type adminUserService struct {
@@ -168,6 +170,27 @@ func (s *adminUserService) ListUsers(query ListUsersQuery) (*UserListResponse, e
 	}
 
 	return result, nil
+}
+
+// GetUserByID mengambil satu pengguna berdasarkan ID.
+//
+// Akun admin sengaja dianggap "tidak ditemukan" karena halaman ini hanya
+// mengelola guru dan siswa; detail admin tidak boleh dibuka lewat endpoint ini.
+func (s *adminUserService) GetUserByID(id int64) (*UserListItem, error) {
+	user, err := s.repo.FindUserByID(id)
+	if err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, err
+	}
+
+	if user.Role == "admin" {
+		return nil, ErrUserNotFound
+	}
+
+	item := toUserListItem(user)
+	return &item, nil
 }
 
 // toUserListItem mengubah model User (beserta profil yang sudah di-preload)

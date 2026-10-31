@@ -15,9 +15,11 @@ type mockAdminUserRepository struct {
 	classes    []model.Class
 	subjects   []model.Subject
 	users      []model.User
+	userByID   *model.User
 	total      int64
 	err        error
 	lastFilter repository.AdminUserFilter
+	lastID     int64
 }
 
 func (m *mockAdminUserRepository) ListClasses() ([]model.Class, error) {
@@ -41,6 +43,17 @@ func (m *mockAdminUserRepository) CountUsers(filter repository.AdminUserFilter) 
 		return 0, m.err
 	}
 	return m.total, nil
+}
+
+func (m *mockAdminUserRepository) FindUserByID(id int64) (*model.User, error) {
+	m.lastID = id
+	if m.err != nil {
+		return nil, m.err
+	}
+	if m.userByID == nil {
+		return nil, repository.ErrUserNotFound
+	}
+	return m.userByID, nil
 }
 
 func TestAdminUserService_ListUsers_NormalizesInput(t *testing.T) {
@@ -181,5 +194,78 @@ func TestAdminUserService_ListUsers_ReturnsEmptySliceNotNil(t *testing.T) {
 	// Frontend memanggil data.items.map(); null akan membuat halaman error.
 	if result.Items == nil {
 		t.Errorf("Ekspektasi items berupa array kosong, bukan null")
+	}
+}
+
+func TestAdminUserService_GetUserByID_MapsProfile(t *testing.T) {
+	siswa := model.User{
+		ID:       3,
+		Email:    "siswa@learntrace.test",
+		Role:     "student",
+		IsActive: true,
+		Student: &model.Student{
+			ID:     1,
+			UserID: 3,
+			Name:   "Siswa Contoh",
+			ClassStudents: []model.ClassStudent{
+				{
+					ID:        1,
+					ClassID:   7,
+					StudentID: 1,
+					Class:     model.Class{ID: 7, Name: "XII RPL 1"},
+				},
+			},
+		},
+	}
+	repo := &mockAdminUserRepository{userByID: &siswa}
+	svc := service.NewAdminUserService(repo)
+
+	result, err := svc.GetUserByID(3)
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+	if repo.lastID != 3 {
+		t.Errorf("Ekspektasi ID yang diminta 3, didapat %d", repo.lastID)
+	}
+	if result.ID != 3 || result.Name != "Siswa Contoh" || result.Role != "student" {
+		t.Errorf("Data pengguna tidak sesuai: %+v", result)
+	}
+	if result.ClassID == nil || *result.ClassID != 7 || result.ClassName == nil || *result.ClassName != "XII RPL 1" {
+		t.Errorf("Kelas siswa tidak sesuai: %+v", result)
+	}
+}
+
+func TestAdminUserService_GetUserByID_NotFound(t *testing.T) {
+	svc := service.NewAdminUserService(&mockAdminUserRepository{})
+
+	_, err := svc.GetUserByID(99)
+	if !errors.Is(err, service.ErrUserNotFound) {
+		t.Fatalf("Ekspektasi ErrUserNotFound, didapat: %v", err)
+	}
+}
+
+func TestAdminUserService_GetUserByID_AdminIsHidden(t *testing.T) {
+	admin := model.User{
+		ID:    1,
+		Email: "admin@learntrace.test",
+		Role:  "admin",
+		Admin: &model.Admin{ID: 1, UserID: 1, Name: "Administrator"},
+	}
+	svc := service.NewAdminUserService(&mockAdminUserRepository{userByID: &admin})
+
+	_, err := svc.GetUserByID(1)
+	if !errors.Is(err, service.ErrUserNotFound) {
+		t.Fatalf("Ekspektasi akun admin dianggap tidak ditemukan, didapat: %v", err)
+	}
+}
+
+func TestAdminUserService_GetUserByID_DatabaseError(t *testing.T) {
+	svc := service.NewAdminUserService(&mockAdminUserRepository{
+		err: errors.New("koneksi database putus"),
+	})
+
+	_, err := svc.GetUserByID(3)
+	if err == nil || errors.Is(err, service.ErrUserNotFound) {
+		t.Fatalf("Ekspektasi error database diteruskan apa adanya, didapat: %v", err)
 	}
 }
