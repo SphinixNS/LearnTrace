@@ -1,0 +1,72 @@
+info:
+  name: 5.6 Update User Status
+  type: http
+  seq: 6
+
+http:
+  method: PATCH
+  url: http://localhost:8080/api/v1/admin/users/3/status
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  body:
+    type: json
+    data: |-
+      {
+        "is_active": false
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menonaktifkan atau mengaktifkan kembali akun guru atau siswa. Akun tidak dihapus dari database agar riwayat aktivitas dan nilai tetap utuh.
+
+  **Cara pakai:**
+  1. Jalankan `2.1 Login Admin`, salin nilai `data.token`.
+  2. Buka request ini, ganti `TEMPEL_TOKEN_DISINI` pada header `Authorization` dengan token admin.
+  3. Ganti ID di URL dengan pengguna target (`3` untuk Siswa Contoh, `2` untuk Guru Contoh).
+  4. Isi `is_active` dengan `false` (untuk menonaktifkan) atau `true` (untuk mengaktifkan kembali).
+  5. Klik **Send**.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Status pengguna berhasil diperbarui",
+    "data": {
+      "id": 3,
+      "name": "Siswa Contoh",
+      "email": "siswa@learntrace.test",
+      "role": "student",
+      "is_active": false,
+      "must_change_password": true,
+      "class_id": 1,
+      "class_name": "XII RPL 1",
+      "subject_id": null,
+      "subject_name": null
+    }
+  }
+  ```
+
+  **Efek Menonaktifkan Akun (`is_active: false`):**
+  - Pemilik akun tidak bisa login kembali (`403 ACCOUNT_INACTIVE`).
+  - Sesi/token login yang sedang berjalan langsung ditolak pada request berikutnya (`403 ACCOUNT_INACTIVE`).
+  - Riwayat pengumpulan tugas, nilai, dan event siswa tetap tersimpan aman di database.
+
+  **Kalau gagal:**
+  - 400 `VALIDATION_ERROR` — `is_active` tidak dikirim atau bukan boolean, atau ID bukan angka positif.
+  - 401 `MISSING_TOKEN` — header `Authorization` belum diisi.
+  - 401 `INVALID_TOKEN` — token tidak sah atau salah salin.
+  - 401 `TOKEN_EXPIRED` — token lebih dari 24 jam. Login ulang lewat `2.1`.
+  - 401 `SESSION_REVOKED` — password admin sudah direset/diubah. Login ulang.
+  - 403 `FORBIDDEN` — token bukan milik peran admin (guru atau siswa ditolak).
+  - 404 `USER_NOT_FOUND` — ID tidak ditemukan di database atau akun admin.

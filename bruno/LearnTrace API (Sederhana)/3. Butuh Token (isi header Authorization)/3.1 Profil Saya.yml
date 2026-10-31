@@ -51,3 +51,4 @@ docs: |-
   - 401 `INVALID_TOKEN_FORMAT` → kata `Bearer` dan spasi tidak ada di depan token.
   - 401 `INVALID_TOKEN` → token salah ketik atau terpotong saat disalin.
   - 401 `TOKEN_EXPIRED` → token lebih dari 24 jam. Login ulang.
+  - 401 `SESSION_REVOKED` → password akun direset/diubah setelah token diterbitkan. Login ulang.

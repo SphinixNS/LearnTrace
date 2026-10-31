@@ -356,6 +356,7 @@ Path yang tidak terdaftar mengembalikan `404` dengan `error: "ROUTE_NOT_FOUND"`.
 | Browser error CORS saat frontend memanggil API | Tambahkan origin frontend ke `ALLOWED_ORIGINS` di `backend/.env`, lalu restart backend. |
 | `404 ROUTE_NOT_FOUND` di Postman | Path salah, atau endpoint memang belum diimplementasikan. Cek tabel route di bagian 5. |
 | `401 MISSING_TOKEN` / `INVALID_TOKEN_FORMAT` | Header harus `Authorization: Bearer <token>` (pakai spasi, bukan titik dua). |
+| `401 SESSION_REVOKED` | Password akun sudah direset/diubah setelah token diterbitkan. Login ulang lalu salin token baru. |
 | `403 FORBIDDEN` | Token valid tapi role tidak diizinkan untuk route tersebut. |
 | `go: command not found` / `node: command not found` | Belum install, atau PATH belum diperbarui. Restart terminal setelah install. |
 | `cp: command not found` (CMD/PowerShell) | Pakai `copy .env.example .env` (CMD) atau `Copy-Item .env.example .env` (PowerShell), atau pakai Git Bash. |

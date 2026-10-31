@@ -1,0 +1,52 @@
+info:
+  name: 7.2 Ditolak seluruhnya - belum konfirmasi lepas kelas
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: http://localhost:8080/api/v1/admin/users/2/subject-change
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  body:
+    type: json
+    data: |-
+      {
+        "subject_id": 2,
+        "handovers": [
+          {
+            "class_subject_id": 1,
+            "replacement_teacher_id": 2
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menunjukkan penolakan seluruh operasi karena ada kelas kosong yang akan dilepas tanpa konfirmasi.
+
+  **Prasyarat:** guru punya minimal satu kelas dengan `assignment_count` = 0, dan kelas bertugas sudah diberi handover yang valid.
+
+  **Hasil yang diharapkan - 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "kelas tanpa tugas akan dilepas; kirim confirm_detach=true untuk melanjutkan",
+    "error": "SUBJECT_CHANGE_CONFIRMATION_REQUIRED"
+  }
+  ```
+
+  **Yang penting:** handover kelas 1 yang sudah valid **tidak dijalankan**. Tidak ada `ClassSubject` yang dipindah, tidak ada yang dihapus, dan mapel guru tidak berubah. Ini yang dimaksud **ditolak seluruhnya**.
+
+  **Solusi:** tambahkan `"confirm_detach": true` kalau memang setuju kelas kosong dilepas. Lihat `7.11 Berhasil`.

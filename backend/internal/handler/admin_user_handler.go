@@ -169,6 +169,9 @@ func handleUpdateUserError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrSubjectRequired):
 		response.Error(c, http.StatusBadRequest, err.Error(), "SUBJECT_REQUIRED")
 
+	case errors.Is(err, service.ErrTeacherSubjectInUse):
+		response.Error(c, http.StatusConflict, err.Error(), "TEACHER_SUBJECT_IN_USE")
+
 	case isUserValidationError(err):
 		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
 
@@ -234,23 +237,118 @@ func (h *AdminUserHandler) ResetPassword(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Password berhasil direset", result)
 }
 
+// SubjectChangePreview menangani GET /api/v1/admin/users/:id/subject-change.
+// Hasilnya menunjukkan kelas mana yang boleh dilepas dan mana yang wajib
+// diserahterimakan sebelum mapel guru diubah.
+func (h *AdminUserHandler) SubjectChangePreview(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id < 1 {
+		response.Error(c, http.StatusBadRequest, "ID pengguna tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.adminUserService.GetSubjectChangePreview(id)
+	if err != nil {
+		handleSubjectChangeError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Pratinjau ganti mapel berhasil diambil", result)
+}
+
+// ChangeSubject menangani POST /api/v1/admin/users/:id/subject-change.
+// Body: subject_id, confirm_detach, dan handovers. Semua kelas lama harus
+// diamankan dulu; kalau satu saja gagal, seluruh perubahan dibatalkan.
+func (h *AdminUserHandler) ChangeSubject(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id < 1 {
+		response.Error(c, http.StatusBadRequest, "ID pengguna tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	var req service.ChangeSubjectRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Format permintaan tidak valid: periksa subject_id, confirm_detach, dan handovers", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.adminUserService.ChangeSubject(id, req)
+	if err != nil {
+		handleSubjectChangeError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Mapel guru berhasil diganti", result)
+}
+
+// handleSubjectChangeError menerjemahkan error alur ganti mapel menjadi
+// respons HTTP. 409 dipakai untuk konflik data yang masih bisa diselesaikan
+// dengan mengirim pratinjau/konfirmasi yang benar.
+func handleSubjectChangeError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrUserNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "USER_NOT_FOUND")
+
+	case errors.Is(err, service.ErrTeacherNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "TEACHER_NOT_FOUND")
+
+	case errors.Is(err, service.ErrTeacherSubjectNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "TEACHER_SUBJECT_NOT_FOUND")
+
+	case errors.Is(err, service.ErrSubjectNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "SUBJECT_NOT_FOUND")
+
+	case errors.Is(err, service.ErrClassSubjectNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "CLASS_SUBJECT_NOT_FOUND")
+
+	case errors.Is(err, service.ErrSubjectRequired):
+		response.Error(c, http.StatusBadRequest, err.Error(), "SUBJECT_REQUIRED")
+
+	case errors.Is(err, service.ErrSubjectUnchanged):
+		response.Error(c, http.StatusBadRequest, err.Error(), "SUBJECT_UNCHANGED")
+
+	case errors.Is(err, service.ErrReplacementTeacherInvalid):
+		response.Error(c, http.StatusBadRequest, err.Error(), "REPLACEMENT_TEACHER_INVALID")
+
+	case errors.Is(err, service.ErrHandoverDuplicate):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+
+	case errors.Is(err, service.ErrTeacherSubjectChangeRequired):
+		response.Error(c, http.StatusConflict, err.Error(), "SUBJECT_CHANGE_HANDOVER_REQUIRED")
+
+	case errors.Is(err, service.ErrSubjectChangeConfirmRequired):
+		response.Error(c, http.StatusConflict, err.Error(), "SUBJECT_CHANGE_CONFIRMATION_REQUIRED")
+
+	case errors.Is(err, service.ErrClassSubjectInUse):
+		response.Error(c, http.StatusConflict, err.Error(), "CLASS_SUBJECT_IN_USE")
+
+	case errors.Is(err, service.ErrTeacherSubjectInUse):
+		response.Error(c, http.StatusConflict, err.Error(), "TEACHER_SUBJECT_IN_USE")
+
+	default:
+		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")
+	}
+}
+
 // isUserValidationError mengumpulkan semua error isian yang jawabannya
 // VALIDATION_ERROR, supaya daftarnya tidak ditulis berulang di tiap handler.
 func isUserValidationError(err error) bool {
 	return errors.Is(err, service.ErrNameRequired) ||
+		errors.Is(err, service.ErrNameTooLong) ||
 		errors.Is(err, service.ErrEmailRequired) ||
 		errors.Is(err, service.ErrEmailInvalid) ||
+		errors.Is(err, service.ErrEmailTooLong) ||
 		errors.Is(err, service.ErrPasswordRequired) ||
 		errors.Is(err, service.ErrPasswordTooShort) ||
+		errors.Is(err, service.ErrPasswordTooLong) ||
 		errors.Is(err, service.ErrRoleRequired) ||
 		errors.Is(err, service.ErrClassNotFound) ||
 		errors.Is(err, service.ErrSubjectNotFound) ||
-		errors.Is(err, service.ErrTeacherSubjectInUse) ||
 		errors.Is(err, service.ErrStatusRequired)
 }
 
 // parseListUsersQuery membaca query string menjadi ListUsersQuery.
-// Nilai default dipasang di sini (page=1, limit=10) agar service menerima
+// Nilai default dipasang di sini (page=1, limit=20) agar service menerima
 // angka yang selalu masuk akal.
 func parseListUsersQuery(c *gin.Context) (service.ListUsersQuery, error) {
 	query := service.ListUsersQuery{
@@ -258,7 +356,7 @@ func parseListUsersQuery(c *gin.Context) (service.ListUsersQuery, error) {
 		Search: c.Query("search"),
 		Status: c.Query("status"),
 		Page:   1,
-		Limit:  10,
+		Limit:  20,
 	}
 
 	if raw := c.Query("page"); raw != "" {

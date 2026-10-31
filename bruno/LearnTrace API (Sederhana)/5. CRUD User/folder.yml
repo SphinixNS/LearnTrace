@@ -5,3 +5,43 @@ info:
 
 request:
   auth: inherit
+
+docs: |-
+  **Isi folder ini:** endpoint BE-02 untuk melihat, menambah, mengubah, menonaktifkan, dan me-reset password akun guru/siswa. Semua URL dan token ditulis langsung (tanpa variable) supaya mudah diedit pemula.
+
+  **Urutan pemakaian:**
+
+  1. Jalankan `2.1 Login Admin`, salin `data.token`.
+  2. Buka request yang ingin dicoba, ganti `TEMPEL_TOKEN_DISINI` di header `Authorization` dengan token tadi. Jangan hapus kata `Bearer` dan spasinya.
+  3. Klik **Send**.
+
+  **Daftar request di folder ini:**
+
+  - `5.1 User Options`: mengambil pilihan kelas dan mapel untuk mengisi form.
+  - `5.2 Get User`: melihat daftar pengguna dengan filter peran, pencarian, status, dan paginasi (default 20 item).
+  - `5.3 Get User Detail`: melihat detail profil satu guru atau siswa berdasarkan ID.
+  - `5.4 Create User`: membuat akun guru baru (wajib `subject_id`) atau siswa baru (wajib `class_id`).
+  - `5.5 Update User`: mengubah nama, email, dan penautan kelas/mapel.
+  - `5.6 Update User Status`: mengaktifkan atau menonaktifkan akun pengguna (`is_active`).
+  - `5.7 Reset Password`: membuatkan password sementara baru dan membatalkan token lama.
+
+  **ID data demo dari seeder:**
+
+  | Data | ID | Keterangan |
+  |---|---|---|
+  | Admin | 1 | tidak bisa dikelola lewat folder ini |
+  | Guru Contoh | 2 | mapel Pemrograman Web |
+  | Siswa Contoh | 3 | kelas XII RPL 1 |
+  | Kelas XII RPL 1 | 1 | dari `5.1 User Options` |
+  | Mapel Pemrograman Web | 1 | dari `5.1 User Options` |
+
+  ID di database lain bisa berbeda. Cek dulu lewat `5.2 Get User` dan `5.1 User Options`.
+
+  **Yang perlu diingat:**
+
+  - Akun admin tidak pernah muncul di daftar, detail, ubah, status, atau reset password. ID admin dijawab `USER_NOT_FOUND`.
+  - Akun tidak dihapus. Menonaktifkan akun membuat login dan semua request dengan token lama ditolak (`ACCOUNT_INACTIVE`).
+  - Role tidak bisa diubah lewat `Update User`. Field `role` di body diabaikan.
+  - Guru yang masih mengajar kelas **tidak bisa** langsung mengganti mapel lewat `Update User`. Endpoint itu menjawab `409 TEACHER_SUBJECT_IN_USE`. Gunakan folder **7. Ganti Mapel Guru**.
+  - Reset password **langsung membatalkan token lama** karena password hash berubah. Token lama dijawab `401 SESSION_REVOKED`; pengguna harus login ulang dengan password sementara.
+  - Semua respons memakai bentuk `{ "success", "message", "data", "error" }`.

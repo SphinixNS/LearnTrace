@@ -240,6 +240,7 @@ Authorization: Bearer <token>
 | `MISSING_TOKEN` | Permintaan tidak membawa tanda login |
 | `INVALID_TOKEN` | Tanda login tidak sah |
 | `TOKEN_EXPIRED` | Tanda login sudah kedaluwarsa |
+| `SESSION_REVOKED` | Tanda login lama tidak berlaku setelah password direset/diubah |
 | `UNAUTHENTICATED` | Pengguna belum dikenali |
 | `FORBIDDEN` | Pengguna tidak punya hak untuk data ini |
 | `NOT_FOUND` | Data yang diminta tidak ada |

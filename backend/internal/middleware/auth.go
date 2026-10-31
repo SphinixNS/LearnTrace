@@ -20,10 +20,13 @@ const (
 
 // Authenticate memeriksa keberadaan dan validitas token JWT pada header Authorization.
 //
-// Parameter activeChecker opsional dipakai untuk memeriksa is_active ke database
-// pada setiap permintaan. Tanpa checker (misalnya di test middleware), hanya
-// token yang diperiksa.
-func Authenticate(secretKey string, activeChecker ...func(userID int64) (bool, error)) gin.HandlerFunc {
+// Parameter authStateChecker opsional dipakai untuk memeriksa is_active dan
+// password hash terbaru ke database pada setiap permintaan. Tanpa checker
+// (misalnya di test middleware), hanya token yang diperiksa.
+//
+// Pemeriksaan password hash membuat semua token lama langsung tidak berlaku
+// setelah password direset admin atau diubah pemilik akun.
+func Authenticate(secretKey string, authStateChecker ...func(userID int64) (bool, string, error)) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := strings.TrimSpace(c.GetHeader("Authorization"))
 		if authHeader == "" {
@@ -48,14 +51,18 @@ func Authenticate(secretKey string, activeChecker ...func(userID int64) (bool, e
 			return
 		}
 
-		if len(activeChecker) > 0 && activeChecker[0] != nil {
-			isActive, err := activeChecker[0](claims.UserID)
+		if len(authStateChecker) > 0 && authStateChecker[0] != nil {
+			isActive, passwordHash, err := authStateChecker[0](claims.UserID)
 			if err != nil {
 				response.AbortWithError(c, http.StatusInternalServerError, "Gagal memeriksa status akun", "INTERNAL_SERVER_ERROR")
 				return
 			}
 			if !isActive {
 				response.AbortWithError(c, http.StatusForbidden, "Akun Anda dinonaktifkan, silakan hubungi administrator", "ACCOUNT_INACTIVE")
+				return
+			}
+			if claims.SessionKey == "" || claims.SessionKey != jwt.PasswordFingerprint(passwordHash) {
+				response.AbortWithError(c, http.StatusUnauthorized, "Sesi sudah tidak berlaku, silakan login lagi", "SESSION_REVOKED")
 				return
 			}
 		}

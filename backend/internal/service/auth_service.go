@@ -124,8 +124,8 @@ func (s *authService) Login(req LoginRequest) (*LoginResponse, error) {
 		return nil, ErrAccountInactive
 	}
 
-	// 3. Terbitkan token JWT
-	token, err := jwt.GenerateToken(user.ID, user.Email, user.Role, s.jwtSecret, s.tokenDuration)
+	// 3. Terbitkan token JWT dengan sidik jari password saat ini.
+	token, err := jwt.GenerateToken(user.ID, user.Email, user.Role, jwt.PasswordFingerprint(user.PasswordHash), s.jwtSecret, s.tokenDuration)
 	if err != nil {
 		return nil, err
 	}
@@ -204,13 +204,17 @@ func (s *authService) Me(userID int64) (*MeResponse, error) {
 }
 
 // ChangePassword memverifikasi password lama lalu menyimpan password baru
-// dalam bentuk hash. Tanda login lama tetap berlaku sampai kedaluwarsa.
+// dalam bentuk hash. Semua token lama otomatis tidak berlaku karena sidik jari
+// password di token tidak lagi cocok dengan hash baru; pengguna perlu login lagi.
 func (s *authService) ChangePassword(userID int64, req ChangePasswordRequest) (*ChangePasswordResponse, error) {
 	if req.NewPassword != req.NewPasswordConfirmation {
 		return nil, ErrPasswordMismatch
 	}
 	if utf8.RuneCountInString(req.NewPassword) < minPasswordLength {
 		return nil, ErrPasswordTooShort
+	}
+	if len(req.NewPassword) > maxPasswordBytes {
+		return nil, ErrPasswordTooLong
 	}
 
 	user, err := s.userRepo.FindByID(userID)

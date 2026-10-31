@@ -247,19 +247,22 @@
 |---|---|
 | `INVALID_OLD_PASSWORD` | Password lama salah |
 | `PASSWORD_TOO_SHORT` | Password baru kurang dari 8 karakter |
+| `PASSWORD_TOO_LONG` | Password baru lebih dari 72 byte |
 | `PASSWORD_MISMATCH` | Konfirmasi password tidak sama |
 | `ACCOUNT_INACTIVE` | Akun sudah dinonaktifkan |
 | `UNAUTHENTICATED` | Tanda login tidak sah |
+| `SESSION_REVOKED` | Tanda login lama sudah tidak berlaku setelah password direset/diubah |
 
 **Yang dikerjakan di luar alamat API:**
 - Penjaga akses memeriksa `is_active` setiap permintaan, bukan hanya saat login.
 - Rute guru hanya boleh dibuka `teacher`; `admin` dihapus dari daftar peran yang diizinkan.
 - `must_change_password` disetel `true` saat akun dibuat dan saat password direset admin.
 - Password baru disimpan dalam bentuk acak.
+- Tanda login menyimpan sidik jari password. Saat password direset atau diubah, semua tanda login lama langsung ditolak (`SESSION_REVOKED`).
 
 **Yang harus diperhatikan:**
 - Tidak ada alamat logout di server. Logout cukup menghapus tanda login di browser.
-- Setelah mengganti password, pengguna tidak perlu login ulang; tanda login lama tetap boleh dipakai sampai kedaluwarsa.
+- Setelah mengganti password, pengguna harus login ulang karena tanda login lama langsung tidak berlaku.
 - Jangan pernah mengembalikan `password_hash` ke aplikasi.
 
 **Cara memastikan selesai:**

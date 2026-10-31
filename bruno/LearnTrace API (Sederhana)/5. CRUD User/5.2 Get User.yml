@@ -1,0 +1,109 @@
+info:
+  name: 5.2 Get User
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: http://localhost:8080/api/v1/admin/users
+  headers:
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  params:
+    - name: role
+      value: student
+      type: query
+      disabled: true
+    - name: search
+      value: andi
+      type: query
+      disabled: true
+    - name: status
+      value: active
+      type: query
+      disabled: true
+    - name: page
+      value: "1"
+      type: query
+    - name: limit
+      value: "20"
+      type: query
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** melihat daftar akun guru dan siswa dengan fitur pencarian, filter peran/status, dan paginasi. Akun admin sengaja disembunyikan dan tidak muncul di daftar ini.
+
+  **Cara pakai:**
+  1. Jalankan `2.1 Login Admin`, salin nilai `data.token`.
+  2. Buka request ini, ganti `TEMPEL_TOKEN_DISINI` pada header `Authorization` dengan token admin.
+  3. Sesuaikan query params jika diperlukan (buka tab **Params** untuk mengaktifkan filter `role`, `search`, atau `status`).
+  4. Klik **Send**.
+
+  **Parameter Query:**
+
+  | Parameter | Nilai yang Sah | Keterangan |
+  |---|---|---|
+  | `role` | `teacher` / `student` | Menyaring berdasarkan peran pengguna |
+  | `search` | teks bebas (misal: `budi`) | Mencari kecocokan pada email atau nama profil |
+  | `status` | `active` / `inactive` | Menyaring berdasarkan status akun aktif atau nonaktif |
+  | `page` | angka mulai 1 (default: `1`) | Halaman data yang diambil |
+  | `limit` | angka 1-100 (default: `20`) | Jumlah data per halaman |
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Daftar pengguna berhasil diambil",
+    "data": {
+      "items": [
+        {
+          "id": 2,
+          "name": "Guru Contoh",
+          "email": "guru@learntrace.test",
+          "role": "teacher",
+          "is_active": true,
+          "must_change_password": true,
+          "class_id": null,
+          "class_name": null,
+          "subject_id": 1,
+          "subject_name": "Pemrograman Web"
+        },
+        {
+          "id": 3,
+          "name": "Siswa Contoh",
+          "email": "siswa@learntrace.test",
+          "role": "student",
+          "is_active": true,
+          "must_change_password": true,
+          "class_id": 1,
+          "class_name": "XII RPL 1",
+          "subject_id": null,
+          "subject_name": null
+        }
+      ],
+      "total": 2,
+      "page": 1,
+      "limit": 20
+    }
+  }
+  ```
+
+  **Catatan:**
+  - Akun guru memiliki nilai `subject_id` dan `subject_name`, sedangkan `class_id` bernilai `null`.
+  - Akun siswa memiliki nilai `class_id` dan `class_name`, sedangkan `subject_id` bernilai `null`.
+
+  **Kalau gagal:**
+  - 400 `VALIDATION_ERROR` — filter tidak sah (`role` selain teacher/student, `status` selain active/inactive, atau `page`/`limit` bukan angka).
+  - 401 `MISSING_TOKEN` — header `Authorization` belum diisi.
+  - 401 `INVALID_TOKEN` — token tidak sah atau salah salin.
+  - 401 `TOKEN_EXPIRED` — token lebih dari 24 jam. Login ulang lewat `2.1`.
+  - 401 `SESSION_REVOKED` — password admin sudah direset/diubah. Login ulang.
+  - 403 `FORBIDDEN` — token bukan milik peran admin (guru atau siswa ditolak).

@@ -41,15 +41,15 @@ func (m *mockUserRepository) FindByID(id int64) (*model.User, error) {
 	return nil, repository.ErrUserNotFound
 }
 
-func (m *mockUserRepository) IsUserActive(id int64) (bool, error) {
+func (m *mockUserRepository) GetAuthState(id int64) (bool, string, error) {
 	user, err := m.FindByID(id)
 	if err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
-			return false, nil
+			return false, "", nil
 		}
-		return false, err
+		return false, "", err
 	}
-	return user.IsActive, nil
+	return user.IsActive, user.PasswordHash, nil
 }
 
 func (m *mockUserRepository) UpdatePasswordHash(id int64, passwordHash string) error {
@@ -108,6 +108,9 @@ func TestAuthService_Login_Success(t *testing.T) {
 	}
 	if claims.UserID != 1 || claims.Email != "admin@test.com" || claims.Role != "admin" {
 		t.Errorf("Isi claims tidak sesuai: %+v", claims)
+	}
+	if claims.SessionKey != jwt.PasswordFingerprint(hashed) {
+		t.Errorf("SessionKey token harus memakai sidik jari password saat login")
 	}
 
 	// Validasi flag MustChangePassword
@@ -325,6 +328,15 @@ func TestAuthService_ChangePassword_Errors(t *testing.T) {
 				NewPasswordConfirmation: "Pendek",
 			},
 			want: service.ErrPasswordTooShort,
+		},
+		{
+			name: "password baru terlalu panjang",
+			req: service.ChangePasswordRequest{
+				OldPassword:             "PasswordLama123!",
+				NewPassword:             string(make([]byte, 73)),
+				NewPasswordConfirmation: string(make([]byte, 73)),
+			},
+			want: service.ErrPasswordTooLong,
 		},
 		{
 			name: "konfirmasi tidak sama",

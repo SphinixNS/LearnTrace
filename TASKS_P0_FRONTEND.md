@@ -98,6 +98,8 @@
 - Petakan kesalahan login:
   - `INVALID_CREDENTIALS` → "Email atau password salah."
   - `ACCOUNT_INACTIVE` → "Akun dinonaktifkan. Hubungi Admin."
+- Kalau ada respons `401 SESSION_REVOKED` (password direset/diubah), hapus tanda login dan arahkan ke `/login`.
+- Setelah ganti password berhasil, hapus tanda login lama lalu minta pengguna login ulang; backend sudah membatalkan token lama.
 - Kalau `must_change_password` bernilai `true`, arahkan ke `/ganti-password` dan jangan izinkan membuka halaman lain.
 - Setelah login berhasil, arahkan ke beranda sesuai peran.
 - Logout cukup menghapus tanda login dan mengembalikan pengguna ke `/login`.

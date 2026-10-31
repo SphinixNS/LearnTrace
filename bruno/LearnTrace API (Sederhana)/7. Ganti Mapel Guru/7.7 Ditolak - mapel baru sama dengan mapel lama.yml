@@ -1,0 +1,47 @@
+info:
+  name: 7.7 Ditolak - mapel baru sama dengan mapel lama
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: http://localhost:8080/api/v1/admin/users/2/subject-change
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  body:
+    type: json
+    data: |-
+      {
+        "subject_id": 1,
+        "confirm_detach": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menunjukkan penolakan saat `subject_id` sama dengan mapel guru saat ini.
+
+  **Prasyarat:** guru contoh masih memegang mapel ID 1.
+
+  **Hasil yang diharapkan - 400 Bad Request:**
+
+  ```json
+  {
+    "success": false,
+    "message": "mapel baru sama dengan mapel guru saat ini",
+    "error": "SUBJECT_UNCHANGED"
+  }
+  ```
+
+  **Mengapa:** request ini tidak mengubah apa pun. Kalau hanya ingin mengubah nama/email, gunakan `5. CRUD User > Update User` dan kirim `subject_id` yang sama atau tidak usah kirim alur ini.
+
+  **Tidak ada data yang berubah.**

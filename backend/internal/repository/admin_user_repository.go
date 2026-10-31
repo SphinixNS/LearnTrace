@@ -2,11 +2,13 @@ package repository
 
 import (
 	"errors"
+	"strings"
 
 	"backend/internal/model"
 
 	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // ErrDuplicateEmail dikembalikan CreateUser saat database menolak email yang
@@ -19,9 +21,33 @@ var ErrDuplicateEmail = errors.New("email sudah dipakai akun lain")
 // mapel harus dilepas dari kelas terlebih dahulu.
 var ErrTeacherSubjectInUse = errors.New("guru sudah terhubung ke kelas lewat mapel lama")
 
+var (
+	// ErrTeacherSubjectNotFound dikembalikan saat guru belum punya baris
+	// TeacherSubject (data lama tidak lengkap).
+	ErrTeacherSubjectNotFound = errors.New("guru belum memiliki mapel")
+	// ErrClassSubjectNotFound dikembalikan saat penautan kelas tidak ada atau
+	// bukan milik guru yang sedang diproses.
+	ErrClassSubjectNotFound = errors.New("penautan kelas tidak ditemukan")
+	// ErrSubjectChangeHandoverRequired dikembalikan saat kelas yang masih
+	// punya tugas belum diberi guru pengganti.
+	ErrSubjectChangeHandoverRequired = errors.New("kelas yang punya tugas harus diserahterimakan")
+	// ErrClassSubjectInUse dikembalikan saat penautan kelas gagal dilepas
+	// karena masih direferensikan tugas.
+	ErrClassSubjectInUse = errors.New("penautan kelas masih punya tugas")
+	// ErrReplacementTeacherInvalid dikembalikan saat guru pengganti tidak
+	// memegang mapel lama (termasuk saat mapelnya berubah di tengah transaksi).
+	ErrReplacementTeacherInvalid = errors.New("guru pengganti tidak memegang mapel lama")
+)
+
 // mysqlDuplicateEntry adalah kode error MySQL/MariaDB untuk pelanggaran
 // UNIQUE (misalnya email ganda).
 const mysqlDuplicateEntry = 1062
+
+// Kode error MySQL untuk pelanggaran foreign key.
+const (
+	mysqlRowIsReferenced = 1451 // baris induk masih dipakai anak
+	mysqlNoReferencedRow = 1452 // baris anak menunjuk induk yang tidak ada
+)
 
 // NewUserData adalah data akun yang sudah divalidasi service dan siap disimpan.
 // ClassID hanya dipakai untuk role student, SubjectID hanya untuk teacher.
@@ -57,6 +83,32 @@ type AdminUserFilter struct {
 	Limit  int    // jumlah baris yang diambil
 }
 
+// ClassSubjectImpact adalah satu kelas yang memakai mapel lama guru.
+// AssignmentCount dipakai untuk menentukan apakah kelas boleh dilepas atau
+// harus diserahterimakan ke guru pengganti.
+type ClassSubjectImpact struct {
+	ClassSubjectID  int64
+	ClassID         int64
+	ClassName       string
+	AssignmentCount int64
+}
+
+// TeacherSubjectChangeImpact merangkum mapel lama dan kelas yang terpengaruh
+// kalau seorang guru mengganti mapel.
+type TeacherSubjectChangeImpact struct {
+	TeacherID   int64
+	TeacherName string
+	SubjectID   int64
+	SubjectName string
+	Classes     []ClassSubjectImpact
+}
+
+// SubjectHandover memindahkan satu penautan kelas ke guru pengganti.
+type SubjectHandover struct {
+	ClassSubjectID       int64
+	ReplacementTeacherID int64
+}
+
 // AdminUserRepository mendefinisikan kontrak operasi database untuk fitur
 // kelola akun pengguna oleh admin (BE-02).
 //
@@ -76,6 +128,9 @@ type AdminUserRepository interface {
 	UpdateUser(id int64, data UpdateUserData) (*model.User, error)
 	UpdateUserStatus(id int64, isActive bool) (*model.User, error)
 	ResetUserPassword(id int64, passwordHash string) error
+	GetTeacherSubjectChangeImpact(teacherID int64) (*TeacherSubjectChangeImpact, error)
+	ListReplacementTeachers(subjectID, excludeTeacherID int64) ([]model.Teacher, error)
+	ChangeTeacherSubject(teacherID, subjectID int64, handovers []SubjectHandover) error
 }
 
 type gormAdminUserRepository struct {
@@ -322,6 +377,183 @@ func (r *gormAdminUserRepository) ResetUserPassword(id int64, passwordHash strin
 	return nil
 }
 
+// GetTeacherSubjectChangeImpact mengambil mapel lama guru beserta semua kelas
+// yang memakainya dan jumlah tugas di tiap kelas. Dipakai untuk pratinjau
+// sebelum mapel guru diubah.
+func (r *gormAdminUserRepository) GetTeacherSubjectChangeImpact(teacherID int64) (*TeacherSubjectChangeImpact, error) {
+	var link model.TeacherSubject
+	err := r.db.
+		Preload("Teacher").
+		Preload("Subject").
+		Where("teacher_id = ?", teacherID).
+		First(&link).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrTeacherSubjectNotFound
+		}
+		return nil, err
+	}
+
+	type impactRow struct {
+		ClassSubjectID  int64  `gorm:"column:class_subject_id"`
+		ClassID         int64  `gorm:"column:class_id"`
+		ClassName       string `gorm:"column:class_name"`
+		AssignmentCount int64  `gorm:"column:assignment_count"`
+	}
+	var rows []impactRow
+	err = r.db.
+		Table("ClassSubject AS cs").
+		Select("cs.id AS class_subject_id, cs.class_id, c.name AS class_name, COUNT(a.id) AS assignment_count").
+		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
+		Joins("LEFT JOIN Assignment AS a ON a.class_subject_id = cs.id").
+		Where("cs.teacher_id = ?", teacherID).
+		Group("cs.id, cs.class_id, c.name").
+		Order("c.name ASC, cs.id ASC").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	impact := &TeacherSubjectChangeImpact{
+		TeacherID:   link.TeacherID,
+		TeacherName: link.Teacher.Name,
+		SubjectID:   link.SubjectID,
+		SubjectName: link.Subject.Name,
+		Classes:     make([]ClassSubjectImpact, 0, len(rows)),
+	}
+	for _, row := range rows {
+		impact.Classes = append(impact.Classes, ClassSubjectImpact{
+			ClassSubjectID:  row.ClassSubjectID,
+			ClassID:         row.ClassID,
+			ClassName:       row.ClassName,
+			AssignmentCount: row.AssignmentCount,
+		})
+	}
+
+	return impact, nil
+}
+
+// ListReplacementTeachers mengambil guru aktif lain yang memegang mapel lama.
+// Hanya guru inilah yang boleh menerima serah terima kelas, karena FK komposit
+// ClassSubject mewajibkan pasangan (teacher_id, subject_id) ada di
+// TeacherSubject.
+func (r *gormAdminUserRepository) ListReplacementTeachers(subjectID, excludeTeacherID int64) ([]model.Teacher, error) {
+	var links []model.TeacherSubject
+	err := r.db.
+		Select("TeacherSubject.*").
+		Joins("JOIN Teacher ON Teacher.id = TeacherSubject.teacher_id").
+		Joins("JOIN `User` ON `User`.id = Teacher.user_id").
+		Where("TeacherSubject.subject_id = ? AND TeacherSubject.teacher_id <> ? AND `User`.is_active = ?", subjectID, excludeTeacherID, true).
+		Preload("Teacher").
+		Order("Teacher.name ASC").
+		Find(&links).Error
+	if err != nil {
+		return nil, err
+	}
+
+	teachers := make([]model.Teacher, 0, len(links))
+	for _, link := range links {
+		teachers = append(teachers, link.Teacher)
+	}
+	return teachers, nil
+}
+
+// ChangeTeacherSubject mengganti mapel guru dalam satu transaksi.
+//
+// Urutannya penting karena FK komposit:
+//  1. setiap kelas yang diserahterimakan dipindah ke guru pengganti yang sudah
+//     memegang mapel lama (ClassSubject.id dan subject_id tidak berubah);
+//  2. kelas yang tidak punya tugas dilepas (baris ClassSubject dihapus);
+//  3. baru setelah tidak ada ClassSubject yang menunjuk pasangan lama,
+//     TeacherSubject.subject_id diubah.
+//
+// Kalau satu langkah gagal, seluruh perubahan dibatalkan. Tugas tidak ikut
+// dipindah atau dihapus; tugas tetap menunjuk ClassSubject yang sama, sehingga
+// pemilik barunya adalah guru pengganti (ClassSubject.teacher_id). Nilai
+// Assignment.created_by tetap guru lama sebagai catatan sejarah.
+func (r *gormAdminUserRepository) ChangeTeacherSubject(teacherID, subjectID int64, handovers []SubjectHandover) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		var current model.TeacherSubject
+		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("teacher_id = ?", teacherID).
+			First(&current).Error
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return ErrTeacherSubjectNotFound
+			}
+			return err
+		}
+		if current.SubjectID == subjectID {
+			return nil
+		}
+
+		var links []model.ClassSubject
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("teacher_id = ?", teacherID).
+			Find(&links).Error; err != nil {
+			return err
+		}
+
+		remaining := make(map[int64]model.ClassSubject, len(links))
+		for _, link := range links {
+			remaining[link.ID] = link
+		}
+
+		for _, handover := range handovers {
+			if _, ok := remaining[handover.ClassSubjectID]; !ok {
+				return ErrClassSubjectNotFound
+			}
+
+			result := tx.Model(&model.ClassSubject{}).
+				Where("id = ? AND teacher_id = ?", handover.ClassSubjectID, teacherID).
+				Update("teacher_id", handover.ReplacementTeacherID)
+			if result.Error != nil {
+				if mysqlErrorNumber(result.Error) == mysqlNoReferencedRow {
+					return ErrReplacementTeacherInvalid
+				}
+				return result.Error
+			}
+			if result.RowsAffected == 0 {
+				return ErrClassSubjectNotFound
+			}
+
+			delete(remaining, handover.ClassSubjectID)
+		}
+
+		for _, link := range remaining {
+			var assignmentCount int64
+			if err := tx.Model(&model.Assignment{}).
+				Where("class_subject_id = ?", link.ID).
+				Count(&assignmentCount).Error; err != nil {
+				return err
+			}
+			if assignmentCount > 0 {
+				return ErrSubjectChangeHandoverRequired
+			}
+
+			result := tx.Where("id = ? AND teacher_id = ?", link.ID, teacherID).
+				Delete(&model.ClassSubject{})
+			if result.Error != nil {
+				if mysqlErrorNumber(result.Error) == mysqlRowIsReferenced {
+					return ErrClassSubjectInUse
+				}
+				return result.Error
+			}
+		}
+
+		result := tx.Model(&model.TeacherSubject{}).
+			Where("id = ?", current.ID).
+			Update("subject_id", subjectID)
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return ErrTeacherSubjectNotFound
+		}
+		return nil
+	})
+}
+
 // upsertClassStudent memindahkan siswa ke kelas yang dipilih. Kalau baris
 // keanggotaan belum ada (data lama tidak lengkap), baris baru dibuat.
 func upsertClassStudent(tx *gorm.DB, studentID, classID int64) error {
@@ -382,8 +614,17 @@ func upsertTeacherSubject(tx *gorm.DB, teacherID, subjectID int64) error {
 // gorm.Config belum memakai TranslateError, jadi error yang datang masih
 // *mysql.MySQLError dengan nomor 1062.
 func isDuplicateEntry(err error) bool {
+	return mysqlErrorNumber(err) == mysqlDuplicateEntry
+}
+
+// mysqlErrorNumber mengembalikan nomor error MySQL, atau 0 kalau error berasal
+// dari sumber lain (misalnya validasi GORM).
+func mysqlErrorNumber(err error) uint16 {
 	var mysqlErr *mysql.MySQLError
-	return errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlDuplicateEntry
+	if errors.As(err, &mysqlErr) {
+		return mysqlErr.Number
+	}
+	return 0
 }
 
 // withUserRelations memasang semua relasi yang dibutuhkan daftar/detail
@@ -421,7 +662,7 @@ func (r *gormAdminUserRepository) userQuery(filter AdminUserFilter) *gorm.DB {
 	}
 
 	if filter.Search != "" {
-		like := "%" + filter.Search + "%"
+		like := "%" + escapeLike(filter.Search) + "%"
 		// Nama tidak disimpan di tabel User (dipisah ke Admin/Teacher/Student),
 		// jadi pencarian nama memakai EXISTS ke tabel profil. Cara ini dipilih
 		// agar tidak perlu JOIN yang bisa menggandakan baris.
@@ -435,4 +676,18 @@ func (r *gormAdminUserRepository) userQuery(filter AdminUserFilter) *gorm.DB {
 	}
 
 	return query
+}
+
+// escapeLike membersihkan karakter wildcard SQL (_, %, \) supaya pencarian
+// teks memperlakukan karakter tersebut secara harfiah, bukan sebagai pola pencocokan.
+func escapeLike(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '\\', '%', '_':
+			b.WriteRune('\\')
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }

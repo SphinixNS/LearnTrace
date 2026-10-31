@@ -42,15 +42,15 @@ func (m *mockUserRepoForHandler) FindByID(id int64) (*model.User, error) {
 	return nil, repository.ErrUserNotFound
 }
 
-func (m *mockUserRepoForHandler) IsUserActive(id int64) (bool, error) {
+func (m *mockUserRepoForHandler) GetAuthState(id int64) (bool, string, error) {
 	user, err := m.FindByID(id)
 	if err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
-			return false, nil
+			return false, "", nil
 		}
-		return false, err
+		return false, "", err
 	}
-	return user.IsActive, nil
+	return user.IsActive, user.PasswordHash, nil
 }
 
 func (m *mockUserRepoForHandler) UpdatePasswordHash(id int64, passwordHash string) error {
@@ -215,7 +215,7 @@ func TestAuthHandler_Login_InactiveAccount(t *testing.T) {
 
 func handlerToken(t *testing.T, userID int64, email, role string) string {
 	t.Helper()
-	token, err := jwt.GenerateToken(userID, email, role, "test-secret-handler-jwt", time.Hour)
+	token, err := jwt.GenerateToken(userID, email, role, "test-session", "test-secret-handler-jwt", time.Hour)
 	if err != nil {
 		t.Fatalf("Gagal membuat token: %v", err)
 	}
@@ -374,6 +374,16 @@ func TestAuthHandler_ChangePassword_Errors(t *testing.T) {
 			},
 			wantStatus: http.StatusBadRequest,
 			wantError:  "PASSWORD_TOO_SHORT",
+		},
+		{
+			name: "password baru terlalu panjang",
+			body: service.ChangePasswordRequest{
+				OldPassword:             "Siswa123!",
+				NewPassword:             string(make([]byte, 73)),
+				NewPasswordConfirmation: string(make([]byte, 73)),
+			},
+			wantStatus: http.StatusBadRequest,
+			wantError:  "PASSWORD_TOO_LONG",
 		},
 		{
 			name: "konfirmasi tidak sama",

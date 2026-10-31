@@ -1,0 +1,66 @@
+info:
+  name: 7.11 Berhasil - serah terima + lepas kelas kosong
+  type: http
+  seq: 11
+
+http:
+  method: POST
+  url: http://localhost:8080/api/v1/admin/users/2/subject-change
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  body:
+    type: json
+    data: |-
+      {
+        "subject_id": 2,
+        "confirm_detach": true,
+        "handovers": [
+          {
+            "class_subject_id": 1,
+            "replacement_teacher_id": 2
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** contoh sukses lengkap. Kelas yang punya tugas diserahterimakan, kelas kosong dilepas, lalu mapel guru diganti.
+
+  **Prasyarat (lihat data uji di `folder.yml`):**
+
+  - User guru lama = `2`, Teacher = `1`, mapel lama = `1`.
+  - `ClassSubject` 1 = kelas `XII RPL 1`, punya 1 tugas.
+  - `ClassSubject` 2 = kelas `XI RPL 2`, belum punya tugas.
+  - Teacher pengganti = `2` (User `4`), aktif dan memegang mapel `1`.
+  - Mapel baru = `2` (`Basis Data`).
+
+  **Cara pakai:** isi token admin, klik **Send**.
+
+  **Hasil yang diharapkan - 200 OK:** `data` berisi data guru setelah diubah. `subject_id` dan `subject_name` sudah menunjuk mapel baru.
+
+  **Yang terjadi di database:**
+
+  | Objek | Sebelum | Sesudah |
+  |---|---|---|
+  | `TeacherSubject` guru lama | mapel 1 | mapel 2 |
+  | `ClassSubject` 1 | teacher 1, mapel 1 | teacher 2, mapel 1 |
+  | `ClassSubject` 2 | teacher 1, mapel 1 | dihapus |
+  | `Assignment` di ClassSubject 1 | menunjuk ClassSubject 1 | tetap menunjuk ClassSubject 1 |
+  | `Assignment.created_by` | teacher 1 | tetap teacher 1 (catatan sejarah) |
+  | `ClassStudent` | tidak berubah | tidak berubah |
+
+  **Arti praktis:** guru pengganti sekarang menjadi pemilik tugas lewat `ClassSubject.teacher_id`. Aplikasi **tidak boleh** menentukan pemilik tugas dari `Assignment.created_by`, karena field itu hanya menyimpan siapa yang membuat tugas.
+
+  **Kalau gagal:** tidak ada satu pun perubahan di tabel di atas yang disimpan. Baca kode error di respons dan perbaiki body.
+
+  **Mengulang contoh:** setelah sukses, data sudah berubah. Siapkan ulang data uji atau `migrate fresh` + seed di database lokal sebelum mengulang.

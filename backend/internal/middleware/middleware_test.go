@@ -120,7 +120,7 @@ func TestAuth_ExpiredToken(t *testing.T) {
 	r, cfg := setupTestRouter()
 
 	// Token kedaluwarsa
-	expiredToken, _ := jwt.GenerateToken(1, "siswa@test.com", "student", cfg.JWTSecret, -1*time.Hour)
+	expiredToken, _ := jwt.GenerateToken(1, "siswa@test.com", "student", "session", cfg.JWTSecret, -1*time.Hour)
 
 	req, _ := http.NewRequest(http.MethodGet, "/api/v1/protected/profile", nil)
 	req.Header.Set("Authorization", "Bearer "+expiredToken)
@@ -142,9 +142,9 @@ func TestAuth_ExpiredToken(t *testing.T) {
 func TestRole_Authorization(t *testing.T) {
 	r, cfg := setupTestRouter()
 
-	adminToken, _ := jwt.GenerateToken(1, "admin@test.com", "admin", cfg.JWTSecret, 1*time.Hour)
-	teacherToken, _ := jwt.GenerateToken(2, "guru@test.com", "teacher", cfg.JWTSecret, 1*time.Hour)
-	studentToken, _ := jwt.GenerateToken(3, "siswa@test.com", "student", cfg.JWTSecret, 1*time.Hour)
+	adminToken, _ := jwt.GenerateToken(1, "admin@test.com", "admin", "session", cfg.JWTSecret, 1*time.Hour)
+	teacherToken, _ := jwt.GenerateToken(2, "guru@test.com", "teacher", "session", cfg.JWTSecret, 1*time.Hour)
+	studentToken, _ := jwt.GenerateToken(3, "siswa@test.com", "student", "session", cfg.JWTSecret, 1*time.Hour)
 
 	tests := []struct {
 		name         string
@@ -209,16 +209,17 @@ func TestRole_Authorization(t *testing.T) {
 
 func TestAuth_ActiveAccountCheck(t *testing.T) {
 	const secret = "test-jwt-secret-xyz"
+	const passwordHash = "bcrypt-hash-aktif"
 
 	app := gin.New()
-	app.Use(middleware.Authenticate(secret, func(userID int64) (bool, error) {
+	app.Use(middleware.Authenticate(secret, func(userID int64) (bool, string, error) {
 		switch userID {
 		case 2:
-			return false, nil
+			return false, passwordHash, nil
 		case 3:
-			return false, errors.New("koneksi database putus")
+			return false, "", errors.New("koneksi database putus")
 		default:
-			return true, nil
+			return true, passwordHash, nil
 		}
 	}))
 	app.GET("/test", func(c *gin.Context) {
@@ -238,7 +239,52 @@ func TestAuth_ActiveAccountCheck(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			token, _ := jwt.GenerateToken(tt.userID, "user@test.com", "student", secret, time.Hour)
+			token, _ := jwt.GenerateToken(tt.userID, "user@test.com", "student", jwt.PasswordFingerprint(passwordHash), secret, time.Hour)
+			req, _ := http.NewRequest(http.MethodGet, "/test", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			w := httptest.NewRecorder()
+			app.ServeHTTP(w, req)
+
+			if w.Code != tt.wantStatus {
+				t.Fatalf("Ekspektasi HTTP %d, didapat %d. Body: %s", tt.wantStatus, w.Code, w.Body.String())
+			}
+			if tt.wantError != "" {
+				var resp response.Response
+				_ = json.Unmarshal(w.Body.Bytes(), &resp)
+				if resp.Error != tt.wantError {
+					t.Errorf("Ekspektasi error %s, didapat %v", tt.wantError, resp.Error)
+				}
+			}
+		})
+	}
+}
+
+func TestAuth_SessionRevokedAfterPasswordChange(t *testing.T) {
+	const secret = "test-jwt-secret-revoke"
+	const currentHash = "bcrypt-hash-baru"
+
+	app := gin.New()
+	app.Use(middleware.Authenticate(secret, func(userID int64) (bool, string, error) {
+		return true, currentHash, nil
+	}))
+	app.GET("/test", func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+
+	tests := []struct {
+		name       string
+		sessionKey string
+		wantStatus int
+		wantError  string
+	}{
+		{"token dengan password lama", jwt.PasswordFingerprint("bcrypt-hash-lama"), http.StatusUnauthorized, "SESSION_REVOKED"},
+		{"token lama tanpa session_key", "", http.StatusUnauthorized, "SESSION_REVOKED"},
+		{"token dengan password terbaru", jwt.PasswordFingerprint(currentHash), http.StatusOK, ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			token, _ := jwt.GenerateToken(1, "user@test.com", "student", tt.sessionKey, secret, time.Hour)
 			req, _ := http.NewRequest(http.MethodGet, "/test", nil)
 			req.Header.Set("Authorization", "Bearer "+token)
 			w := httptest.NewRecorder()

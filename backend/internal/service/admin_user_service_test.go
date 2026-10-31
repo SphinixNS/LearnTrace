@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"backend/internal/model"
@@ -41,6 +42,15 @@ type mockAdminUserRepository struct {
 	resetErr          error
 	lastResetID       int64
 	lastResetHash     string
+	impact            *repository.TeacherSubjectChangeImpact
+	impactErr         error
+	replacements      []model.Teacher
+	replacementsErr   error
+	changeErr         error
+	changeCalled      bool
+	lastChangeTeacher int64
+	lastChangeSubject int64
+	lastHandovers     []repository.SubjectHandover
 }
 
 func (m *mockAdminUserRepository) ListClasses() ([]model.Class, error) {
@@ -149,6 +159,31 @@ func (m *mockAdminUserRepository) UpdateUserStatus(id int64, isActive bool) (*mo
 	return &model.User{ID: id, IsActive: isActive}, nil
 }
 
+func (m *mockAdminUserRepository) GetTeacherSubjectChangeImpact(teacherID int64) (*repository.TeacherSubjectChangeImpact, error) {
+	if m.impactErr != nil {
+		return nil, m.impactErr
+	}
+	if m.impact == nil {
+		return nil, repository.ErrTeacherSubjectNotFound
+	}
+	return m.impact, nil
+}
+
+func (m *mockAdminUserRepository) ListReplacementTeachers(subjectID, excludeTeacherID int64) ([]model.Teacher, error) {
+	if m.replacementsErr != nil {
+		return nil, m.replacementsErr
+	}
+	return m.replacements, nil
+}
+
+func (m *mockAdminUserRepository) ChangeTeacherSubject(teacherID, subjectID int64, handovers []repository.SubjectHandover) error {
+	m.changeCalled = true
+	m.lastChangeTeacher = teacherID
+	m.lastChangeSubject = subjectID
+	m.lastHandovers = handovers
+	return m.changeErr
+}
+
 func TestAdminUserService_ListUsers_NormalizesInput(t *testing.T) {
 	repo := &mockAdminUserRepository{}
 	svc := service.NewAdminUserService(repo)
@@ -173,11 +208,11 @@ func TestAdminUserService_ListUsers_NormalizesInput(t *testing.T) {
 	if repo.lastFilter.Search != "budi" {
 		t.Errorf("Ekspektasi search di-trim menjadi budi, didapat %q", repo.lastFilter.Search)
 	}
-	if repo.lastFilter.Offset != 0 || repo.lastFilter.Limit != 10 {
-		t.Errorf("Ekspektasi offset=0 limit=10, didapat offset=%d limit=%d", repo.lastFilter.Offset, repo.lastFilter.Limit)
+	if repo.lastFilter.Offset != 0 || repo.lastFilter.Limit != 20 {
+		t.Errorf("Ekspektasi offset=0 limit=20, didapat offset=%d limit=%d", repo.lastFilter.Offset, repo.lastFilter.Limit)
 	}
-	if result.Page != 1 || result.Limit != 10 {
-		t.Errorf("Ekspektasi respons page=1 limit=10, didapat page=%d limit=%d", result.Page, result.Limit)
+	if result.Page != 1 || result.Limit != 20 {
+		t.Errorf("Ekspektasi respons page=1 limit=20, didapat page=%d limit=%d", result.Page, result.Limit)
 	}
 }
 
@@ -489,10 +524,22 @@ func TestAdminUserService_CreateUser_ValidationErrors(t *testing.T) {
 			wantError: service.ErrNameRequired,
 		},
 		{
+			name:      "nama terlalu panjang",
+			repo:      &mockAdminUserRepository{classExists: true},
+			req:       service.CreateUserRequest{Name: strings.Repeat("A", 121), Email: "a@b.test", Password: "Rahasia123", Role: "student", ClassID: int64Ptr(7)},
+			wantError: service.ErrNameTooLong,
+		},
+		{
 			name:      "email kosong",
 			repo:      &mockAdminUserRepository{classExists: true},
 			req:       service.CreateUserRequest{Name: "A", Email: "", Password: "Rahasia123", Role: "student", ClassID: int64Ptr(7)},
 			wantError: service.ErrEmailRequired,
+		},
+		{
+			name:      "email terlalu panjang",
+			repo:      &mockAdminUserRepository{classExists: true},
+			req:       service.CreateUserRequest{Name: "A", Email: strings.Repeat("a", 174) + "@b.test", Password: "Rahasia123", Role: "student", ClassID: int64Ptr(7)},
+			wantError: service.ErrEmailTooLong,
 		},
 		{
 			name:      "email salah format",
@@ -511,6 +558,12 @@ func TestAdminUserService_CreateUser_ValidationErrors(t *testing.T) {
 			repo:      &mockAdminUserRepository{classExists: true},
 			req:       service.CreateUserRequest{Name: "A", Email: "a@b.test", Password: "pendek", Role: "student", ClassID: int64Ptr(7)},
 			wantError: service.ErrPasswordTooShort,
+		},
+		{
+			name:      "password lebih dari 72 byte",
+			repo:      &mockAdminUserRepository{classExists: true},
+			req:       service.CreateUserRequest{Name: "A", Email: "a@b.test", Password: strings.Repeat("a", 73), Role: "student", ClassID: int64Ptr(7)},
+			wantError: service.ErrPasswordTooLong,
 		},
 		{
 			name:      "role kosong",
@@ -777,11 +830,25 @@ func TestAdminUserService_UpdateUser_ValidationErrors(t *testing.T) {
 			wantError: service.ErrNameRequired,
 		},
 		{
+			name:      "nama terlalu panjang",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingStudent()), classExists: true},
+			id:        3,
+			req:       service.UpdateUserRequest{Name: strings.Repeat("A", 121), Email: "a@b.test", ClassID: int64Ptr(1)},
+			wantError: service.ErrNameTooLong,
+		},
+		{
 			name:      "email kosong",
 			repo:      &mockAdminUserRepository{userByID: ptrUser(existingStudent()), classExists: true},
 			id:        3,
 			req:       service.UpdateUserRequest{Name: "A", Email: "", ClassID: int64Ptr(1)},
 			wantError: service.ErrEmailRequired,
+		},
+		{
+			name:      "email terlalu panjang",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingStudent()), classExists: true},
+			id:        3,
+			req:       service.UpdateUserRequest{Name: "A", Email: strings.Repeat("a", 174) + "@b.test", ClassID: int64Ptr(1)},
+			wantError: service.ErrEmailTooLong,
 		},
 		{
 			name:      "email salah format",
@@ -1029,5 +1096,270 @@ func TestAdminUserService_ResetPassword_DatabaseError(t *testing.T) {
 	_, err := svc.ResetPassword(3)
 	if err == nil || errors.Is(err, service.ErrUserNotFound) {
 		t.Fatalf("Ekspektasi error database diteruskan apa adanya, didapat: %v", err)
+	}
+}
+
+// teacherSubjectChangeRepo membuat repository palsu untuk guru ID 1 yang
+// memegang mapel ID 1 dan punya kelas sesuai daftar classes.
+func teacherSubjectChangeRepo(classes []repository.ClassSubjectImpact, replacements []model.Teacher) *mockAdminUserRepository {
+	return &mockAdminUserRepository{
+		userByID:      ptrUser(existingTeacher()),
+		subjectExists: true,
+		impact: &repository.TeacherSubjectChangeImpact{
+			TeacherID:   1,
+			TeacherName: "Guru Contoh",
+			SubjectID:   1,
+			SubjectName: "Pemrograman Web",
+			Classes:     classes,
+		},
+		replacements: replacements,
+	}
+}
+
+func TestAdminUserService_GetSubjectChangePreview_NoClasses(t *testing.T) {
+	repo := teacherSubjectChangeRepo(nil, nil)
+	svc := service.NewAdminUserService(repo)
+
+	result, err := svc.GetSubjectChangePreview(2)
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+
+	if result.TeacherID != 1 || result.CurrentSubject.ID != 1 || result.CurrentSubject.Name != "Pemrograman Web" {
+		t.Errorf("Data pratinjau tidak sesuai: %+v", result)
+	}
+	if result.AffectedClasses == nil {
+		t.Errorf("Ekspektasi affected_classes berupa array kosong, bukan null")
+	}
+	if !result.CanChange {
+		t.Errorf("Ekspektasi can_change=true saat tidak ada kelas")
+	}
+}
+
+func TestAdminUserService_GetSubjectChangePreview_MarksHandoverAndBlocked(t *testing.T) {
+	repo := teacherSubjectChangeRepo([]repository.ClassSubjectImpact{
+		{ClassSubjectID: 10, ClassID: 1, ClassName: "X RPL 1", AssignmentCount: 0},
+		{ClassSubjectID: 11, ClassID: 2, ClassName: "X RPL 2", AssignmentCount: 3},
+	}, nil)
+	svc := service.NewAdminUserService(repo)
+
+	result, err := svc.GetSubjectChangePreview(2)
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+
+	if len(result.AffectedClasses) != 2 {
+		t.Fatalf("Ekspektasi 2 kelas, didapat %d", len(result.AffectedClasses))
+	}
+	if result.AffectedClasses[0].Action != "detach" {
+		t.Errorf("Kelas tanpa tugas harus beraksi detach, didapat %q", result.AffectedClasses[0].Action)
+	}
+	if result.AffectedClasses[1].Action != "handover" || result.AffectedClasses[1].AssignmentCount != 3 {
+		t.Errorf("Kelas bertugas harus beraksi handover, didapat %+v", result.AffectedClasses[1])
+	}
+	if result.CanChange {
+		t.Errorf("Ekspektasi can_change=false karena tidak ada guru pengganti")
+	}
+}
+
+func TestAdminUserService_GetSubjectChangePreview_NonTeacher(t *testing.T) {
+	svc := service.NewAdminUserService(&mockAdminUserRepository{userByID: ptrUser(existingStudent())})
+
+	_, err := svc.GetSubjectChangePreview(3)
+	if !errors.Is(err, service.ErrTeacherNotFound) {
+		t.Fatalf("Ekspektasi ErrTeacherNotFound, didapat: %v", err)
+	}
+}
+
+func TestAdminUserService_GetSubjectChangePreview_NoTeacherSubject(t *testing.T) {
+	repo := teacherSubjectChangeRepo(nil, nil)
+	repo.impactErr = repository.ErrTeacherSubjectNotFound
+	svc := service.NewAdminUserService(repo)
+
+	_, err := svc.GetSubjectChangePreview(2)
+	if !errors.Is(err, service.ErrTeacherSubjectNotFound) {
+		t.Fatalf("Ekspektasi ErrTeacherSubjectNotFound, didapat: %v", err)
+	}
+}
+
+func TestAdminUserService_ChangeSubject_NoClasses(t *testing.T) {
+	repo := teacherSubjectChangeRepo(nil, nil)
+	updated := existingTeacher()
+	updated.Teacher.TeacherSubjects[0].SubjectID = 2
+	updated.Teacher.TeacherSubjects[0].Subject = model.Subject{ID: 2, Name: "Basis Data"}
+	repo.userByID = ptrUser(updated)
+	svc := service.NewAdminUserService(repo)
+
+	result, err := svc.ChangeSubject(2, service.ChangeSubjectRequest{SubjectID: int64Ptr(2)})
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+
+	if !repo.changeCalled || repo.lastChangeTeacher != 1 || repo.lastChangeSubject != 2 {
+		t.Errorf("Repository tidak dipanggil dengan benar: called=%v teacher=%d subject=%d", repo.changeCalled, repo.lastChangeTeacher, repo.lastChangeSubject)
+	}
+	if len(repo.lastHandovers) != 0 {
+		t.Errorf("Ekspektasi tanpa handover, didapat: %+v", repo.lastHandovers)
+	}
+	if result.SubjectID == nil || *result.SubjectID != 2 {
+		t.Errorf("Ekspektasi hasil memakai mapel baru, didapat: %+v", result)
+	}
+}
+
+func TestAdminUserService_ChangeSubject_DetachesEmptyClass(t *testing.T) {
+	repo := teacherSubjectChangeRepo([]repository.ClassSubjectImpact{
+		{ClassSubjectID: 10, ClassID: 1, ClassName: "X RPL 1", AssignmentCount: 0},
+	}, nil)
+	svc := service.NewAdminUserService(repo)
+
+	_, err := svc.ChangeSubject(2, service.ChangeSubjectRequest{
+		SubjectID:     int64Ptr(2),
+		ConfirmDetach: true,
+	})
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+	if !repo.changeCalled || len(repo.lastHandovers) != 0 {
+		t.Errorf("Ekspektasi kelas kosong dilepas tanpa handover, didapat: %+v", repo.lastHandovers)
+	}
+}
+
+func TestAdminUserService_ChangeSubject_HandoversClassWithAssignments(t *testing.T) {
+	repo := teacherSubjectChangeRepo([]repository.ClassSubjectImpact{
+		{ClassSubjectID: 11, ClassID: 2, ClassName: "X RPL 2", AssignmentCount: 3},
+	}, []model.Teacher{{ID: 5, Name: "Guru Pengganti"}})
+	svc := service.NewAdminUserService(repo)
+
+	_, err := svc.ChangeSubject(2, service.ChangeSubjectRequest{
+		SubjectID: int64Ptr(2),
+		Handovers: []service.SubjectHandoverRequest{
+			{ClassSubjectID: 11, ReplacementTeacherID: 5},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+	if len(repo.lastHandovers) != 1 ||
+		repo.lastHandovers[0].ClassSubjectID != 11 ||
+		repo.lastHandovers[0].ReplacementTeacherID != 5 {
+		t.Errorf("Handover tidak diteruskan dengan benar: %+v", repo.lastHandovers)
+	}
+}
+
+func TestAdminUserService_ChangeSubject_MixedDetachAndHandover(t *testing.T) {
+	repo := teacherSubjectChangeRepo([]repository.ClassSubjectImpact{
+		{ClassSubjectID: 10, ClassID: 1, ClassName: "X RPL 1", AssignmentCount: 0},
+		{ClassSubjectID: 11, ClassID: 2, ClassName: "X RPL 2", AssignmentCount: 2},
+	}, []model.Teacher{{ID: 5, Name: "Guru Pengganti"}})
+	svc := service.NewAdminUserService(repo)
+
+	_, err := svc.ChangeSubject(2, service.ChangeSubjectRequest{
+		SubjectID:     int64Ptr(2),
+		ConfirmDetach: true,
+		Handovers: []service.SubjectHandoverRequest{
+			{ClassSubjectID: 11, ReplacementTeacherID: 5},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+	if len(repo.lastHandovers) != 1 || repo.lastHandovers[0].ClassSubjectID != 11 {
+		t.Errorf("Ekspektasi hanya kelas 11 yang diserahterimakan: %+v", repo.lastHandovers)
+	}
+}
+
+func TestAdminUserService_ChangeSubject_RejectsBeforeWriting(t *testing.T) {
+	twoClasses := []repository.ClassSubjectImpact{
+		{ClassSubjectID: 10, ClassID: 1, ClassName: "X RPL 1", AssignmentCount: 0},
+		{ClassSubjectID: 11, ClassID: 2, ClassName: "X RPL 2", AssignmentCount: 2},
+	}
+	withReplacement := []model.Teacher{{ID: 5, Name: "Guru Pengganti"}}
+
+	tests := []struct {
+		name      string
+		repo      *mockAdminUserRepository
+		req       service.ChangeSubjectRequest
+		wantError error
+	}{
+		{
+			name:      "subject_id tidak dikirim",
+			repo:      teacherSubjectChangeRepo(nil, nil),
+			req:       service.ChangeSubjectRequest{ConfirmDetach: true},
+			wantError: service.ErrSubjectRequired,
+		},
+		{
+			name:      "mapel sama",
+			repo:      teacherSubjectChangeRepo(nil, nil),
+			req:       service.ChangeSubjectRequest{SubjectID: int64Ptr(1)},
+			wantError: service.ErrSubjectUnchanged,
+		},
+		{
+			name: "mapel baru tidak ada",
+			repo: func() *mockAdminUserRepository {
+				return &mockAdminUserRepository{userByID: ptrUser(existingTeacher()), subjectExists: false, impact: &repository.TeacherSubjectChangeImpact{SubjectID: 1}}
+			}(),
+			req:       service.ChangeSubjectRequest{SubjectID: int64Ptr(99)},
+			wantError: service.ErrSubjectNotFound,
+		},
+		{
+			name:      "bukan guru",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingStudent())},
+			req:       service.ChangeSubjectRequest{SubjectID: int64Ptr(2)},
+			wantError: service.ErrTeacherNotFound,
+		},
+		{
+			name:      "kelas bertugas tanpa handover",
+			repo:      teacherSubjectChangeRepo(twoClasses, withReplacement),
+			req:       service.ChangeSubjectRequest{SubjectID: int64Ptr(2), ConfirmDetach: true},
+			wantError: service.ErrTeacherSubjectChangeRequired,
+		},
+		{
+			name:      "kelas kosong tanpa konfirmasi",
+			repo:      teacherSubjectChangeRepo(twoClasses[:1], nil),
+			req:       service.ChangeSubjectRequest{SubjectID: int64Ptr(2)},
+			wantError: service.ErrSubjectChangeConfirmRequired,
+		},
+		{
+			name:      "guru pengganti tidak memegang mapel lama",
+			repo:      teacherSubjectChangeRepo(twoClasses, withReplacement),
+			req:       service.ChangeSubjectRequest{SubjectID: int64Ptr(2), Handovers: []service.SubjectHandoverRequest{{ClassSubjectID: 11, ReplacementTeacherID: 99}}},
+			wantError: service.ErrReplacementTeacherInvalid,
+		},
+		{
+			name:      "handover dobel",
+			repo:      teacherSubjectChangeRepo(twoClasses, withReplacement),
+			req:       service.ChangeSubjectRequest{SubjectID: int64Ptr(2), Handovers: []service.SubjectHandoverRequest{{ClassSubjectID: 11, ReplacementTeacherID: 5}, {ClassSubjectID: 11, ReplacementTeacherID: 5}}},
+			wantError: service.ErrHandoverDuplicate,
+		},
+		{
+			name:      "penautan kelas bukan milik guru",
+			repo:      teacherSubjectChangeRepo(twoClasses, withReplacement),
+			req:       service.ChangeSubjectRequest{SubjectID: int64Ptr(2), Handovers: []service.SubjectHandoverRequest{{ClassSubjectID: 99, ReplacementTeacherID: 5}}},
+			wantError: service.ErrClassSubjectNotFound,
+		},
+		{
+			name: "konflik terdeteksi repository",
+			repo: func() *mockAdminUserRepository {
+				repo := teacherSubjectChangeRepo(nil, nil)
+				repo.changeErr = repository.ErrClassSubjectInUse
+				return repo
+			}(),
+			req:       service.ChangeSubjectRequest{SubjectID: int64Ptr(2)},
+			wantError: service.ErrClassSubjectInUse,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := service.NewAdminUserService(tt.repo)
+
+			_, err := svc.ChangeSubject(2, tt.req)
+			if !errors.Is(err, tt.wantError) {
+				t.Fatalf("Ekspektasi %v, didapat: %v", tt.wantError, err)
+			}
+			if tt.wantError != service.ErrClassSubjectInUse && tt.repo.changeCalled {
+				t.Errorf("Repository tidak boleh menulis saat validasi gagal")
+			}
+		})
 	}
 }
