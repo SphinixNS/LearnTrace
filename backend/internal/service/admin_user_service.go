@@ -2,10 +2,14 @@ package service
 
 import (
 	"errors"
+	"net/mail"
 	"strings"
+	"unicode/utf8"
 
 	"backend/internal/model"
 	"backend/internal/repository"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // Batas paginasi daftar pengguna. Nilai limit di atas batas dipotong supaya
@@ -13,6 +17,7 @@ import (
 const (
 	defaultUserPageLimit = 10
 	maxUserPageLimit     = 100
+	minPasswordLength    = 8
 )
 
 // Kesalahan filter yang tidak sah. Handler mengubahnya menjadi HTTP 400
@@ -21,6 +26,21 @@ var (
 	ErrInvalidRoleFilter   = errors.New("filter role hanya boleh teacher atau student")
 	ErrInvalidStatusFilter = errors.New("filter status hanya boleh active atau inactive")
 	ErrUserNotFound        = errors.New("pengguna tidak ditemukan")
+
+	// Kesalahan pembuatan akun. Pesannya dipakai langsung sebagai message
+	// respons agar admin tahu isian mana yang salah.
+	ErrNameRequired     = errors.New("nama wajib diisi")
+	ErrEmailRequired    = errors.New("email wajib diisi")
+	ErrEmailInvalid     = errors.New("format email tidak valid")
+	ErrPasswordRequired = errors.New("password wajib diisi")
+	ErrPasswordTooShort = errors.New("password minimal 8 karakter")
+	ErrRoleRequired     = errors.New("role wajib diisi")
+	ErrRoleNotAllowed   = errors.New("role hanya boleh teacher atau student")
+	ErrClassRequired    = errors.New("siswa wajib memiliki kelas")
+	ErrSubjectRequired  = errors.New("guru wajib memiliki mapel")
+	ErrClassNotFound    = errors.New("kelas tidak ditemukan")
+	ErrSubjectNotFound  = errors.New("mata pelajaran tidak ditemukan")
+	ErrEmailAlreadyUsed = errors.New("email sudah dipakai akun lain")
 )
 
 // UserOption adalah satu pilihan (kelas atau mapel) untuk dropdown form.
@@ -63,6 +83,19 @@ type UserListItem struct {
 	SubjectName        *string `json:"subject_name"`
 }
 
+// CreateUserRequest adalah data form tambah pengguna.
+//
+// ClassID/SubjectID memakai pointer supaya bisa membedakan "tidak dikirim"
+// (nil) dari angka 0. Service yang memutuskan mana yang wajib berdasarkan role.
+type CreateUserRequest struct {
+	Name      string `json:"name"`
+	Email     string `json:"email"`
+	Password  string `json:"password"`
+	Role      string `json:"role"`
+	ClassID   *int64 `json:"class_id"`
+	SubjectID *int64 `json:"subject_id"`
+}
+
 // UserListResponse adalah isi data untuk GET /api/v1/admin/users.
 type UserListResponse struct {
 	Items []UserListItem `json:"items"`
@@ -76,6 +109,7 @@ type AdminUserService interface {
 	GetUserOptions() (*UserOptionsResponse, error)
 	ListUsers(query ListUsersQuery) (*UserListResponse, error)
 	GetUserByID(id int64) (*UserListItem, error)
+	CreateUser(req CreateUserRequest) (*UserListItem, error)
 }
 
 type adminUserService struct {
@@ -191,6 +225,116 @@ func (s *adminUserService) GetUserByID(id int64) (*UserListItem, error) {
 
 	item := toUserListItem(user)
 	return &item, nil
+}
+
+// CreateUser membuat akun guru atau siswa baru.
+//
+// Aturan penting:
+//   - role admin ditolak (ROLE_NOT_ALLOWED) karena admin tidak dibuat di sini;
+//   - siswa wajib punya class_id, guru wajib punya subject_id;
+//   - email disimpan huruf kecil supaya "Budi@..." dan "budi@..." dianggap sama;
+//   - password di-hash bcrypt, tidak pernah disimpan sebagai teks asli.
+func (s *adminUserService) CreateUser(req CreateUserRequest) (*UserListItem, error) {
+	req.Name = strings.TrimSpace(req.Name)
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+	req.Role = strings.ToLower(strings.TrimSpace(req.Role))
+
+	if req.Name == "" {
+		return nil, ErrNameRequired
+	}
+	if req.Email == "" {
+		return nil, ErrEmailRequired
+	}
+	if !isValidEmail(req.Email) {
+		return nil, ErrEmailInvalid
+	}
+	// Password sengaja tidak di-trim: spasi di awal/akhir adalah bagian dari
+	// password yang dipilih admin.
+	if req.Password == "" {
+		return nil, ErrPasswordRequired
+	}
+	if utf8.RuneCountInString(req.Password) < minPasswordLength {
+		return nil, ErrPasswordTooShort
+	}
+	if req.Role == "" {
+		return nil, ErrRoleRequired
+	}
+	if req.Role != "teacher" && req.Role != "student" {
+		return nil, ErrRoleNotAllowed
+	}
+
+	data := repository.NewUserData{
+		Name:               req.Name,
+		Email:              req.Email,
+		Role:               req.Role,
+		IsActive:           true,
+		MustChangePassword: true,
+	}
+
+	switch req.Role {
+	case "student":
+		if req.ClassID == nil || *req.ClassID < 1 {
+			return nil, ErrClassRequired
+		}
+		exists, err := s.repo.ClassExists(*req.ClassID)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, ErrClassNotFound
+		}
+		data.ClassID = *req.ClassID
+
+	case "teacher":
+		if req.SubjectID == nil || *req.SubjectID < 1 {
+			return nil, ErrSubjectRequired
+		}
+		exists, err := s.repo.SubjectExists(*req.SubjectID)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, ErrSubjectNotFound
+		}
+		data.SubjectID = *req.SubjectID
+	}
+
+	exists, err := s.repo.EmailExists(data.Email)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, ErrEmailAlreadyUsed
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	data.PasswordHash = string(hash)
+
+	user, err := s.repo.CreateUser(data)
+	if err != nil {
+		// Bisa terjadi kalau ada request lain memakai email yang sama tepat
+		// setelah pemeriksaan di atas (race condition).
+		if errors.Is(err, repository.ErrDuplicateEmail) {
+			return nil, ErrEmailAlreadyUsed
+		}
+		return nil, err
+	}
+
+	item := toUserListItem(user)
+	return &item, nil
+}
+
+// isValidEmail memastikan email berbentuk satu alamat saja (bukan
+// "Nama <email>") dan tidak mengandung spasi.
+func isValidEmail(email string) bool {
+	addr, err := mail.ParseAddress(email)
+	if err != nil {
+		return false
+	}
+	return addr.Address == email && !strings.ContainsAny(email, " \t\r\n")
 }
 
 // toUserListItem mengubah model User (beserta profil yang sudah di-preload)

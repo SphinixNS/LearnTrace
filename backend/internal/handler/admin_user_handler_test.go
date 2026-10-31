@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"backend/internal/handler"
@@ -19,14 +20,21 @@ import (
 // mockAdminUserRepoForHandler adalah repository palsu (tanpa database asli).
 // Setiap kali method baru ditambahkan ke AdminUserRepository, tambahkan juga di sini.
 type mockAdminUserRepoForHandler struct {
-	classes    []model.Class
-	subjects   []model.Subject
-	users      []model.User
-	userByID   *model.User
-	total      int64
-	err        error
-	lastFilter repository.AdminUserFilter
-	lastID     int64
+	classes       []model.Class
+	subjects      []model.Subject
+	users         []model.User
+	userByID      *model.User
+	total         int64
+	err           error
+	lastFilter    repository.AdminUserFilter
+	lastID        int64
+	lastEmail     string
+	emailExists   bool
+	classExists   bool
+	subjectExists bool
+	createdUser   *model.User
+	createErr     error
+	lastNewUser   repository.NewUserData
 }
 
 func (m *mockAdminUserRepoForHandler) ListClasses() ([]model.Class, error) {
@@ -63,6 +71,39 @@ func (m *mockAdminUserRepoForHandler) FindUserByID(id int64) (*model.User, error
 	return m.userByID, nil
 }
 
+func (m *mockAdminUserRepoForHandler) EmailExists(email string) (bool, error) {
+	m.lastEmail = email
+	if m.err != nil {
+		return false, m.err
+	}
+	return m.emailExists, nil
+}
+
+func (m *mockAdminUserRepoForHandler) ClassExists(id int64) (bool, error) {
+	if m.err != nil {
+		return false, m.err
+	}
+	return m.classExists, nil
+}
+
+func (m *mockAdminUserRepoForHandler) SubjectExists(id int64) (bool, error) {
+	if m.err != nil {
+		return false, m.err
+	}
+	return m.subjectExists, nil
+}
+
+func (m *mockAdminUserRepoForHandler) CreateUser(data repository.NewUserData) (*model.User, error) {
+	m.lastNewUser = data
+	if m.createErr != nil {
+		return nil, m.createErr
+	}
+	if m.createdUser != nil {
+		return m.createdUser, nil
+	}
+	return &model.User{ID: 10, Email: data.Email, Role: data.Role, IsActive: data.IsActive}, nil
+}
+
 // setupAdminUserHandlerTest memasang handler pada router kosong.
 // Middleware auth/role tidak ikut dipasang; pengecekannya dites lewat Bruno.
 func setupAdminUserHandlerTest(repo *mockAdminUserRepoForHandler) *gin.Engine {
@@ -75,6 +116,7 @@ func setupAdminUserHandlerTest(repo *mockAdminUserRepoForHandler) *gin.Engine {
 	r.GET("/api/v1/admin/user-options", adminUserHandler.UserOptions)
 	r.GET("/api/v1/admin/users", adminUserHandler.List)
 	r.GET("/api/v1/admin/users/:id", adminUserHandler.GetByID)
+	r.POST("/api/v1/admin/users", adminUserHandler.Create)
 	return r
 }
 
@@ -464,5 +506,147 @@ func TestAdminUserHandler_GetByID_DatabaseError(t *testing.T) {
 
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("Ekspektasi HTTP 500, didapat %d. Body: %s", w.Code, w.Body.String())
+	}
+}
+
+// postCreateUser mengirim body JSON ke POST /api/v1/admin/users.
+func postCreateUser(r *gin.Engine, body string) *httptest.ResponseRecorder {
+	req, _ := http.NewRequest(http.MethodPost, "/api/v1/admin/users", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func TestAdminUserHandler_Create_StudentSuccess(t *testing.T) {
+	repo := &mockAdminUserRepoForHandler{
+		classExists: true,
+		createdUser: &model.User{
+			ID:                 10,
+			Email:              "siswa.baru@learntrace.test",
+			Role:               "student",
+			IsActive:           true,
+			MustChangePassword: true,
+			Student: &model.Student{
+				ID:     5,
+				UserID: 10,
+				Name:   "Siswa Baru",
+				ClassStudents: []model.ClassStudent{
+					{ID: 1, ClassID: 7, StudentID: 5, Class: model.Class{ID: 7, Name: "XII RPL 1"}},
+				},
+			},
+		},
+	}
+	r := setupAdminUserHandlerTest(repo)
+
+	w := postCreateUser(r, `{"name":"Siswa Baru","email":"siswa.baru@learntrace.test","password":"Rahasia123","role":"student","class_id":7}`)
+
+	if w.Code != http.StatusCreated {
+		t.Fatalf("Ekspektasi HTTP 201, didapat %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	var resp struct {
+		Success bool                 `json:"success"`
+		Data    service.UserListItem `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("Gagal unmarshal response: %v", err)
+	}
+
+	if !resp.Success {
+		t.Errorf("Ekspektasi success=true")
+	}
+	if resp.Data.ID != 10 || resp.Data.Name != "Siswa Baru" || resp.Data.Role != "student" {
+		t.Errorf("Data pengguna tidak sesuai: %+v", resp.Data)
+	}
+	if resp.Data.ClassID == nil || *resp.Data.ClassID != 7 {
+		t.Errorf("Ekspektasi class_id=7, didapat %+v", resp.Data.ClassID)
+	}
+	if repo.lastNewUser.ClassID != 7 || repo.lastNewUser.Role != "student" {
+		t.Errorf("Data yang dikirim ke repository tidak sesuai: %+v", repo.lastNewUser)
+	}
+}
+
+func TestAdminUserHandler_Create_ErrorMapping(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       string
+		repo       *mockAdminUserRepoForHandler
+		wantStatus int
+		wantCode   string
+	}{
+		{
+			name:       "json rusak",
+			body:       `{"name":`,
+			repo:       &mockAdminUserRepoForHandler{},
+			wantStatus: http.StatusBadRequest,
+			wantCode:   "VALIDATION_ERROR",
+		},
+		{
+			name:       "password terlalu pendek",
+			body:       `{"name":"A","email":"a@b.test","password":"pendek","role":"student","class_id":7}`,
+			repo:       &mockAdminUserRepoForHandler{classExists: true},
+			wantStatus: http.StatusBadRequest,
+			wantCode:   "VALIDATION_ERROR",
+		},
+		{
+			name:       "email salah format",
+			body:       `{"name":"A","email":"bukan-email","password":"Rahasia123","role":"student","class_id":7}`,
+			repo:       &mockAdminUserRepoForHandler{classExists: true},
+			wantStatus: http.StatusBadRequest,
+			wantCode:   "VALIDATION_ERROR",
+		},
+		{
+			name:       "role admin ditolak",
+			body:       `{"name":"A","email":"a@b.test","password":"Rahasia123","role":"admin"}`,
+			repo:       &mockAdminUserRepoForHandler{},
+			wantStatus: http.StatusBadRequest,
+			wantCode:   "ROLE_NOT_ALLOWED",
+		},
+		{
+			name:       "siswa tanpa kelas",
+			body:       `{"name":"A","email":"a@b.test","password":"Rahasia123","role":"student"}`,
+			repo:       &mockAdminUserRepoForHandler{},
+			wantStatus: http.StatusBadRequest,
+			wantCode:   "CLASS_REQUIRED",
+		},
+		{
+			name:       "guru tanpa mapel",
+			body:       `{"name":"A","email":"a@b.test","password":"Rahasia123","role":"teacher"}`,
+			repo:       &mockAdminUserRepoForHandler{},
+			wantStatus: http.StatusBadRequest,
+			wantCode:   "SUBJECT_REQUIRED",
+		},
+		{
+			name:       "email sudah dipakai",
+			body:       `{"name":"A","email":"a@b.test","password":"Rahasia123","role":"student","class_id":7}`,
+			repo:       &mockAdminUserRepoForHandler{classExists: true, emailExists: true},
+			wantStatus: http.StatusConflict,
+			wantCode:   "EMAIL_ALREADY_USED",
+		},
+		{
+			name:       "database error",
+			body:       `{"name":"A","email":"a@b.test","password":"Rahasia123","role":"student","class_id":7}`,
+			repo:       &mockAdminUserRepoForHandler{classExists: true, err: errors.New("koneksi database putus")},
+			wantStatus: http.StatusInternalServerError,
+			wantCode:   "INTERNAL_SERVER_ERROR",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := setupAdminUserHandlerTest(tt.repo)
+
+			w := postCreateUser(r, tt.body)
+			if w.Code != tt.wantStatus {
+				t.Fatalf("Ekspektasi HTTP %d, didapat %d. Body: %s", tt.wantStatus, w.Code, w.Body.String())
+			}
+
+			var resp response.Response
+			_ = json.Unmarshal(w.Body.Bytes(), &resp)
+			if resp.Error != tt.wantCode {
+				t.Errorf("Ekspektasi error code %s, didapat %v", tt.wantCode, resp.Error)
+			}
+		})
 	}
 }

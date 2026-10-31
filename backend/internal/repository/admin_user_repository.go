@@ -5,8 +5,30 @@ import (
 
 	"backend/internal/model"
 
+	"github.com/go-sql-driver/mysql"
 	"gorm.io/gorm"
 )
+
+// ErrDuplicateEmail dikembalikan CreateUser saat database menolak email yang
+// sudah dipakai. Service menerjemahkannya menjadi EMAIL_ALREADY_USED.
+var ErrDuplicateEmail = errors.New("email sudah dipakai akun lain")
+
+// mysqlDuplicateEntry adalah kode error MySQL/MariaDB untuk pelanggaran
+// UNIQUE (misalnya email ganda).
+const mysqlDuplicateEntry = 1062
+
+// NewUserData adalah data akun yang sudah divalidasi service dan siap disimpan.
+// ClassID hanya dipakai untuk role student, SubjectID hanya untuk teacher.
+type NewUserData struct {
+	Name               string
+	Email              string
+	PasswordHash       string
+	Role               string // "teacher" | "student"
+	IsActive           bool
+	MustChangePassword bool
+	ClassID            int64
+	SubjectID          int64
+}
 
 // AdminUserFilter menyaring daftar pengguna untuk halaman Admin.
 // Nilai kosong berarti filter tersebut tidak dipakai.
@@ -29,6 +51,10 @@ type AdminUserRepository interface {
 	ListUsers(filter AdminUserFilter) ([]model.User, error)
 	CountUsers(filter AdminUserFilter) (int64, error)
 	FindUserByID(id int64) (*model.User, error)
+	EmailExists(email string) (bool, error)
+	ClassExists(id int64) (bool, error)
+	SubjectExists(id int64) (bool, error)
+	CreateUser(data NewUserData) (*model.User, error)
 }
 
 type gormAdminUserRepository struct {
@@ -92,6 +118,95 @@ func (r *gormAdminUserRepository) FindUserByID(id int64) (*model.User, error) {
 	}
 
 	return &user, nil
+}
+
+// EmailExists memeriksa apakah email sudah dipakai akun mana pun (termasuk
+// admin). Pemeriksaan ini hanya untuk pesan error yang ramah; pengaman
+// terakhirnya tetap UNIQUE index di database.
+func (r *gormAdminUserRepository) EmailExists(email string) (bool, error) {
+	var count int64
+	err := r.db.Model(&model.User{}).Where("email = ?", email).Count(&count).Error
+	return count > 0, err
+}
+
+// ClassExists memeriksa apakah ID kelas benar-benar ada.
+func (r *gormAdminUserRepository) ClassExists(id int64) (bool, error) {
+	var count int64
+	err := r.db.Model(&model.Class{}).Where("id = ?", id).Count(&count).Error
+	return count > 0, err
+}
+
+// SubjectExists memeriksa apakah ID mata pelajaran benar-benar ada.
+func (r *gormAdminUserRepository) SubjectExists(id int64) (bool, error) {
+	var count int64
+	err := r.db.Model(&model.Subject{}).Where("id = ?", id).Count(&count).Error
+	return count > 0, err
+}
+
+// CreateUser menyimpan akun baru beserta profil dan kelas/mapel-nya.
+//
+// Ketiga tabel ditulis dalam satu transaksi: kalau pembuatan profil atau
+// penautan kelas/mapel gagal, akun di tabel User ikut dibatalkan. Tanpa
+// transaksi akan ada akun "yatim" yang bisa login tapi tidak punya nama/kelas.
+func (r *gormAdminUserRepository) CreateUser(data NewUserData) (*model.User, error) {
+	var created model.User
+
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		user := model.User{
+			Email:              data.Email,
+			PasswordHash:       data.PasswordHash,
+			Role:               data.Role,
+			IsActive:           data.IsActive,
+			MustChangePassword: data.MustChangePassword,
+		}
+		if err := tx.Create(&user).Error; err != nil {
+			if isDuplicateEntry(err) {
+				return ErrDuplicateEmail
+			}
+			return err
+		}
+
+		switch data.Role {
+		case "student":
+			student := model.Student{UserID: user.ID, Name: data.Name}
+			if err := tx.Create(&student).Error; err != nil {
+				return err
+			}
+			link := model.ClassStudent{ClassID: data.ClassID, StudentID: student.ID}
+			if err := tx.Create(&link).Error; err != nil {
+				return err
+			}
+
+		case "teacher":
+			teacher := model.Teacher{UserID: user.ID, Name: data.Name}
+			if err := tx.Create(&teacher).Error; err != nil {
+				return err
+			}
+			link := model.TeacherSubject{TeacherID: teacher.ID, SubjectID: data.SubjectID}
+			if err := tx.Create(&link).Error; err != nil {
+				return err
+			}
+		}
+
+		created = user
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	// Ambil ulang dengan relasi supaya respons sudah berisi class_name /
+	// subject_name, sama seperti endpoint daftar dan detail.
+	return r.FindUserByID(created.ID)
+}
+
+// isDuplicateEntry mendeteksi pelanggaran UNIQUE dari driver MySQL.
+//
+// gorm.Config belum memakai TranslateError, jadi error yang datang masih
+// *mysql.MySQLError dengan nomor 1062.
+func isDuplicateEntry(err error) bool {
+	var mysqlErr *mysql.MySQLError
+	return errors.As(err, &mysqlErr) && mysqlErr.Number == mysqlDuplicateEntry
 }
 
 // withUserRelations memasang semua relasi yang dibutuhkan daftar/detail

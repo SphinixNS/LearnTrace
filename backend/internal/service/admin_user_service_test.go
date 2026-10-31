@@ -7,19 +7,28 @@ import (
 	"backend/internal/model"
 	"backend/internal/repository"
 	"backend/internal/service"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // mockAdminUserRepository adalah repository palsu untuk menguji aturan bisnis
 // service tanpa database nyata.
 type mockAdminUserRepository struct {
-	classes    []model.Class
-	subjects   []model.Subject
-	users      []model.User
-	userByID   *model.User
-	total      int64
-	err        error
-	lastFilter repository.AdminUserFilter
-	lastID     int64
+	classes       []model.Class
+	subjects      []model.Subject
+	users         []model.User
+	userByID      *model.User
+	total         int64
+	err           error
+	lastFilter    repository.AdminUserFilter
+	lastID        int64
+	lastEmail     string
+	emailExists   bool
+	classExists   bool
+	subjectExists bool
+	createdUser   *model.User
+	createErr     error
+	lastNewUser   repository.NewUserData
 }
 
 func (m *mockAdminUserRepository) ListClasses() ([]model.Class, error) {
@@ -54,6 +63,39 @@ func (m *mockAdminUserRepository) FindUserByID(id int64) (*model.User, error) {
 		return nil, repository.ErrUserNotFound
 	}
 	return m.userByID, nil
+}
+
+func (m *mockAdminUserRepository) EmailExists(email string) (bool, error) {
+	m.lastEmail = email
+	if m.err != nil {
+		return false, m.err
+	}
+	return m.emailExists, nil
+}
+
+func (m *mockAdminUserRepository) ClassExists(id int64) (bool, error) {
+	if m.err != nil {
+		return false, m.err
+	}
+	return m.classExists, nil
+}
+
+func (m *mockAdminUserRepository) SubjectExists(id int64) (bool, error) {
+	if m.err != nil {
+		return false, m.err
+	}
+	return m.subjectExists, nil
+}
+
+func (m *mockAdminUserRepository) CreateUser(data repository.NewUserData) (*model.User, error) {
+	m.lastNewUser = data
+	if m.createErr != nil {
+		return nil, m.createErr
+	}
+	if m.createdUser != nil {
+		return m.createdUser, nil
+	}
+	return &model.User{ID: 10, Email: data.Email, Role: data.Role, IsActive: data.IsActive}, nil
 }
 
 func TestAdminUserService_ListUsers_NormalizesInput(t *testing.T) {
@@ -267,5 +309,243 @@ func TestAdminUserService_GetUserByID_DatabaseError(t *testing.T) {
 	_, err := svc.GetUserByID(3)
 	if err == nil || errors.Is(err, service.ErrUserNotFound) {
 		t.Fatalf("Ekspektasi error database diteruskan apa adanya, didapat: %v", err)
+	}
+}
+
+func int64Ptr(v int64) *int64 {
+	return &v
+}
+
+func TestAdminUserService_CreateUser_StudentSuccess(t *testing.T) {
+	repo := &mockAdminUserRepository{
+		classExists: true,
+		createdUser: &model.User{
+			ID:                 10,
+			Email:              "siswa.baru@learntrace.test",
+			Role:               "student",
+			IsActive:           true,
+			MustChangePassword: true,
+			Student: &model.Student{
+				ID:     5,
+				UserID: 10,
+				Name:   "Siswa Baru",
+				ClassStudents: []model.ClassStudent{
+					{ID: 1, ClassID: 7, StudentID: 5, Class: model.Class{ID: 7, Name: "XII RPL 1"}},
+				},
+			},
+		},
+	}
+	svc := service.NewAdminUserService(repo)
+
+	result, err := svc.CreateUser(service.CreateUserRequest{
+		Name:     "  Siswa Baru ",
+		Email:    "  SISWA.BARU@LearnTrace.Test ",
+		Password: "Rahasia123",
+		Role:     " Student ",
+		ClassID:  int64Ptr(7),
+	})
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+
+	if repo.lastNewUser.Role != "student" || repo.lastNewUser.ClassID != 7 {
+		t.Errorf("Data siswa yang disimpan tidak sesuai: %+v", repo.lastNewUser)
+	}
+	if repo.lastNewUser.Name != "Siswa Baru" {
+		t.Errorf("Ekspektasi nama di-trim, didapat %q", repo.lastNewUser.Name)
+	}
+	if repo.lastNewUser.Email != "siswa.baru@learntrace.test" {
+		t.Errorf("Ekspektasi email di-trim dan huruf kecil, didapat %q", repo.lastNewUser.Email)
+	}
+	if !repo.lastNewUser.IsActive || !repo.lastNewUser.MustChangePassword {
+		t.Errorf("Ekspektasi akun baru aktif dan wajib ganti password: %+v", repo.lastNewUser)
+	}
+	if repo.lastNewUser.PasswordHash == "" || repo.lastNewUser.PasswordHash == "Rahasia123" {
+		t.Errorf("Ekspektasi password di-hash, didapat %q", repo.lastNewUser.PasswordHash)
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(repo.lastNewUser.PasswordHash), []byte("Rahasia123")); err != nil {
+		t.Errorf("Hash password tidak cocok dengan password asli: %v", err)
+	}
+
+	if result.ID != 10 || result.Name != "Siswa Baru" || result.Role != "student" {
+		t.Errorf("Data hasil tidak sesuai: %+v", result)
+	}
+	if result.ClassID == nil || *result.ClassID != 7 || result.ClassName == nil || *result.ClassName != "XII RPL 1" {
+		t.Errorf("Kelas hasil tidak sesuai: %+v", result)
+	}
+}
+
+func TestAdminUserService_CreateUser_TeacherSuccess(t *testing.T) {
+	repo := &mockAdminUserRepository{
+		subjectExists: true,
+		createdUser: &model.User{
+			ID:       11,
+			Email:    "guru.baru@learntrace.test",
+			Role:     "teacher",
+			IsActive: true,
+			Teacher: &model.Teacher{
+				ID:     6,
+				UserID: 11,
+				Name:   "Guru Baru",
+				TeacherSubjects: []model.TeacherSubject{
+					{ID: 1, TeacherID: 6, SubjectID: 3, Subject: model.Subject{ID: 3, Name: "Basis Data"}},
+				},
+			},
+		},
+	}
+	svc := service.NewAdminUserService(repo)
+
+	result, err := svc.CreateUser(service.CreateUserRequest{
+		Name:      "Guru Baru",
+		Email:     "guru.baru@learntrace.test",
+		Password:  "Rahasia123",
+		Role:      "teacher",
+		SubjectID: int64Ptr(3),
+	})
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+
+	if repo.lastNewUser.Role != "teacher" || repo.lastNewUser.SubjectID != 3 || repo.lastNewUser.ClassID != 0 {
+		t.Errorf("Data guru yang disimpan tidak sesuai: %+v", repo.lastNewUser)
+	}
+	if result.SubjectID == nil || *result.SubjectID != 3 || result.SubjectName == nil || *result.SubjectName != "Basis Data" {
+		t.Errorf("Mapel hasil tidak sesuai: %+v", result)
+	}
+}
+
+func TestAdminUserService_CreateUser_ValidationErrors(t *testing.T) {
+	validStudent := func() service.CreateUserRequest {
+		return service.CreateUserRequest{
+			Name:     "Siswa Baru",
+			Email:    "siswa.baru@learntrace.test",
+			Password: "Rahasia123",
+			Role:     "student",
+			ClassID:  int64Ptr(7),
+		}
+	}
+
+	tests := []struct {
+		name      string
+		repo      *mockAdminUserRepository
+		req       service.CreateUserRequest
+		wantError error
+	}{
+		{
+			name:      "nama kosong",
+			repo:      &mockAdminUserRepository{classExists: true},
+			req:       service.CreateUserRequest{Name: "  ", Email: "a@b.test", Password: "Rahasia123", Role: "student", ClassID: int64Ptr(7)},
+			wantError: service.ErrNameRequired,
+		},
+		{
+			name:      "email kosong",
+			repo:      &mockAdminUserRepository{classExists: true},
+			req:       service.CreateUserRequest{Name: "A", Email: "", Password: "Rahasia123", Role: "student", ClassID: int64Ptr(7)},
+			wantError: service.ErrEmailRequired,
+		},
+		{
+			name:      "email salah format",
+			repo:      &mockAdminUserRepository{classExists: true},
+			req:       service.CreateUserRequest{Name: "A", Email: "bukan-email", Password: "Rahasia123", Role: "student", ClassID: int64Ptr(7)},
+			wantError: service.ErrEmailInvalid,
+		},
+		{
+			name:      "password kosong",
+			repo:      &mockAdminUserRepository{classExists: true},
+			req:       service.CreateUserRequest{Name: "A", Email: "a@b.test", Password: "", Role: "student", ClassID: int64Ptr(7)},
+			wantError: service.ErrPasswordRequired,
+		},
+		{
+			name:      "password kurang dari 8 karakter",
+			repo:      &mockAdminUserRepository{classExists: true},
+			req:       service.CreateUserRequest{Name: "A", Email: "a@b.test", Password: "pendek", Role: "student", ClassID: int64Ptr(7)},
+			wantError: service.ErrPasswordTooShort,
+		},
+		{
+			name:      "role kosong",
+			repo:      &mockAdminUserRepository{},
+			req:       service.CreateUserRequest{Name: "A", Email: "a@b.test", Password: "Rahasia123", Role: ""},
+			wantError: service.ErrRoleRequired,
+		},
+		{
+			name:      "role admin ditolak",
+			repo:      &mockAdminUserRepository{},
+			req:       service.CreateUserRequest{Name: "A", Email: "a@b.test", Password: "Rahasia123", Role: "admin"},
+			wantError: service.ErrRoleNotAllowed,
+		},
+		{
+			name:      "role asing ditolak",
+			repo:      &mockAdminUserRepository{},
+			req:       service.CreateUserRequest{Name: "A", Email: "a@b.test", Password: "Rahasia123", Role: "guru"},
+			wantError: service.ErrRoleNotAllowed,
+		},
+		{
+			name:      "siswa tanpa kelas",
+			repo:      &mockAdminUserRepository{},
+			req:       service.CreateUserRequest{Name: "A", Email: "a@b.test", Password: "Rahasia123", Role: "student"},
+			wantError: service.ErrClassRequired,
+		},
+		{
+			name:      "kelas tidak ada",
+			repo:      &mockAdminUserRepository{classExists: false},
+			req:       validStudent(),
+			wantError: service.ErrClassNotFound,
+		},
+		{
+			name:      "guru tanpa mapel",
+			repo:      &mockAdminUserRepository{},
+			req:       service.CreateUserRequest{Name: "A", Email: "a@b.test", Password: "Rahasia123", Role: "teacher"},
+			wantError: service.ErrSubjectRequired,
+		},
+		{
+			name:      "mapel tidak ada",
+			repo:      &mockAdminUserRepository{subjectExists: false},
+			req:       service.CreateUserRequest{Name: "A", Email: "a@b.test", Password: "Rahasia123", Role: "teacher", SubjectID: int64Ptr(99)},
+			wantError: service.ErrSubjectNotFound,
+		},
+		{
+			name:      "email sudah dipakai",
+			repo:      &mockAdminUserRepository{classExists: true, emailExists: true},
+			req:       validStudent(),
+			wantError: service.ErrEmailAlreadyUsed,
+		},
+		{
+			name:      "email bentrok saat disimpan",
+			repo:      &mockAdminUserRepository{classExists: true, createErr: repository.ErrDuplicateEmail},
+			req:       validStudent(),
+			wantError: service.ErrEmailAlreadyUsed,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := service.NewAdminUserService(tt.repo)
+
+			_, err := svc.CreateUser(tt.req)
+			if !errors.Is(err, tt.wantError) {
+				t.Fatalf("Ekspektasi %v, didapat: %v", tt.wantError, err)
+			}
+		})
+	}
+}
+
+func TestAdminUserService_CreateUser_DatabaseError(t *testing.T) {
+	svc := service.NewAdminUserService(&mockAdminUserRepository{
+		classExists: true,
+		err:         errors.New("koneksi database putus"),
+	})
+
+	_, err := svc.CreateUser(service.CreateUserRequest{
+		Name:     "Siswa Baru",
+		Email:    "siswa.baru@learntrace.test",
+		Password: "Rahasia123",
+		Role:     "student",
+		ClassID:  int64Ptr(7),
+	})
+	if err == nil {
+		t.Fatal("Ekspektasi error database diteruskan, didapat nil")
+	}
+	if errors.Is(err, service.ErrClassNotFound) || errors.Is(err, service.ErrEmailAlreadyUsed) {
+		t.Fatalf("Error database tidak boleh disamakan dengan error validasi, didapat: %v", err)
 	}
 }

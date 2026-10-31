@@ -76,6 +76,7 @@ func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, admin
 				admin.GET("/user-options", adminUserHandler.UserOptions)
 				admin.GET("/users", adminUserHandler.List)
 				admin.GET("/users/:id", adminUserHandler.GetByID)
+				admin.POST("/users", adminUserHandler.Create)
 			}
 		}
 
