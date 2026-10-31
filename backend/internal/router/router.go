@@ -19,6 +19,7 @@ import (
 func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	var authHandler *handler.AuthHandler
 	var adminUserHandler *handler.AdminUserHandler
+	var adminSubjectHandler *handler.AdminSubjectHandler
 	var activeCheckers []func(userID int64) (bool, string, error)
 	if db != nil {
 		userRepo := repository.NewUserRepository(db)
@@ -29,21 +30,24 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		adminUserRepo := repository.NewAdminUserRepository(db)
 		adminUserService := service.NewAdminUserService(adminUserRepo)
 		adminUserHandler = handler.NewAdminUserHandler(adminUserService)
+
+		adminSubjectRepo := repository.NewAdminSubjectRepository(db)
+		adminSubjectService := service.NewAdminSubjectService(adminSubjectRepo)
+		adminSubjectHandler = handler.NewAdminSubjectHandler(adminSubjectService)
 	}
 
-	return NewWithHandlers(cfg, authHandler, adminUserHandler, activeCheckers...)
+	return NewWithHandlers(cfg, authHandler, adminUserHandler, adminSubjectHandler, activeCheckers...)
 }
-
 // NewWithHandler membuat instance router Gin dengan authHandler yang di-inject langsung (berguna untuk testing).
 // Dipertahankan agar tes BE-01 yang sudah ada tetap berjalan tanpa perubahan.
 func NewWithHandler(cfg *config.Config, authHandler *handler.AuthHandler) *gin.Engine {
-	return NewWithHandlers(cfg, authHandler, nil)
+	return NewWithHandlers(cfg, authHandler, nil, nil)
 }
 
 // NewWithHandlers membuat instance router Gin dengan semua handler yang di-inject langsung.
 // Handler yang nil tidak didaftarkan route-nya.
 // activeCheckers opsional: dipakai untuk memeriksa status akun dan sesi di setiap permintaan.
-func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
+func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
 	r := gin.Default()
 
 	// Pasang middleware CORS secara global
@@ -76,20 +80,36 @@ func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, admin
 			}
 		}
 
-		// BE-02: Kelola akun pengguna (khusus Admin), alamat: /api/v1/admin/...
-		if adminUserHandler != nil {
+		// Rute Admin (BE-02: Kelola Pengguna, BE-04: Kelola Mapel & Penautan Guru)
+		if adminUserHandler != nil || adminSubjectHandler != nil {
 			admin := api.Group("/admin")
 			admin.Use(requireAuth, middleware.RequireRoles("admin"))
 			{
-				admin.GET("/user-options", adminUserHandler.UserOptions)
-				admin.GET("/users", adminUserHandler.List)
-				admin.GET("/users/:id", adminUserHandler.GetByID)
-				admin.POST("/users", adminUserHandler.Create)
-				admin.PUT("/users/:id", adminUserHandler.Update)
-				admin.PATCH("/users/:id/status", adminUserHandler.UpdateStatus)
-				admin.POST("/users/:id/reset-password", adminUserHandler.ResetPassword)
-				admin.GET("/users/:id/subject-change", adminUserHandler.SubjectChangePreview)
-				admin.POST("/users/:id/subject-change", adminUserHandler.ChangeSubject)
+				if adminUserHandler != nil {
+					admin.GET("/user-options", adminUserHandler.UserOptions)
+					admin.GET("/users", adminUserHandler.List)
+					admin.GET("/users/:id", adminUserHandler.GetByID)
+					admin.POST("/users", adminUserHandler.Create)
+					admin.PUT("/users/:id", adminUserHandler.Update)
+					admin.PATCH("/users/:id/status", adminUserHandler.UpdateStatus)
+					admin.POST("/users/:id/reset-password", adminUserHandler.ResetPassword)
+					admin.GET("/users/:id/subject-change", adminUserHandler.SubjectChangePreview)
+					admin.POST("/users/:id/subject-change", adminUserHandler.ChangeSubject)
+				}
+
+				if adminSubjectHandler != nil {
+					admin.GET("/subjects", adminSubjectHandler.ListSubjects)
+					admin.POST("/subjects", adminSubjectHandler.CreateSubject)
+					admin.GET("/subjects/:id", adminSubjectHandler.GetSubjectByID)
+					admin.PUT("/subjects/:id", adminSubjectHandler.UpdateSubject)
+					admin.DELETE("/subjects/:id", adminSubjectHandler.DeleteSubject)
+
+					admin.GET("/teachers/options", adminSubjectHandler.TeacherOptions)
+
+					admin.GET("/class-subjects", adminSubjectHandler.ListClassSubjects)
+					admin.POST("/class-subjects", adminSubjectHandler.CreateClassSubject)
+					admin.DELETE("/class-subjects/:id", adminSubjectHandler.DeleteClassSubject)
+				}
 			}
 		}
 
