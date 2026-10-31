@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { demoAccounts } from '../../app/data'
 import { roleHome } from '../../app/nav'
 import type { Role } from '../../app/types'
 import { Button } from '../../components/app/Button'
+import { ConnectionCheck } from '../../components/app/ConnectionCheck'
 import { Icon } from '../../components/app/Icon'
 import { Logo } from '../../components/app/Logo'
 import { useAuth } from '../../context/auth-context'
@@ -16,11 +17,13 @@ const roleLabel = (role: Role) =>
 
 export function LoginPage() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const { enter } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [forgot, setForgot] = useState(false)
+  const sessionEnded = searchParams.get('sesi') === 'berakhir'
 
   const submit = () => {
     if (email === 'nonaktif@learntrace.demo') {
@@ -161,6 +164,16 @@ export function LoginPage() {
             </div>
           )}
 
+          {sessionEnded && !error && (
+            <div
+              className="mt-[10px] flex items-center gap-[7px] rounded-[7px] border border-[#d5e2db] bg-[#edf4f0] p-[10px] text-[9px] text-[#557165]"
+              role="status"
+            >
+              <Icon name="info" size={17} />
+              Sesi berakhir, silakan masuk lagi
+            </div>
+          )}
+
           <Button className="mt-5 w-full" type="submit">
             Masuk <Icon name="arrow" size={17} />
           </Button>
@@ -192,6 +205,8 @@ export function LoginPage() {
               </button>
             ))}
           </div>
+
+          <ConnectionCheck />
         </form>
       </section>
     </div>

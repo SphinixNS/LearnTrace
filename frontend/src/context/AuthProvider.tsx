@@ -1,5 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import type { Role } from '../app/types'
+import { clearSession } from '../lib/session'
 import { AuthContext, type AuthContextValue } from './auth-context'
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -16,6 +17,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setMustChangePassword(firstLogin && !changedRoles.includes(nextRole))
       },
       logout: () => {
+        clearSession()
         setRole(null)
         setMustChangePassword(false)
       },
