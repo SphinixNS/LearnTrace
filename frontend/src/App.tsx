@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { roleHome } from './app/nav'
 import { paths } from './app/paths'
 import type { Role } from './app/types'
@@ -66,9 +66,14 @@ function RootRedirect() {
 
 function PasswordChangeGate() {
   const { status, role, mustChangePassword } = useAuth()
+  const location = useLocation()
+  const fromProfile =
+    (location.state as { fromProfile?: boolean } | null)?.fromProfile === true
   if (status === 'loading') return <AuthLoading />
   if (status === 'anonymous' || !role) return <Navigate replace to={paths.login} />
-  if (!mustChangePassword) return <Navigate replace to={roleHome[role]} />
+  if (!mustChangePassword && !fromProfile) {
+    return <Navigate replace to={roleHome[role]} />
+  }
   return <PasswordChangePage />
 }
 
@@ -104,7 +109,7 @@ function AppRoutes() {
               path={paths.student.closedPattern}
             />
             <Route element={<ResultPage />} path={paths.student.resultPattern} />
-            <Route element={<ProfilePage role="student" />} path={paths.student.profile} />
+            <Route element={<ProfilePage />} path={paths.student.profile} />
           </Route>
 
           <Route element={<RoleOnly role="teacher" />}>
@@ -126,7 +131,7 @@ function AppRoutes() {
               element={<CreateAssignmentPage mode="edit" />}
               path={paths.teacher.editPattern}
             />
-            <Route element={<ProfilePage role="teacher" />} path={paths.teacher.profile} />
+            <Route element={<ProfilePage />} path={paths.teacher.profile} />
           </Route>
 
           <Route element={<RoleOnly role="admin" />}>
@@ -140,7 +145,7 @@ function AppRoutes() {
             <Route element={<AdminSubjectsPage />} path={paths.admin.subjects} />
             <Route element={<SystemSettingsPage />} path={paths.admin.system} />
             <Route element={<AuditLogPage />} path={paths.admin.audit} />
-            <Route element={<ProfilePage role="admin" />} path={paths.admin.profile} />
+            <Route element={<ProfilePage />} path={paths.admin.profile} />
           </Route>
         </Route>
 
