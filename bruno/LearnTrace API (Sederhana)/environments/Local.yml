@@ -1,0 +1,5 @@
+name: Local
+variables:
+  - name: BaseUrl
+    value: localhost:8080
+    description: ""

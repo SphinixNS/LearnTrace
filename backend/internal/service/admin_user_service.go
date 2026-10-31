@@ -1,7 +1,9 @@
 package service
 
 import (
+	"crypto/rand"
 	"errors"
+	"math/big"
 	"net/mail"
 	"strings"
 	"unicode/utf8"
@@ -43,6 +45,8 @@ var (
 	ErrEmailAlreadyUsed = errors.New("email sudah dipakai akun lain")
 
 	ErrTeacherSubjectInUse = errors.New("guru sudah terhubung ke kelas lewat mapel lama, lepaskan dulu dari kelas tersebut")
+
+	ErrStatusRequired = errors.New("status is_active wajib diisi")
 )
 
 // UserOption adalah satu pilihan (kelas atau mapel) untuk dropdown form.
@@ -107,6 +111,14 @@ type UpdateUserRequest struct {
 	SubjectID *int64 `json:"subject_id"`
 }
 
+// UpdateUserStatusRequest adalah body PATCH /admin/users/:id/status.
+//
+// IsActive memakai pointer supaya nilai false tetap bisa dibedakan dari field
+// yang tidak dikirim sama sekali (nil).
+type UpdateUserStatusRequest struct {
+	IsActive *bool `json:"is_active"`
+}
+
 // UserListResponse adalah isi data untuk GET /api/v1/admin/users.
 type UserListResponse struct {
 	Items []UserListItem `json:"items"`
@@ -122,6 +134,70 @@ type AdminUserService interface {
 	GetUserByID(id int64) (*UserListItem, error)
 	CreateUser(req CreateUserRequest) (*UserListItem, error)
 	UpdateUser(id int64, req UpdateUserRequest) (*UserListItem, error)
+	UpdateUserStatus(id int64, req UpdateUserStatusRequest) (*UserListItem, error)
+	ResetPassword(id int64) (*ResetPasswordResponse, error)
+}
+
+// ResetPasswordResponse adalah isi data untuk POST /admin/users/:id/reset-password.
+// Password sementara hanya ditampilkan sekali ini; di database hanya tersimpan hash-nya.
+type ResetPasswordResponse struct {
+	TemporaryPassword  string `json:"temporary_password"`
+	MustChangePassword bool   `json:"must_change_password"`
+}
+
+// temporaryPasswordLength adalah panjang password sementara hasil reset.
+const temporaryPasswordLength = 12
+
+// temporaryPasswordAlphabet sengaja membuang karakter mirip (0/O, 1/l/I)
+// supaya mudah dibacakan admin ke pengguna.
+const temporaryPasswordAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789"
+
+// generateTemporaryPassword membuat password acak aman (crypto/rand).
+func generateTemporaryPassword() (string, error) {
+	buf := make([]byte, temporaryPasswordLength)
+	max := big.NewInt(int64(len(temporaryPasswordAlphabet)))
+	for i := range buf {
+		n, err := rand.Int(rand.Reader, max)
+		if err != nil {
+			return "", err
+		}
+		buf[i] = temporaryPasswordAlphabet[n.Int64()]
+	}
+	return string(buf), nil
+}
+
+// ResetPassword membuat password sementara acak untuk akun guru/siswa dan
+// mewajibkan pengguna menggantinya saat login. Akun admin dijawab
+// USER_NOT_FOUND, sama seperti endpoint admin lainnya.
+func (s *adminUserService) ResetPassword(id int64) (*ResetPasswordResponse, error) {
+	user, err := s.repo.FindUserByID(id)
+	if err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, err
+	}
+	if user.Role == "admin" {
+		return nil, ErrUserNotFound
+	}
+
+	tempPassword, err := generateTemporaryPassword()
+	if err != nil {
+		return nil, err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(tempPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := s.repo.ResetUserPassword(id, string(hash)); err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, err
+	}
+
+	return &ResetPasswordResponse{TemporaryPassword: tempPassword, MustChangePassword: true}, nil
 }
 
 type adminUserService struct {
@@ -422,6 +498,38 @@ func (s *adminUserService) UpdateUser(id int64, req UpdateUserRequest) (*UserLis
 		if errors.Is(err, repository.ErrTeacherSubjectInUse) {
 			return nil, ErrTeacherSubjectInUse
 		}
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, err
+	}
+
+	item := toUserListItem(updated)
+	return &item, nil
+}
+
+// UpdateUserStatus mengaktifkan atau menonaktifkan akun guru/siswa.
+//
+// Akun tidak dihapus supaya nilai dan riwayat tugas tetap tersimpan. Akun
+// admin tetap tersembunyi dari endpoint ini dan dijawab USER_NOT_FOUND.
+func (s *adminUserService) UpdateUserStatus(id int64, req UpdateUserStatusRequest) (*UserListItem, error) {
+	if req.IsActive == nil {
+		return nil, ErrStatusRequired
+	}
+
+	user, err := s.repo.FindUserByID(id)
+	if err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, err
+	}
+	if user.Role == "admin" {
+		return nil, ErrUserNotFound
+	}
+
+	updated, err := s.repo.UpdateUserStatus(id, *req.IsActive)
+	if err != nil {
 		if errors.Is(err, repository.ErrUserNotFound) {
 			return nil, ErrUserNotFound
 		}

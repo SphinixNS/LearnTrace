@@ -34,6 +34,13 @@ type mockAdminUserRepository struct {
 	updateErr         error
 	lastUpdateID      int64
 	lastUpdateData    repository.UpdateUserData
+	statusUpdatedUser *model.User
+	statusErr         error
+	lastStatusID      int64
+	lastStatusValue   bool
+	resetErr          error
+	lastResetID       int64
+	lastResetHash     string
 }
 
 func (m *mockAdminUserRepository) ListClasses() ([]model.Class, error) {
@@ -122,6 +129,24 @@ func (m *mockAdminUserRepository) UpdateUser(id int64, data repository.UpdateUse
 		return m.updatedUser, nil
 	}
 	return &model.User{ID: id, Email: data.Email, Role: data.Role, IsActive: true}, nil
+}
+
+func (m *mockAdminUserRepository) ResetUserPassword(id int64, passwordHash string) error {
+	m.lastResetID = id
+	m.lastResetHash = passwordHash
+	return m.resetErr
+}
+
+func (m *mockAdminUserRepository) UpdateUserStatus(id int64, isActive bool) (*model.User, error) {
+	m.lastStatusID = id
+	m.lastStatusValue = isActive
+	if m.statusErr != nil {
+		return nil, m.statusErr
+	}
+	if m.statusUpdatedUser != nil {
+		return m.statusUpdatedUser, nil
+	}
+	return &model.User{ID: id, IsActive: isActive}, nil
 }
 
 func TestAdminUserService_ListUsers_NormalizesInput(t *testing.T) {
@@ -847,4 +872,162 @@ func TestAdminUserService_UpdateUser_DatabaseError(t *testing.T) {
 // objek sendiri dan tidak saling memengaruhi.
 func ptrUser(u model.User) *model.User {
 	return &u
+}
+
+// boolPtr mengembalikan pointer ke nilai bool.
+func boolPtr(v bool) *bool {
+	return &v
+}
+
+func TestAdminUserService_UpdateUserStatus_TogglesValue(t *testing.T) {
+	tests := []struct {
+		name     string
+		isActive bool
+	}{
+		{name: "nonaktifkan", isActive: false},
+		{name: "aktifkan", isActive: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			existing := existingStudent()
+			existing.IsActive = !tt.isActive
+
+			repo := &mockAdminUserRepository{
+				userByID: ptrUser(existing),
+				statusUpdatedUser: &model.User{
+					ID:       3,
+					Email:    "siswa@learntrace.test",
+					Role:     "student",
+					IsActive: tt.isActive,
+					Student:  existing.Student,
+				},
+			}
+			svc := service.NewAdminUserService(repo)
+
+			result, err := svc.UpdateUserStatus(3, service.UpdateUserStatusRequest{IsActive: boolPtr(tt.isActive)})
+			if err != nil {
+				t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+			}
+
+			if repo.lastStatusID != 3 {
+				t.Errorf("Ekspektasi ID 3, didapat %d", repo.lastStatusID)
+			}
+			if repo.lastStatusValue != tt.isActive {
+				t.Errorf("Ekspektasi is_active=%v, didapat %v", tt.isActive, repo.lastStatusValue)
+			}
+			if result.IsActive != tt.isActive {
+				t.Errorf("Ekspektasi hasil is_active=%v, didapat %v", tt.isActive, result.IsActive)
+			}
+			if result.Name != "Siswa Contoh" || result.Role != "student" {
+				t.Errorf("Data hasil tidak sesuai: %+v", result)
+			}
+		})
+	}
+}
+
+func TestAdminUserService_UpdateUserStatus_MissingField(t *testing.T) {
+	repo := &mockAdminUserRepository{userByID: ptrUser(existingStudent())}
+	svc := service.NewAdminUserService(repo)
+
+	_, err := svc.UpdateUserStatus(3, service.UpdateUserStatusRequest{})
+	if !errors.Is(err, service.ErrStatusRequired) {
+		t.Fatalf("Ekspektasi ErrStatusRequired, didapat: %v", err)
+	}
+	if repo.lastStatusID != 0 {
+		t.Errorf("Ekspektasi repository tidak dipanggil, didapat ID %d", repo.lastStatusID)
+	}
+}
+
+func TestAdminUserService_UpdateUserStatus_NotFound(t *testing.T) {
+	svc := service.NewAdminUserService(&mockAdminUserRepository{})
+
+	_, err := svc.UpdateUserStatus(99, service.UpdateUserStatusRequest{IsActive: boolPtr(false)})
+	if !errors.Is(err, service.ErrUserNotFound) {
+		t.Fatalf("Ekspektasi ErrUserNotFound, didapat: %v", err)
+	}
+}
+
+func TestAdminUserService_UpdateUserStatus_AdminIsHidden(t *testing.T) {
+	admin := model.User{
+		ID:    1,
+		Email: "admin@learntrace.test",
+		Role:  "admin",
+		Admin: &model.Admin{ID: 1, UserID: 1, Name: "Administrator"},
+	}
+	svc := service.NewAdminUserService(&mockAdminUserRepository{userByID: &admin})
+
+	_, err := svc.UpdateUserStatus(1, service.UpdateUserStatusRequest{IsActive: boolPtr(false)})
+	if !errors.Is(err, service.ErrUserNotFound) {
+		t.Fatalf("Ekspektasi akun admin dianggap tidak ditemukan, didapat: %v", err)
+	}
+}
+
+func TestAdminUserService_UpdateUserStatus_DatabaseError(t *testing.T) {
+	svc := service.NewAdminUserService(&mockAdminUserRepository{
+		err: errors.New("koneksi database putus"),
+	})
+
+	_, err := svc.UpdateUserStatus(3, service.UpdateUserStatusRequest{IsActive: boolPtr(false)})
+	if err == nil || errors.Is(err, service.ErrUserNotFound) {
+		t.Fatalf("Ekspektasi error database diteruskan apa adanya, didapat: %v", err)
+	}
+}
+
+func TestAdminUserService_ResetPassword_Success(t *testing.T) {
+	repo := &mockAdminUserRepository{userByID: ptrUser(existingStudent())}
+	svc := service.NewAdminUserService(repo)
+
+	result, err := svc.ResetPassword(3)
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+	if len(result.TemporaryPassword) < 8 {
+		t.Errorf("Password sementara terlalu pendek: %q", result.TemporaryPassword)
+	}
+	if !result.MustChangePassword {
+		t.Errorf("Ekspektasi must_change_password=true")
+	}
+	if repo.lastResetID != 3 {
+		t.Errorf("Ekspektasi reset untuk ID 3, didapat %d", repo.lastResetID)
+	}
+	if repo.lastResetHash == result.TemporaryPassword {
+		t.Errorf("Password tidak boleh disimpan polos")
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(repo.lastResetHash), []byte(result.TemporaryPassword)); err != nil {
+		t.Errorf("Hash tidak cocok dengan password sementara: %v", err)
+	}
+}
+
+func TestAdminUserService_ResetPassword_NotFound(t *testing.T) {
+	svc := service.NewAdminUserService(&mockAdminUserRepository{})
+
+	_, err := svc.ResetPassword(99)
+	if !errors.Is(err, service.ErrUserNotFound) {
+		t.Fatalf("Ekspektasi ErrUserNotFound, didapat: %v", err)
+	}
+}
+
+func TestAdminUserService_ResetPassword_AdminIsHidden(t *testing.T) {
+	admin := model.User{ID: 1, Email: "admin@learntrace.test", Role: "admin", IsActive: true}
+	repo := &mockAdminUserRepository{userByID: &admin}
+	svc := service.NewAdminUserService(repo)
+
+	_, err := svc.ResetPassword(1)
+	if !errors.Is(err, service.ErrUserNotFound) {
+		t.Fatalf("Ekspektasi akun admin dianggap tidak ditemukan, didapat: %v", err)
+	}
+	if repo.lastResetID != 0 {
+		t.Errorf("Password admin tidak boleh direset")
+	}
+}
+
+func TestAdminUserService_ResetPassword_DatabaseError(t *testing.T) {
+	repo := &mockAdminUserRepository{userByID: ptrUser(existingStudent()), resetErr: errors.New("koneksi database putus")}
+	svc := service.NewAdminUserService(repo)
+
+	_, err := svc.ResetPassword(3)
+	if err == nil || errors.Is(err, service.ErrUserNotFound) {
+		t.Fatalf("Ekspektasi error database diteruskan apa adanya, didapat: %v", err)
+	}
 }

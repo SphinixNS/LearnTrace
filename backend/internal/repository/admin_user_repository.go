@@ -74,6 +74,8 @@ type AdminUserRepository interface {
 	SubjectExists(id int64) (bool, error)
 	CreateUser(data NewUserData) (*model.User, error)
 	UpdateUser(id int64, data UpdateUserData) (*model.User, error)
+	UpdateUserStatus(id int64, isActive bool) (*model.User, error)
+	ResetUserPassword(id int64, passwordHash string) error
 }
 
 type gormAdminUserRepository struct {
@@ -288,6 +290,36 @@ func (r *gormAdminUserRepository) UpdateUser(id int64, data UpdateUserData) (*mo
 	}
 
 	return r.FindUserByID(id)
+}
+
+// UpdateUserStatus mengubah is_active saja. Akun tidak pernah dihapus, hanya
+// dinonaktifkan, supaya nilai dan riwayat pengerjaannya tetap ada.
+func (r *gormAdminUserRepository) UpdateUserStatus(id int64, isActive bool) (*model.User, error) {
+	if err := r.db.Model(&model.User{}).
+		Where("id = ?", id).
+		Update("is_active", isActive).Error; err != nil {
+		return nil, err
+	}
+
+	return r.FindUserByID(id)
+}
+
+// ResetUserPassword mengganti password_hash dan memaksa pengguna mengganti
+// password saat login berikutnya (must_change_password = true).
+func (r *gormAdminUserRepository) ResetUserPassword(id int64, passwordHash string) error {
+	result := r.db.Model(&model.User{}).
+		Where("id = ?", id).
+		Updates(map[string]interface{}{
+			"password_hash":        passwordHash,
+			"must_change_password": true,
+		})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return ErrUserNotFound
+	}
+	return nil
 }
 
 // upsertClassStudent memindahkan siswa ke kelas yang dipilih. Kalau baris
