@@ -7,20 +7,27 @@ import { Avatar } from '../app/Avatar'
 import { Icon } from '../app/Icon'
 import { Logo } from '../app/Logo'
 
-const identityByRole = {
-  student: { name: 'Andi Pratama', label: 'Siswa', initials: 'AP' },
-  teacher: { name: 'Dr. Budi Santoso', label: 'Guru', initials: 'BS' },
-  admin: { name: 'Admin LearnTrace', label: 'Admin', initials: 'AL' },
+const roleLabel = {
+  student: 'Siswa',
+  teacher: 'Guru',
+  admin: 'Admin',
 } as const
 
+function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  return words.length > 1
+    ? `${words[0][0]}${words[1][0]}`.toUpperCase()
+    : (words[0]?.slice(0, 2).toUpperCase() ?? 'U')
+}
+
 export function AppShell() {
-  const { role, logout } = useAuth()
+  const { role, user, logout } = useAuth()
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
 
-  if (!role) return null
+  if (!role || !user) return null
 
-  const identity = identityByRole[role]
+  const identityInitials = initials(user.name)
   const items = navByRole[role]
 
   const handleLogout = () => {
@@ -88,11 +95,11 @@ export function AppShell() {
         )}
 
         <div className="mt-[15px] flex items-center gap-[9px] border-t border-line px-[3px] pt-[15px]">
-          <Avatar>{identity.initials}</Avatar>
+          <Avatar>{identityInitials}</Avatar>
           <div className="min-w-0 flex-1">
-            <b className="block truncate text-[10px]">{identity.name}</b>
+            <b className="block truncate text-[10px]">{user.name}</b>
             <span className="mt-[2px] block truncate text-[9px] text-muted">
-              {identity.label}
+              {roleLabel[user.role]}
             </span>
           </div>
           <button
@@ -117,7 +124,7 @@ export function AppShell() {
             <Icon name="menu" />
           </button>
           <Logo compact />
-          <Avatar>{identity.initials}</Avatar>
+          <Avatar>{identityInitials}</Avatar>
         </header>
 
         <Outlet />
