@@ -1,0 +1,101 @@
+info:
+  name: 5.5 Update User
+  type: http
+  seq: 5
+
+http:
+  method: PUT
+  url: http://localhost:8080/api/v1/admin/users/3
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Siswa Contoh Diubah",
+        "email": "siswa@learntrace.test",
+        "class_id": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengubah nama, email, dan penautan kelas (siswa) atau mapel (guru). Peran akun (`role`) tidak dapat diubah lewat endpoint ini.
+
+  **Cara pakai:**
+  1. Jalankan `2.1 Login Admin`, salin nilai `data.token`.
+  2. Buka request ini, ganti `TEMPEL_TOKEN_DISINI` pada header `Authorization` dengan token admin.
+  3. Ganti ID pada URL sesuai pengguna yang ingin diubah (misal `/admin/users/3` untuk siswa atau `/admin/users/2` untuk guru).
+  4. Sesuaikan body JSON, lalu klik **Send**.
+
+  ---
+
+  ### Contoh Body JSON
+
+  #### 1. Untuk Mengubah Siswa
+  ```json
+  {
+    "name": "Siswa Contoh Diubah",
+    "email": "siswa@learntrace.test",
+    "class_id": 1
+  }
+  ```
+
+  #### 2. Untuk Mengubah Guru
+  ```json
+  {
+    "name": "Guru Contoh Diubah",
+    "email": "guru@learntrace.test",
+    "subject_id": 1
+  }
+  ```
+
+  ---
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Pengguna berhasil diubah",
+    "data": {
+      "id": 3,
+      "name": "Siswa Contoh Diubah",
+      "email": "siswa@learntrace.test",
+      "role": "student",
+      "is_active": true,
+      "must_change_password": true,
+      "class_id": 1,
+      "class_name": "XII RPL 1",
+      "subject_id": null,
+      "subject_name": null
+    }
+  }
+  ```
+
+  **Penting untuk Perubahan Mapel Guru:**
+  - Jika `subject_id` guru tidak berubah (hanya ganti nama/email), request akan berhasil normal.
+  - Jika `subject_id` berubah dan guru sudah mengajar kelas, request ditolak dengan `409 TEACHER_SUBJECT_IN_USE`. Gunakan alur serah terima kelas pada **Folder 7. Ganti Mapel Guru** agar kelas dan tugas lama terlindungi.
+
+  **Kalau gagal:**
+  - 400 `VALIDATION_ERROR` — nama/email kosong, format email salah, nama > 120 karakter, atau email > 180 karakter.
+  - 400 `CLASS_REQUIRED` — siswa tanpa `class_id`.
+  - 400 `SUBJECT_REQUIRED` — guru tanpa `subject_id`.
+  - 400 `VALIDATION_ERROR` — `class_id` atau `subject_id` tidak ditemukan di database.
+  - 401 `MISSING_TOKEN` — header `Authorization` belum diisi.
+  - 401 `INVALID_TOKEN` — token tidak sah atau salah salin.
+  - 401 `TOKEN_EXPIRED` — token lebih dari 24 jam. Login ulang lewat `2.1`.
+  - 401 `SESSION_REVOKED` — password admin sudah direset/diubah. Login ulang.
+  - 403 `FORBIDDEN` — token bukan milik peran admin (guru atau siswa ditolak).
+  - 404 `USER_NOT_FOUND` — ID pengguna tidak ada atau akun admin.
+  - 409 `EMAIL_ALREADY_USED` — email baru sudah dipakai oleh akun lain.
+  - 409 `TEACHER_SUBJECT_IN_USE` — guru masih mengajar kelas dengan mapel lama; gunakan alur ganti mapel di Folder 7.

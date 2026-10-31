@@ -1,5 +1,5 @@
 name: Local
 variables:
   - name: BaseUrl
-    value: localhost:8080
-    description: ""
+    value: http://localhost:8080
+    description: Alamat backend lokal. Request di koleksi ini memakai URL literal; variable ini hanya cadangan.

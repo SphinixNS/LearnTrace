@@ -1,0 +1,61 @@
+info:
+  name: 5.1 User Options
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: http://localhost:8080/api/v1/admin/user-options
+  headers:
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengambil daftar kelas dan mapel yang tersedia untuk mengisi pilihan di form tambah atau ubah pengguna.
+
+  **Cara pakai:**
+  1. Jalankan `2.1 Login Admin`, salin nilai `data.token`.
+  2. Buka request ini, ganti `TEMPEL_TOKEN_DISINI` pada header `Authorization` dengan token admin.
+  3. Klik **Send**.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Pilihan form pengguna berhasil diambil",
+    "data": {
+      "classes": [
+        {
+          "id": 1,
+          "name": "XII RPL 1"
+        }
+      ],
+      "subjects": [
+        {
+          "id": 1,
+          "name": "Pemrograman Web"
+        }
+      ]
+    }
+  }
+  ```
+
+  **Dipakai untuk:**
+  - `classes`: menentukan nilai `class_id` saat membuat atau memindahkan siswa (`5.4 Create User`, `5.5 Update User`).
+  - `subjects`: menentukan nilai `subject_id` saat membuat guru (`5.4 Create User`).
+
+  **Kalau gagal:**
+  - 401 `MISSING_TOKEN` — header `Authorization` belum diisi.
+  - 401 `INVALID_TOKEN` — token tidak sah atau salah salin.
+  - 401 `TOKEN_EXPIRED` — token lebih dari 24 jam. Login ulang lewat `2.1`.
+  - 401 `SESSION_REVOKED` — password admin sudah direset/diubah. Login ulang.
+  - 403 `FORBIDDEN` — token bukan milik peran admin (guru atau siswa ditolak).

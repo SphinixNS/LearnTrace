@@ -14,7 +14,7 @@ var ErrUserNotFound = errors.New("pengguna tidak ditemukan")
 type UserRepository interface {
 	FindByEmail(email string) (*model.User, error)
 	FindByID(id int64) (*model.User, error)
-	IsUserActive(id int64) (bool, error)
+	GetAuthState(id int64) (isActive bool, passwordHash string, err error)
 	UpdatePasswordHash(id int64, passwordHash string) error
 }
 
@@ -72,18 +72,20 @@ func (r *gormUserRepository) FindByID(id int64) (*model.User, error) {
 	return &user, nil
 }
 
-// IsUserActive dipakai penjaga akses untuk memeriksa status akun di setiap
-// permintaan. Akun yang sudah tidak ada dianggap nonaktif.
-func (r *gormUserRepository) IsUserActive(id int64) (bool, error) {
+// GetAuthState dipakai penjaga akses untuk memeriksa status akun dan password
+// hash terbaru di setiap permintaan. Akun yang sudah tidak ada dianggap
+// nonaktif. Password hash dipakai middleware untuk membandingkan sidik jari
+// sesi di token; hash asli tidak dikirim ke klien.
+func (r *gormUserRepository) GetAuthState(id int64) (bool, string, error) {
 	var user model.User
-	err := r.db.Select("id", "is_active").First(&user, id).Error
+	err := r.db.Select("id", "is_active", "password_hash").First(&user, id).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return false, nil
+			return false, "", nil
 		}
-		return false, err
+		return false, "", err
 	}
-	return user.IsActive, nil
+	return user.IsActive, user.PasswordHash, nil
 }
 
 // UpdatePasswordHash menyimpan password baru dalam bentuk hash dan menandai

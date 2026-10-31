@@ -94,6 +94,8 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 			response.Error(c, http.StatusBadRequest, "Password lama salah", "INVALID_OLD_PASSWORD")
 		case errors.Is(err, service.ErrPasswordTooShort):
 			response.Error(c, http.StatusBadRequest, "Password baru minimal 8 karakter", "PASSWORD_TOO_SHORT")
+		case errors.Is(err, service.ErrPasswordTooLong):
+			response.Error(c, http.StatusBadRequest, "Password baru maksimal 72 byte", "PASSWORD_TOO_LONG")
 		case errors.Is(err, service.ErrPasswordMismatch):
 			response.Error(c, http.StatusBadRequest, "Konfirmasi password baru tidak sama", "PASSWORD_MISMATCH")
 		case errors.Is(err, service.ErrAccountInactive):

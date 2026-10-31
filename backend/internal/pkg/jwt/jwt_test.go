@@ -12,8 +12,9 @@ func TestGenerateAndValidateToken(t *testing.T) {
 	userID := int64(10)
 	email := "guru@learntrace.test"
 	role := "teacher"
+	sessionKey := jwt.PasswordFingerprint("hash-password")
 
-	tokenStr, err := jwt.GenerateToken(userID, email, role, secretKey, 1*time.Hour)
+	tokenStr, err := jwt.GenerateToken(userID, email, role, sessionKey, secretKey, 1*time.Hour)
 	if err != nil {
 		t.Fatalf("Gagal generate token: %v", err)
 	}
@@ -35,10 +36,13 @@ func TestGenerateAndValidateToken(t *testing.T) {
 	if claims.Role != role {
 		t.Errorf("Ekspektasi Role %s, didapat %s", role, claims.Role)
 	}
+	if claims.SessionKey != sessionKey {
+		t.Errorf("Ekspektasi SessionKey %s, didapat %s", sessionKey, claims.SessionKey)
+	}
 }
 
 func TestValidateToken_WrongSecret(t *testing.T) {
-	tokenStr, err := jwt.GenerateToken(1, "test@test.com", "admin", "secret-a", 1*time.Hour)
+	tokenStr, err := jwt.GenerateToken(1, "test@test.com", "admin", "session", "secret-a", 1*time.Hour)
 	if err != nil {
 		t.Fatalf("Gagal generate token: %v", err)
 	}
@@ -52,7 +56,7 @@ func TestValidateToken_WrongSecret(t *testing.T) {
 func TestValidateToken_Expired(t *testing.T) {
 	secretKey := "test-secret-key"
 	// Generate token dengan durasi negatif agar langsung expired
-	tokenStr, err := jwt.GenerateToken(1, "test@test.com", "student", secretKey, -1*time.Hour)
+	tokenStr, err := jwt.GenerateToken(1, "test@test.com", "student", "session", secretKey, -1*time.Hour)
 	if err != nil {
 		t.Fatalf("Gagal generate token expired: %v", err)
 	}

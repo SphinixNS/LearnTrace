@@ -14,22 +14,6 @@ config:
         password: ""
       bypassProxy: ""
 
-request:
-  variables:
-    - name: token
-      value: |-
-        	
-        res.body.data.token
-  actions:
-    - type: set-variable
-      phase: after-response
-      selector:
-        expression: res.body.data.token
-        method: jsonq
-      variable:
-        name: token
-        scope: runtime
-
 docs:
   content: |-
     # LearnTrace API — Koleksi Sederhana
@@ -62,8 +46,9 @@ docs:
     Ganti tulisan `TEMPEL_TOKEN_DISINI` dengan token yang Anda salin tadi (kata `Bearer` dan satu spasi di depannya jangan dihapus).
 
     4. **Folder 4 — Uji Error**: untuk melihat bentuk respons gagal. Tidak butuh token.
-    5. **Folder 5 — CRUD User**: melihat, menambah, mengubah, dan menonaktifkan akun guru/siswa. Butuh token admin.
+    5. **Folder 5 — CRUD User**: melihat, menambah, mengubah, menonaktifkan, dan me-reset password akun guru/siswa. Butuh token admin.
     6. **Folder 6 — Login & Keamanan Sesi (BE-05)**: mengambil data diri (`GET /auth/me`) dan mengganti password (`POST /auth/change-password`). Token diisi manual seperti folder 3.
+    7. **Folder 7 — Ganti Mapel Guru**: pratinjau dan eksekusi ganti mapel guru yang sudah mengajar kelas. Ada contoh berhasil dan semua kondisi yang ditolak. Butuh token admin.
 
     ## Akun untuk login ke API
 
@@ -80,9 +65,11 @@ docs:
     ## Yang perlu diingat
 
     - Token berlaku 24 jam. Kalau muncul `TOKEN_EXPIRED`, login ulang dan salin token baru.
+    - Token lama juga langsung ditolak (`401 SESSION_REVOKED`) setelah password direset admin atau diubah pemilik akun. Login ulang untuk mendapatkan token baru.
     - Token admin hanya bisa membuka rute admin. Rute guru butuh token guru, rute siswa butuh token siswa.
     - Format respons selalu sama: `{ "success": bool, "message": string, "data": ..., "error": ... }`.
-    - Jumlah route bertambah seiring tugas backend. Folder 6 berisi route BE-05; endpoint guru/siswa lainnya menyusul.
+    - Jumlah route bertambah seiring tugas backend. Folder 6 berisi route BE-05, folder 7 berisi alur ganti mapel guru; endpoint guru/siswa lainnya menyusul.
+    - Semua request memakai URL dan token **literal** (tanpa variable), supaya bisa dijalankan pemula hanya dengan menyalin token.
   type: text/markdown
 bundled: false
 extensions:

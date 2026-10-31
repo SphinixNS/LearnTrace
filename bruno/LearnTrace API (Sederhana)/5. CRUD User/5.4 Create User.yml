@@ -1,0 +1,113 @@
+info:
+  name: 5.4 Create User
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: http://localhost:8080/api/v1/admin/users
+  headers:
+    - name: Content-Type
+      value: application/json
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Siswa Baru",
+        "email": "siswa.baru@learntrace.test",
+        "password": "Password123!",
+        "role": "student",
+        "class_id": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuat akun baru untuk guru atau siswa. Akun baru langsung berstatus aktif dan ditandai `must_change_password: true`.
+
+  **Cara pakai:**
+  1. Jalankan `2.1 Login Admin`, salin nilai `data.token`.
+  2. Buka request ini, ganti `TEMPEL_TOKEN_DISINI` pada header `Authorization` dengan token admin.
+  3. Sesuaikan body JSON di tab **Body** sesuai kebutuhan (Siswa atau Guru), lalu klik **Send**.
+
+  ---
+
+  ### Contoh Body JSON
+
+  #### 1. Untuk Mendaftarkan Siswa (Default)
+  Siswa **wajib** menyertakan `class_id` (lihat pilihan ID di `5.1 User Options`):
+
+  ```json
+  {
+    "name": "Siswa Baru",
+    "email": "siswa.baru@learntrace.test",
+    "password": "Password123!",
+    "role": "student",
+    "class_id": 1
+  }
+  ```
+
+  #### 2. Untuk Mendaftarkan Guru
+  Guru **wajib** menyertakan `subject_id` (lihat pilihan ID di `5.1 User Options`):
+
+  ```json
+  {
+    "name": "Guru Baru",
+    "email": "guru.baru@learntrace.test",
+    "password": "Password123!",
+    "role": "teacher",
+    "subject_id": 1
+  }
+  ```
+
+  ---
+
+  **Hasil yang diharapkan — 201 Created:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Pengguna berhasil dibuat",
+    "data": {
+      "id": 4,
+      "name": "Siswa Baru",
+      "email": "siswa.baru@learntrace.test",
+      "role": "student",
+      "is_active": true,
+      "must_change_password": true,
+      "class_id": 1,
+      "class_name": "XII RPL 1",
+      "subject_id": null,
+      "subject_name": null
+    }
+  }
+  ```
+
+  **Aturan Validasi Isian:**
+  - `name`: Wajib, maksimal 120 karakter.
+  - `email`: Wajib, format email valid, maksimal 180 karakter, otomatis dinormalisasi ke huruf kecil.
+  - `password`: Wajib, minimal 8 karakter, maksimal 72 byte (batas keamanan bcrypt).
+  - `role`: Wajib, hanya `teacher` atau `student` (`admin` ditolak `ROLE_NOT_ALLOWED`).
+  - `class_id`: Wajib jika `role` = `student`. ID kelas harus terdaftar di database.
+  - `subject_id`: Wajib jika `role` = `teacher`. ID mapel harus terdaftar di database.
+
+  **Kalau gagal:**
+  - 400 `VALIDATION_ERROR` — isian kosong, email tidak valid, password terlalu pendek (< 8) atau terlalu panjang (> 72 byte), nama > 120 karakter, atau email > 180 karakter.
+  - 400 `ROLE_NOT_ALLOWED` — `role` diisi `admin` atau peran tidak dikenal.
+  - 400 `CLASS_REQUIRED` — mendaftar siswa tanpa memilih `class_id`.
+  - 400 `SUBJECT_REQUIRED` — mendaftar guru tanpa memilih `subject_id`.
+  - 400 `VALIDATION_ERROR` — `class_id` atau `subject_id` tidak ada di database.
+  - 401 `MISSING_TOKEN` — header `Authorization` belum diisi.
+  - 401 `INVALID_TOKEN` — token tidak sah atau salah salin.
+  - 401 `TOKEN_EXPIRED` — token lebih dari 24 jam. Login ulang lewat `2.1`.
+  - 401 `SESSION_REVOKED` — password admin sudah direset/diubah. Login ulang.
+  - 403 `FORBIDDEN` — token bukan milik peran admin (guru atau siswa ditolak).
+  - 409 `EMAIL_ALREADY_USED` — email sudah dipakai oleh akun lain di sistem.

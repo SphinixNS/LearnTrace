@@ -20,3 +20,7 @@ docs: |-
   4. Klik **Send**.
 
   **Penting:** backend memakai port `8080` secara default. Kalau `APP_PORT` di `backend/.env` berbeda, ganti angka `8080` di setiap URL.
+
+  **Aturan password:** minimal 8 karakter dan maksimal 72 byte. Password lebih dari 72 byte dijawab `400 PASSWORD_TOO_LONG`.
+
+  **Token setelah ganti password:** token yang dipakai untuk `change-password` langsung tidak berlaku. Request berikutnya dengan token itu dijawab `401 SESSION_REVOKED`; login ulang memakai password baru lalu salin token baru. Contoh penolakannya ada di request `6.11`.

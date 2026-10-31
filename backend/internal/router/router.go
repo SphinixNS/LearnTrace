@@ -19,12 +19,12 @@ import (
 func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	var authHandler *handler.AuthHandler
 	var adminUserHandler *handler.AdminUserHandler
-	var activeCheckers []func(userID int64) (bool, error)
+	var activeCheckers []func(userID int64) (bool, string, error)
 	if db != nil {
 		userRepo := repository.NewUserRepository(db)
 		authService := service.NewAuthService(userRepo, cfg.JWTSecret, 24*time.Hour)
 		authHandler = handler.NewAuthHandler(authService)
-		activeCheckers = append(activeCheckers, userRepo.IsUserActive)
+		activeCheckers = append(activeCheckers, userRepo.GetAuthState)
 
 		adminUserRepo := repository.NewAdminUserRepository(db)
 		adminUserService := service.NewAdminUserService(adminUserRepo)
@@ -42,8 +42,8 @@ func NewWithHandler(cfg *config.Config, authHandler *handler.AuthHandler) *gin.E
 
 // NewWithHandlers membuat instance router Gin dengan semua handler yang di-inject langsung.
 // Handler yang nil tidak didaftarkan route-nya.
-// activeCheckers opsional: dipakai untuk menolak akun nonaktif di setiap permintaan.
-func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, activeCheckers ...func(userID int64) (bool, error)) *gin.Engine {
+// activeCheckers opsional: dipakai untuk memeriksa status akun dan sesi di setiap permintaan.
+func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
 	r := gin.Default()
 
 	// Pasang middleware CORS secara global
@@ -88,6 +88,8 @@ func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, admin
 				admin.PUT("/users/:id", adminUserHandler.Update)
 				admin.PATCH("/users/:id/status", adminUserHandler.UpdateStatus)
 				admin.POST("/users/:id/reset-password", adminUserHandler.ResetPassword)
+				admin.GET("/users/:id/subject-change", adminUserHandler.SubjectChangePreview)
+				admin.POST("/users/:id/subject-change", adminUserHandler.ChangeSubject)
 			}
 		}
 

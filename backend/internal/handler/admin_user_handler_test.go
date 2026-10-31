@@ -47,6 +47,15 @@ type mockAdminUserRepoForHandler struct {
 	resetErr          error
 	lastResetID       int64
 	lastResetHash     string
+	impact            *repository.TeacherSubjectChangeImpact
+	impactErr         error
+	replacements      []model.Teacher
+	replacementsErr   error
+	changeErr         error
+	changeCalled      bool
+	lastChangeTeacher int64
+	lastChangeSubject int64
+	lastHandovers     []repository.SubjectHandover
 }
 
 func (m *mockAdminUserRepoForHandler) ListClasses() ([]model.Class, error) {
@@ -155,6 +164,31 @@ func (m *mockAdminUserRepoForHandler) ResetUserPassword(id int64, passwordHash s
 	return m.resetErr
 }
 
+func (m *mockAdminUserRepoForHandler) GetTeacherSubjectChangeImpact(teacherID int64) (*repository.TeacherSubjectChangeImpact, error) {
+	if m.impactErr != nil {
+		return nil, m.impactErr
+	}
+	if m.impact == nil {
+		return nil, repository.ErrTeacherSubjectNotFound
+	}
+	return m.impact, nil
+}
+
+func (m *mockAdminUserRepoForHandler) ListReplacementTeachers(subjectID, excludeTeacherID int64) ([]model.Teacher, error) {
+	if m.replacementsErr != nil {
+		return nil, m.replacementsErr
+	}
+	return m.replacements, nil
+}
+
+func (m *mockAdminUserRepoForHandler) ChangeTeacherSubject(teacherID, subjectID int64, handovers []repository.SubjectHandover) error {
+	m.changeCalled = true
+	m.lastChangeTeacher = teacherID
+	m.lastChangeSubject = subjectID
+	m.lastHandovers = handovers
+	return m.changeErr
+}
+
 // setupAdminUserHandlerTest memasang handler pada router kosong.
 // Middleware auth/role tidak ikut dipasang; pengecekannya dites lewat Bruno.
 func setupAdminUserHandlerTest(repo *mockAdminUserRepoForHandler) *gin.Engine {
@@ -171,6 +205,8 @@ func setupAdminUserHandlerTest(repo *mockAdminUserRepoForHandler) *gin.Engine {
 	r.PUT("/api/v1/admin/users/:id", adminUserHandler.Update)
 	r.PATCH("/api/v1/admin/users/:id/status", adminUserHandler.UpdateStatus)
 	r.POST("/api/v1/admin/users/:id/reset-password", adminUserHandler.ResetPassword)
+	r.GET("/api/v1/admin/users/:id/subject-change", adminUserHandler.SubjectChangePreview)
+	r.POST("/api/v1/admin/users/:id/subject-change", adminUserHandler.ChangeSubject)
 	return r
 }
 
@@ -339,8 +375,8 @@ func TestAdminUserHandler_List_Success(t *testing.T) {
 	if resp.Data.Total != 2 {
 		t.Errorf("Ekspektasi total=2, didapat %d", resp.Data.Total)
 	}
-	if resp.Data.Page != 1 || resp.Data.Limit != 10 {
-		t.Errorf("Ekspektasi page=1 limit=10, didapat page=%d limit=%d", resp.Data.Page, resp.Data.Limit)
+	if resp.Data.Page != 1 || resp.Data.Limit != 20 {
+		t.Errorf("Ekspektasi page=1 limit=20, didapat page=%d limit=%d", resp.Data.Page, resp.Data.Limit)
 	}
 	if len(resp.Data.Items) != 2 {
 		t.Fatalf("Ekspektasi 2 item, didapat %d", len(resp.Data.Items))
@@ -865,8 +901,8 @@ func TestAdminUserHandler_Update_ErrorMapping(t *testing.T) {
 				subjectExists: true,
 				updateErr:     repository.ErrTeacherSubjectInUse,
 			},
-			wantStatus: http.StatusBadRequest,
-			wantCode:   "VALIDATION_ERROR",
+			wantStatus: http.StatusConflict,
+			wantCode:   "TEACHER_SUBJECT_IN_USE",
 		},
 		{
 			name:       "database error",
@@ -1043,7 +1079,7 @@ func TestAdminUserHandler_ResetPassword_Success(t *testing.T) {
 	}
 
 	var resp struct {
-		Success bool                           `json:"success"`
+		Success bool                          `json:"success"`
 		Data    service.ResetPasswordResponse `json:"data"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
@@ -1054,6 +1090,239 @@ func TestAdminUserHandler_ResetPassword_Success(t *testing.T) {
 	}
 	if repo.lastResetID != 3 || repo.lastResetHash == "" {
 		t.Errorf("Repository tidak dipanggil dengan benar: id=%d", repo.lastResetID)
+	}
+}
+
+// postChangeSubject mengirim body JSON ke POST /admin/users/:id/subject-change.
+func postChangeSubject(r *gin.Engine, path, body string) *httptest.ResponseRecorder {
+	req, _ := http.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func TestAdminUserHandler_SubjectChangePreview_Success(t *testing.T) {
+	repo := &mockAdminUserRepoForHandler{
+		userByID: ptrUserHandler(model.User{
+			ID: 2, Email: "guru@learntrace.test", Role: "teacher", IsActive: true,
+			Teacher: &model.Teacher{ID: 1, UserID: 2, Name: "Guru Contoh"},
+		}),
+		impact: &repository.TeacherSubjectChangeImpact{
+			TeacherID: 1, TeacherName: "Guru Contoh",
+			SubjectID: 1, SubjectName: "Pemrograman Web",
+			Classes: []repository.ClassSubjectImpact{
+				{ClassSubjectID: 10, ClassID: 1, ClassName: "X RPL 1", AssignmentCount: 0},
+				{ClassSubjectID: 11, ClassID: 2, ClassName: "X RPL 2", AssignmentCount: 2},
+			},
+		},
+		replacements: []model.Teacher{{ID: 5, Name: "Guru Pengganti"}},
+	}
+	r := setupAdminUserHandlerTest(repo)
+
+	req, _ := http.NewRequest(http.MethodGet, "/api/v1/admin/users/2/subject-change", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi HTTP 200, didapat %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	var resp struct {
+		Success bool                                 `json:"success"`
+		Data    service.SubjectChangePreviewResponse `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("Gagal unmarshal response: %v", err)
+	}
+	if !resp.Success || !resp.Data.CanChange {
+		t.Errorf("Respons pratinjau tidak sesuai: %+v", resp)
+	}
+	if len(resp.Data.AffectedClasses) != 2 || resp.Data.AffectedClasses[1].Action != "handover" {
+		t.Errorf("Data kelas tidak sesuai: %+v", resp.Data.AffectedClasses)
+	}
+	if len(resp.Data.AffectedClasses[1].ReplacementTeachers) != 1 || resp.Data.AffectedClasses[1].ReplacementTeachers[0].ID != 5 {
+		t.Errorf("Guru pengganti tidak sesuai: %+v", resp.Data.AffectedClasses[1].ReplacementTeachers)
+	}
+}
+
+func TestAdminUserHandler_SubjectChangePreview_NotFound(t *testing.T) {
+	tests := []struct {
+		name     string
+		path     string
+		repo     *mockAdminUserRepoForHandler
+		wantHTTP int
+		wantCode string
+	}{
+		{"ID bukan angka", "/api/v1/admin/users/abc/subject-change", &mockAdminUserRepoForHandler{}, http.StatusBadRequest, "VALIDATION_ERROR"},
+		{"pengguna tidak ada", "/api/v1/admin/users/99/subject-change", &mockAdminUserRepoForHandler{}, http.StatusNotFound, "USER_NOT_FOUND"},
+		{"bukan guru", "/api/v1/admin/users/3/subject-change", &mockAdminUserRepoForHandler{userByID: ptrUserHandler(sampleStudentUser())}, http.StatusNotFound, "TEACHER_NOT_FOUND"},
+		{"guru belum punya mapel", "/api/v1/admin/users/2/subject-change", &mockAdminUserRepoForHandler{
+			userByID: ptrUserHandler(model.User{ID: 2, Role: "teacher", Teacher: &model.Teacher{ID: 1, UserID: 2, Name: "Guru"}}),
+		}, http.StatusNotFound, "TEACHER_SUBJECT_NOT_FOUND"},
+		{"database error", "/api/v1/admin/users/2/subject-change", &mockAdminUserRepoForHandler{
+			userByID:  ptrUserHandler(model.User{ID: 2, Role: "teacher", Teacher: &model.Teacher{ID: 1, UserID: 2, Name: "Guru"}}),
+			impactErr: errors.New("db putus"),
+		}, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := setupAdminUserHandlerTest(tt.repo)
+			req, _ := http.NewRequest(http.MethodGet, tt.path, nil)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			if w.Code != tt.wantHTTP {
+				t.Fatalf("Ekspektasi HTTP %d, didapat %d. Body: %s", tt.wantHTTP, w.Code, w.Body.String())
+			}
+			var resp response.Response
+			_ = json.Unmarshal(w.Body.Bytes(), &resp)
+			if resp.Error != tt.wantCode {
+				t.Errorf("Ekspektasi error code %s, didapat %v", tt.wantCode, resp.Error)
+			}
+		})
+	}
+}
+
+func TestAdminUserHandler_ChangeSubject_Success(t *testing.T) {
+	repo := &mockAdminUserRepoForHandler{
+		userByID: ptrUserHandler(model.User{
+			ID: 2, Email: "guru@learntrace.test", Role: "teacher", IsActive: true,
+			Teacher: &model.Teacher{ID: 1, UserID: 2, Name: "Guru Contoh"},
+		}),
+		subjectExists: true,
+		impact: &repository.TeacherSubjectChangeImpact{
+			TeacherID: 1, TeacherName: "Guru Contoh",
+			SubjectID: 1, SubjectName: "Pemrograman Web",
+			Classes: []repository.ClassSubjectImpact{
+				{ClassSubjectID: 10, ClassID: 1, ClassName: "X RPL 1", AssignmentCount: 0},
+				{ClassSubjectID: 11, ClassID: 2, ClassName: "X RPL 2", AssignmentCount: 2},
+			},
+		},
+		replacements: []model.Teacher{{ID: 5, Name: "Guru Pengganti"}},
+	}
+	r := setupAdminUserHandlerTest(repo)
+
+	w := postChangeSubject(r, "/api/v1/admin/users/2/subject-change", `{
+		"subject_id": 2,
+		"confirm_detach": true,
+		"handovers": [{"class_subject_id": 11, "replacement_teacher_id": 5}]
+	}`)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi HTTP 200, didapat %d. Body: %s", w.Code, w.Body.String())
+	}
+	if !repo.changeCalled || repo.lastChangeTeacher != 1 || repo.lastChangeSubject != 2 {
+		t.Errorf("Repository tidak dipanggil dengan benar: %+v", repo)
+	}
+	if len(repo.lastHandovers) != 1 || repo.lastHandovers[0].ClassSubjectID != 11 {
+		t.Errorf("Handover tidak diteruskan: %+v", repo.lastHandovers)
+	}
+}
+
+func TestAdminUserHandler_ChangeSubject_ErrorMapping(t *testing.T) {
+	teacher := func() *model.User {
+		return ptrUserHandler(model.User{
+			ID: 2, Email: "guru@learntrace.test", Role: "teacher", IsActive: true,
+			Teacher: &model.Teacher{ID: 1, UserID: 2, Name: "Guru Contoh"},
+		})
+	}
+	impact := func(classes ...repository.ClassSubjectImpact) *repository.TeacherSubjectChangeImpact {
+		return &repository.TeacherSubjectChangeImpact{
+			TeacherID: 1, TeacherName: "Guru Contoh",
+			SubjectID: 1, SubjectName: "Pemrograman Web",
+			Classes: classes,
+		}
+	}
+	withReplacement := []model.Teacher{{ID: 5, Name: "Guru Pengganti"}}
+
+	tests := []struct {
+		name     string
+		path     string
+		body     string
+		repo     *mockAdminUserRepoForHandler
+		wantHTTP int
+		wantCode string
+	}{
+		{
+			name: "JSON rusak", path: "/api/v1/admin/users/2/subject-change", body: `{"subject_id":`,
+			repo: &mockAdminUserRepoForHandler{}, wantHTTP: http.StatusBadRequest, wantCode: "VALIDATION_ERROR",
+		},
+		{
+			name: "subject_id tidak dikirim", path: "/api/v1/admin/users/2/subject-change", body: `{"confirm_detach":true}`,
+			repo:     &mockAdminUserRepoForHandler{userByID: teacher(), impact: impact()},
+			wantHTTP: http.StatusBadRequest, wantCode: "SUBJECT_REQUIRED",
+		},
+		{
+			name: "mapel sama", path: "/api/v1/admin/users/2/subject-change", body: `{"subject_id":1}`,
+			repo:     &mockAdminUserRepoForHandler{userByID: teacher(), impact: impact()},
+			wantHTTP: http.StatusBadRequest, wantCode: "SUBJECT_UNCHANGED",
+		},
+		{
+			name: "mapel tidak ada", path: "/api/v1/admin/users/2/subject-change", body: `{"subject_id":99}`,
+			repo:     &mockAdminUserRepoForHandler{userByID: teacher(), impact: impact(), subjectExists: false},
+			wantHTTP: http.StatusNotFound, wantCode: "SUBJECT_NOT_FOUND",
+		},
+		{
+			name: "kelas bertugas tanpa handover", path: "/api/v1/admin/users/2/subject-change", body: `{"subject_id":2,"confirm_detach":true}`,
+			repo: &mockAdminUserRepoForHandler{
+				userByID: teacher(), subjectExists: true,
+				impact:       impact(repository.ClassSubjectImpact{ClassSubjectID: 10, ClassID: 1, ClassName: "X RPL 1", AssignmentCount: 1}),
+				replacements: withReplacement,
+			},
+			wantHTTP: http.StatusConflict, wantCode: "SUBJECT_CHANGE_HANDOVER_REQUIRED",
+		},
+		{
+			name: "kelas kosong tanpa konfirmasi", path: "/api/v1/admin/users/2/subject-change", body: `{"subject_id":2}`,
+			repo: &mockAdminUserRepoForHandler{
+				userByID: teacher(), subjectExists: true,
+				impact: impact(repository.ClassSubjectImpact{ClassSubjectID: 10, ClassID: 1, ClassName: "X RPL 1", AssignmentCount: 0}),
+			},
+			wantHTTP: http.StatusConflict, wantCode: "SUBJECT_CHANGE_CONFIRMATION_REQUIRED",
+		},
+		{
+			name: "guru pengganti tidak valid", path: "/api/v1/admin/users/2/subject-change", body: `{"subject_id":2,"confirm_detach":true,"handovers":[{"class_subject_id":10,"replacement_teacher_id":99}]}`,
+			repo: &mockAdminUserRepoForHandler{
+				userByID: teacher(), subjectExists: true,
+				impact:       impact(repository.ClassSubjectImpact{ClassSubjectID: 10, ClassID: 1, ClassName: "X RPL 1", AssignmentCount: 1}),
+				replacements: withReplacement,
+			},
+			wantHTTP: http.StatusBadRequest, wantCode: "REPLACEMENT_TEACHER_INVALID",
+		},
+		{
+			name: "penautan kelas tidak ada", path: "/api/v1/admin/users/2/subject-change", body: `{"subject_id":2,"confirm_detach":true,"handovers":[{"class_subject_id":99,"replacement_teacher_id":5}]}`,
+			repo: &mockAdminUserRepoForHandler{
+				userByID: teacher(), subjectExists: true,
+				impact:       impact(repository.ClassSubjectImpact{ClassSubjectID: 10, ClassID: 1, ClassName: "X RPL 1", AssignmentCount: 1}),
+				replacements: withReplacement,
+			},
+			wantHTTP: http.StatusNotFound, wantCode: "CLASS_SUBJECT_NOT_FOUND",
+		},
+		{
+			name: "konflik dari repository", path: "/api/v1/admin/users/2/subject-change", body: `{"subject_id":2,"confirm_detach":true}`,
+			repo: &mockAdminUserRepoForHandler{
+				userByID: teacher(), subjectExists: true, impact: impact(),
+				changeErr: repository.ErrClassSubjectInUse,
+			},
+			wantHTTP: http.StatusConflict, wantCode: "CLASS_SUBJECT_IN_USE",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := setupAdminUserHandlerTest(tt.repo)
+			w := postChangeSubject(r, tt.path, tt.body)
+
+			if w.Code != tt.wantHTTP {
+				t.Fatalf("Ekspektasi HTTP %d, didapat %d. Body: %s", tt.wantHTTP, w.Code, w.Body.String())
+			}
+			var resp response.Response
+			_ = json.Unmarshal(w.Body.Bytes(), &resp)
+			if resp.Error != tt.wantCode {
+				t.Errorf("Ekspektasi error code %s, didapat %v", tt.wantCode, resp.Error)
+			}
+		})
 	}
 }
 
