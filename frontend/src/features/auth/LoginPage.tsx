@@ -135,7 +135,7 @@ export function LoginPage() {
                   setEmail(event.target.value)
                   setError('')
                 }}
-                placeholder="nama@sekolah.sch.id"
+                placeholder="nama@learntrace.test"
                 required
                 type="email"
                 value={email}
