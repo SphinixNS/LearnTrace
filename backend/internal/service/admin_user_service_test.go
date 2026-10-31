@@ -14,21 +14,26 @@ import (
 // mockAdminUserRepository adalah repository palsu untuk menguji aturan bisnis
 // service tanpa database nyata.
 type mockAdminUserRepository struct {
-	classes       []model.Class
-	subjects      []model.Subject
-	users         []model.User
-	userByID      *model.User
-	total         int64
-	err           error
-	lastFilter    repository.AdminUserFilter
-	lastID        int64
-	lastEmail     string
-	emailExists   bool
-	classExists   bool
-	subjectExists bool
-	createdUser   *model.User
-	createErr     error
-	lastNewUser   repository.NewUserData
+	classes           []model.Class
+	subjects          []model.Subject
+	users             []model.User
+	userByID          *model.User
+	total             int64
+	err               error
+	lastFilter        repository.AdminUserFilter
+	lastID            int64
+	lastEmail         string
+	emailExists       bool
+	emailExistsExcept bool
+	classExists       bool
+	subjectExists     bool
+	createdUser       *model.User
+	createErr         error
+	lastNewUser       repository.NewUserData
+	updatedUser       *model.User
+	updateErr         error
+	lastUpdateID      int64
+	lastUpdateData    repository.UpdateUserData
 }
 
 func (m *mockAdminUserRepository) ListClasses() ([]model.Class, error) {
@@ -96,6 +101,27 @@ func (m *mockAdminUserRepository) CreateUser(data repository.NewUserData) (*mode
 		return m.createdUser, nil
 	}
 	return &model.User{ID: 10, Email: data.Email, Role: data.Role, IsActive: data.IsActive}, nil
+}
+
+func (m *mockAdminUserRepository) EmailExistsExcept(email string, excludeUserID int64) (bool, error) {
+	m.lastEmail = email
+	m.lastID = excludeUserID
+	if m.err != nil {
+		return false, m.err
+	}
+	return m.emailExistsExcept, nil
+}
+
+func (m *mockAdminUserRepository) UpdateUser(id int64, data repository.UpdateUserData) (*model.User, error) {
+	m.lastUpdateID = id
+	m.lastUpdateData = data
+	if m.updateErr != nil {
+		return nil, m.updateErr
+	}
+	if m.updatedUser != nil {
+		return m.updatedUser, nil
+	}
+	return &model.User{ID: id, Email: data.Email, Role: data.Role, IsActive: true}, nil
 }
 
 func TestAdminUserService_ListUsers_NormalizesInput(t *testing.T) {
@@ -548,4 +574,277 @@ func TestAdminUserService_CreateUser_DatabaseError(t *testing.T) {
 	if errors.Is(err, service.ErrClassNotFound) || errors.Is(err, service.ErrEmailAlreadyUsed) {
 		t.Fatalf("Error database tidak boleh disamakan dengan error validasi, didapat: %v", err)
 	}
+}
+
+// existingStudent mengembalikan model user siswa yang sudah punya kelas.
+func existingStudent() model.User {
+	return model.User{
+		ID:       3,
+		Email:    "siswa@learntrace.test",
+		Role:     "student",
+		IsActive: true,
+		Student: &model.Student{
+			ID:     1,
+			UserID: 3,
+			Name:   "Siswa Contoh",
+			ClassStudents: []model.ClassStudent{
+				{ID: 1, ClassID: 1, StudentID: 1, Class: model.Class{ID: 1, Name: "X RPL 1"}},
+			},
+		},
+	}
+}
+
+// existingTeacher mengembalikan model user guru yang sudah punya mapel.
+func existingTeacher() model.User {
+	return model.User{
+		ID:       2,
+		Email:    "guru@learntrace.test",
+		Role:     "teacher",
+		IsActive: true,
+		Teacher: &model.Teacher{
+			ID:     1,
+			UserID: 2,
+			Name:   "Guru Contoh",
+			TeacherSubjects: []model.TeacherSubject{
+				{ID: 1, TeacherID: 1, SubjectID: 1, Subject: model.Subject{ID: 1, Name: "Pemrograman Web"}},
+			},
+		},
+	}
+}
+
+func TestAdminUserService_UpdateUser_StudentMovesClass(t *testing.T) {
+	existing := existingStudent()
+	repo := &mockAdminUserRepository{
+		userByID:    &existing,
+		classExists: true,
+		updatedUser: &model.User{
+			ID:       3,
+			Email:    "siswa.baru@learntrace.test",
+			Role:     "student",
+			IsActive: true,
+			Student: &model.Student{
+				ID:     1,
+				UserID: 3,
+				Name:   "Siswa Baru",
+				ClassStudents: []model.ClassStudent{
+					{ID: 1, ClassID: 2, StudentID: 1, Class: model.Class{ID: 2, Name: "XI RPL 2"}},
+				},
+			},
+		},
+	}
+	svc := service.NewAdminUserService(repo)
+
+	result, err := svc.UpdateUser(3, service.UpdateUserRequest{
+		Name:    "  Siswa Baru ",
+		Email:   "  SISWA.BARU@LearnTrace.Test ",
+		ClassID: int64Ptr(2),
+	})
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+
+	if repo.lastUpdateID != 3 {
+		t.Errorf("Ekspektasi ID yang diubah 3, didapat %d", repo.lastUpdateID)
+	}
+	if repo.lastUpdateData.Role != "student" {
+		t.Errorf("Ekspektasi role tetap student, didapat %q", repo.lastUpdateData.Role)
+	}
+	if repo.lastUpdateData.ClassID != 2 {
+		t.Errorf("Ekspektasi class_id 2, didapat %d", repo.lastUpdateData.ClassID)
+	}
+	if repo.lastUpdateData.Name != "Siswa Baru" {
+		t.Errorf("Ekspektasi nama di-trim, didapat %q", repo.lastUpdateData.Name)
+	}
+	if repo.lastUpdateData.Email != "siswa.baru@learntrace.test" {
+		t.Errorf("Ekspektasi email huruf kecil, didapat %q", repo.lastUpdateData.Email)
+	}
+	if repo.lastID != 3 {
+		t.Errorf("Ekspektasi pengecekan email mengecualikan ID 3, didapat %d", repo.lastID)
+	}
+	if result.ClassID == nil || *result.ClassID != 2 || result.ClassName == nil || *result.ClassName != "XI RPL 2" {
+		t.Errorf("Kelas hasil tidak sesuai: %+v", result)
+	}
+}
+
+func TestAdminUserService_UpdateUser_TeacherChangesSubject(t *testing.T) {
+	existing := existingTeacher()
+	repo := &mockAdminUserRepository{
+		userByID:      &existing,
+		subjectExists: true,
+		updatedUser: &model.User{
+			ID:       2,
+			Email:    "guru@learntrace.test",
+			Role:     "teacher",
+			IsActive: true,
+			Teacher: &model.Teacher{
+				ID:     1,
+				UserID: 2,
+				Name:   "Guru Baru",
+				TeacherSubjects: []model.TeacherSubject{
+					{ID: 1, TeacherID: 1, SubjectID: 2, Subject: model.Subject{ID: 2, Name: "Basis Data"}},
+				},
+			},
+		},
+	}
+	svc := service.NewAdminUserService(repo)
+
+	result, err := svc.UpdateUser(2, service.UpdateUserRequest{
+		Name:      "Guru Baru",
+		Email:     "guru@learntrace.test",
+		SubjectID: int64Ptr(2),
+	})
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+
+	if repo.lastUpdateData.Role != "teacher" || repo.lastUpdateData.SubjectID != 2 {
+		t.Errorf("Data guru yang diubah tidak sesuai: %+v", repo.lastUpdateData)
+	}
+	if result.SubjectID == nil || *result.SubjectID != 2 || result.SubjectName == nil || *result.SubjectName != "Basis Data" {
+		t.Errorf("Mapel hasil tidak sesuai: %+v", result)
+	}
+}
+
+func TestAdminUserService_UpdateUser_NotFound(t *testing.T) {
+	svc := service.NewAdminUserService(&mockAdminUserRepository{})
+
+	_, err := svc.UpdateUser(99, service.UpdateUserRequest{
+		Name:    "Siapa Saja",
+		Email:   "siapa@learntrace.test",
+		ClassID: int64Ptr(1),
+	})
+	if !errors.Is(err, service.ErrUserNotFound) {
+		t.Fatalf("Ekspektasi ErrUserNotFound, didapat: %v", err)
+	}
+}
+
+func TestAdminUserService_UpdateUser_AdminIsHidden(t *testing.T) {
+	admin := model.User{
+		ID:    1,
+		Email: "admin@learntrace.test",
+		Role:  "admin",
+		Admin: &model.Admin{ID: 1, UserID: 1, Name: "Administrator"},
+	}
+	svc := service.NewAdminUserService(&mockAdminUserRepository{userByID: &admin})
+
+	_, err := svc.UpdateUser(1, service.UpdateUserRequest{
+		Name:  "Administrator",
+		Email: "admin@learntrace.test",
+	})
+	if !errors.Is(err, service.ErrUserNotFound) {
+		t.Fatalf("Ekspektasi akun admin dianggap tidak ditemukan, didapat: %v", err)
+	}
+}
+
+func TestAdminUserService_UpdateUser_ValidationErrors(t *testing.T) {
+	tests := []struct {
+		name      string
+		repo      *mockAdminUserRepository
+		id        int64
+		req       service.UpdateUserRequest
+		wantError error
+	}{
+		{
+			name:      "nama kosong",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingStudent()), classExists: true},
+			id:        3,
+			req:       service.UpdateUserRequest{Name: "  ", Email: "a@b.test", ClassID: int64Ptr(1)},
+			wantError: service.ErrNameRequired,
+		},
+		{
+			name:      "email kosong",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingStudent()), classExists: true},
+			id:        3,
+			req:       service.UpdateUserRequest{Name: "A", Email: "", ClassID: int64Ptr(1)},
+			wantError: service.ErrEmailRequired,
+		},
+		{
+			name:      "email salah format",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingStudent()), classExists: true},
+			id:        3,
+			req:       service.UpdateUserRequest{Name: "A", Email: "bukan-email", ClassID: int64Ptr(1)},
+			wantError: service.ErrEmailInvalid,
+		},
+		{
+			name:      "siswa tanpa kelas",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingStudent())},
+			id:        3,
+			req:       service.UpdateUserRequest{Name: "A", Email: "a@b.test"},
+			wantError: service.ErrClassRequired,
+		},
+		{
+			name:      "kelas tidak ada",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingStudent()), classExists: false},
+			id:        3,
+			req:       service.UpdateUserRequest{Name: "A", Email: "a@b.test", ClassID: int64Ptr(99)},
+			wantError: service.ErrClassNotFound,
+		},
+		{
+			name:      "guru tanpa mapel",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingTeacher())},
+			id:        2,
+			req:       service.UpdateUserRequest{Name: "A", Email: "a@b.test"},
+			wantError: service.ErrSubjectRequired,
+		},
+		{
+			name:      "mapel tidak ada",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingTeacher()), subjectExists: false},
+			id:        2,
+			req:       service.UpdateUserRequest{Name: "A", Email: "a@b.test", SubjectID: int64Ptr(99)},
+			wantError: service.ErrSubjectNotFound,
+		},
+		{
+			name:      "email dipakai akun lain",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingStudent()), classExists: true, emailExistsExcept: true},
+			id:        3,
+			req:       service.UpdateUserRequest{Name: "A", Email: "dipakai@learntrace.test", ClassID: int64Ptr(1)},
+			wantError: service.ErrEmailAlreadyUsed,
+		},
+		{
+			name:      "email bentrok saat disimpan",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingStudent()), classExists: true, updateErr: repository.ErrDuplicateEmail},
+			id:        3,
+			req:       service.UpdateUserRequest{Name: "A", Email: "a@b.test", ClassID: int64Ptr(1)},
+			wantError: service.ErrEmailAlreadyUsed,
+		},
+		{
+			name:      "mapel guru masih dipakai kelas",
+			repo:      &mockAdminUserRepository{userByID: ptrUser(existingTeacher()), subjectExists: true, updateErr: repository.ErrTeacherSubjectInUse},
+			id:        2,
+			req:       service.UpdateUserRequest{Name: "A", Email: "a@b.test", SubjectID: int64Ptr(2)},
+			wantError: service.ErrTeacherSubjectInUse,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := service.NewAdminUserService(tt.repo)
+
+			_, err := svc.UpdateUser(tt.id, tt.req)
+			if !errors.Is(err, tt.wantError) {
+				t.Fatalf("Ekspektasi %v, didapat: %v", tt.wantError, err)
+			}
+		})
+	}
+}
+
+func TestAdminUserService_UpdateUser_DatabaseError(t *testing.T) {
+	svc := service.NewAdminUserService(&mockAdminUserRepository{
+		err: errors.New("koneksi database putus"),
+	})
+
+	_, err := svc.UpdateUser(3, service.UpdateUserRequest{
+		Name:    "Siswa Baru",
+		Email:   "siswa@learntrace.test",
+		ClassID: int64Ptr(1),
+	})
+	if err == nil || errors.Is(err, service.ErrUserNotFound) {
+		t.Fatalf("Ekspektasi error database diteruskan apa adanya, didapat: %v", err)
+	}
+}
+
+// ptrUser mengembalikan pointer ke salinan user, supaya setiap kasus tes punya
+// objek sendiri dan tidak saling memengaruhi.
+func ptrUser(u model.User) *model.User {
+	return &u
 }

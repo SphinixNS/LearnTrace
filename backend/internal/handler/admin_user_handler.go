@@ -120,7 +120,7 @@ func handleCreateUserError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrSubjectRequired):
 		response.Error(c, http.StatusBadRequest, err.Error(), "SUBJECT_REQUIRED")
 
-	case isCreateUserValidationError(err):
+	case isUserValidationError(err):
 		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
 
 	default:
@@ -128,9 +128,58 @@ func handleCreateUserError(c *gin.Context, err error) {
 	}
 }
 
-// isCreateUserValidationError mengumpulkan semua error isian yang jawabannya
-// VALIDATION_ERROR, supaya daftarnya tidak ditulis berulang di switch atas.
-func isCreateUserValidationError(err error) bool {
+// Update menangani PUT /api/v1/admin/users/:id.
+//
+// Body: name, email, class_id (siswa), subject_id (guru). Peran tidak bisa
+// diubah; field role di body diabaikan sepenuhnya.
+func (h *AdminUserHandler) Update(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id < 1 {
+		response.Error(c, http.StatusBadRequest, "ID pengguna tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	var req service.UpdateUserRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Format permintaan tidak valid: periksa nama, email, dan pilihan kelas/mapel", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.adminUserService.UpdateUser(id, req)
+	if err != nil {
+		handleUpdateUserError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Data pengguna berhasil diperbarui", result)
+}
+
+// handleUpdateUserError menerjemahkan error service menjadi respons HTTP.
+func handleUpdateUserError(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, service.ErrUserNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "USER_NOT_FOUND")
+
+	case errors.Is(err, service.ErrEmailAlreadyUsed):
+		response.Error(c, http.StatusConflict, err.Error(), "EMAIL_ALREADY_USED")
+
+	case errors.Is(err, service.ErrClassRequired):
+		response.Error(c, http.StatusBadRequest, err.Error(), "CLASS_REQUIRED")
+
+	case errors.Is(err, service.ErrSubjectRequired):
+		response.Error(c, http.StatusBadRequest, err.Error(), "SUBJECT_REQUIRED")
+
+	case isUserValidationError(err):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+
+	default:
+		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")
+	}
+}
+
+// isUserValidationError mengumpulkan semua error isian yang jawabannya
+// VALIDATION_ERROR, supaya daftarnya tidak ditulis berulang di tiap handler.
+func isUserValidationError(err error) bool {
 	return errors.Is(err, service.ErrNameRequired) ||
 		errors.Is(err, service.ErrEmailRequired) ||
 		errors.Is(err, service.ErrEmailInvalid) ||
@@ -138,7 +187,8 @@ func isCreateUserValidationError(err error) bool {
 		errors.Is(err, service.ErrPasswordTooShort) ||
 		errors.Is(err, service.ErrRoleRequired) ||
 		errors.Is(err, service.ErrClassNotFound) ||
-		errors.Is(err, service.ErrSubjectNotFound)
+		errors.Is(err, service.ErrSubjectNotFound) ||
+		errors.Is(err, service.ErrTeacherSubjectInUse)
 }
 
 // parseListUsersQuery membaca query string menjadi ListUsersQuery.

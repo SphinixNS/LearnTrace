@@ -13,6 +13,12 @@ import (
 // sudah dipakai. Service menerjemahkannya menjadi EMAIL_ALREADY_USED.
 var ErrDuplicateEmail = errors.New("email sudah dipakai akun lain")
 
+// ErrTeacherSubjectInUse dikembalikan UpdateUser saat mapel guru tidak bisa
+// diganti karena guru masih tertaut ke kelas lewat mapel lama (ClassSubject).
+// Baris ClassSubject mereferensikan pasangan (teacher_id, subject_id), jadi
+// mapel harus dilepas dari kelas terlebih dahulu.
+var ErrTeacherSubjectInUse = errors.New("guru sudah terhubung ke kelas lewat mapel lama")
+
 // mysqlDuplicateEntry adalah kode error MySQL/MariaDB untuk pelanggaran
 // UNIQUE (misalnya email ganda).
 const mysqlDuplicateEntry = 1062
@@ -28,6 +34,17 @@ type NewUserData struct {
 	MustChangePassword bool
 	ClassID            int64
 	SubjectID          int64
+}
+
+// UpdateUserData adalah data yang boleh diubah lewat PUT /admin/users/:id.
+// Role dan password tidak ada di sini: peran tidak boleh berubah dan password
+// hanya diubah lewat endpoint reset-password.
+type UpdateUserData struct {
+	Name      string
+	Email     string
+	Role      string // dibaca dari data lama, bukan dari request
+	ClassID   int64
+	SubjectID int64
 }
 
 // AdminUserFilter menyaring daftar pengguna untuk halaman Admin.
@@ -52,9 +69,11 @@ type AdminUserRepository interface {
 	CountUsers(filter AdminUserFilter) (int64, error)
 	FindUserByID(id int64) (*model.User, error)
 	EmailExists(email string) (bool, error)
+	EmailExistsExcept(email string, excludeUserID int64) (bool, error)
 	ClassExists(id int64) (bool, error)
 	SubjectExists(id int64) (bool, error)
 	CreateUser(data NewUserData) (*model.User, error)
+	UpdateUser(id int64, data UpdateUserData) (*model.User, error)
 }
 
 type gormAdminUserRepository struct {
@@ -129,6 +148,16 @@ func (r *gormAdminUserRepository) EmailExists(email string) (bool, error) {
 	return count > 0, err
 }
 
+// EmailExistsExcept memeriksa email milik akun lain. Dipakai saat mengubah
+// pengguna: email milik dirinya sendiri tentu saja tidak dianggap bentrok.
+func (r *gormAdminUserRepository) EmailExistsExcept(email string, excludeUserID int64) (bool, error) {
+	var count int64
+	err := r.db.Model(&model.User{}).
+		Where("email = ? AND id <> ?", email, excludeUserID).
+		Count(&count).Error
+	return count > 0, err
+}
+
 // ClassExists memeriksa apakah ID kelas benar-benar ada.
 func (r *gormAdminUserRepository) ClassExists(id int64) (bool, error) {
 	var count int64
@@ -198,6 +227,122 @@ func (r *gormAdminUserRepository) CreateUser(data NewUserData) (*model.User, err
 	// Ambil ulang dengan relasi supaya respons sudah berisi class_name /
 	// subject_name, sama seperti endpoint daftar dan detail.
 	return r.FindUserByID(created.ID)
+}
+
+// UpdateUser menyimpan perubahan akun guru/siswa.
+//
+// Peran tidak diubah. Kelas/mapel diperlakukan sebagai "pindah": baris
+// ClassStudent/TeacherSubject milik pengguna diperbarui, bukan ditambah, supaya
+// UNIQUE index (satu siswa satu kelas) tetap terjaga.
+func (r *gormAdminUserRepository) UpdateUser(id int64, data UpdateUserData) (*model.User, error) {
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&model.User{}).
+			Where("id = ?", id).
+			Update("email", data.Email).Error; err != nil {
+			if isDuplicateEntry(err) {
+				return ErrDuplicateEmail
+			}
+			return err
+		}
+
+		switch data.Role {
+		case "student":
+			var student model.Student
+			if err := tx.Where("user_id = ?", id).First(&student).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrUserNotFound
+				}
+				return err
+			}
+
+			if err := tx.Model(&model.Student{}).
+				Where("id = ?", student.ID).
+				Update("name", data.Name).Error; err != nil {
+				return err
+			}
+
+			return upsertClassStudent(tx, student.ID, data.ClassID)
+
+		case "teacher":
+			var teacher model.Teacher
+			if err := tx.Where("user_id = ?", id).First(&teacher).Error; err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return ErrUserNotFound
+				}
+				return err
+			}
+
+			if err := tx.Model(&model.Teacher{}).
+				Where("id = ?", teacher.ID).
+				Update("name", data.Name).Error; err != nil {
+				return err
+			}
+
+			return upsertTeacherSubject(tx, teacher.ID, data.SubjectID)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return r.FindUserByID(id)
+}
+
+// upsertClassStudent memindahkan siswa ke kelas yang dipilih. Kalau baris
+// keanggotaan belum ada (data lama tidak lengkap), baris baru dibuat.
+func upsertClassStudent(tx *gorm.DB, studentID, classID int64) error {
+	var link model.ClassStudent
+	err := tx.Where("student_id = ?", studentID).First(&link).Error
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return tx.Create(&model.ClassStudent{ClassID: classID, StudentID: studentID}).Error
+	}
+	if err != nil {
+		return err
+	}
+	if link.ClassID == classID {
+		return nil
+	}
+
+	return tx.Model(&model.ClassStudent{}).
+		Where("id = ?", link.ID).
+		Update("class_id", classID).Error
+}
+
+// upsertTeacherSubject mengganti mapel guru. Sama seperti kelas, baris lama
+// diperbarui supaya UNIQUE index teacher_id tidak dilanggar.
+func upsertTeacherSubject(tx *gorm.DB, teacherID, subjectID int64) error {
+	var link model.TeacherSubject
+	err := tx.Where("teacher_id = ?", teacherID).First(&link).Error
+
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return tx.Create(&model.TeacherSubject{TeacherID: teacherID, SubjectID: subjectID}).Error
+	}
+	if err != nil {
+		return err
+	}
+	if link.SubjectID == subjectID {
+		return nil
+	}
+
+	// ClassSubject memakai foreign key komposit (teacher_id, subject_id) ke
+	// TeacherSubject. Selama guru masih tertaut ke kelas, mapelnya tidak bisa
+	// diganti tanpa melanggar FK. Minta admin melepas tautan kelas dulu.
+	var count int64
+	if err := tx.Model(&model.ClassSubject{}).
+		Where("teacher_id = ?", teacherID).
+		Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return ErrTeacherSubjectInUse
+	}
+
+	return tx.Model(&model.TeacherSubject{}).
+		Where("id = ?", link.ID).
+		Update("subject_id", subjectID).Error
 }
 
 // isDuplicateEntry mendeteksi pelanggaran UNIQUE dari driver MySQL.

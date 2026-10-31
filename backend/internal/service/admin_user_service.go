@@ -41,6 +41,8 @@ var (
 	ErrClassNotFound    = errors.New("kelas tidak ditemukan")
 	ErrSubjectNotFound  = errors.New("mata pelajaran tidak ditemukan")
 	ErrEmailAlreadyUsed = errors.New("email sudah dipakai akun lain")
+
+	ErrTeacherSubjectInUse = errors.New("guru sudah terhubung ke kelas lewat mapel lama, lepaskan dulu dari kelas tersebut")
 )
 
 // UserOption adalah satu pilihan (kelas atau mapel) untuk dropdown form.
@@ -96,6 +98,15 @@ type CreateUserRequest struct {
 	SubjectID *int64 `json:"subject_id"`
 }
 
+// UpdateUserRequest adalah data form ubah pengguna. Role tidak ada di sini
+// karena peran tidak boleh diubah lewat endpoint ini.
+type UpdateUserRequest struct {
+	Name      string `json:"name"`
+	Email     string `json:"email"`
+	ClassID   *int64 `json:"class_id"`
+	SubjectID *int64 `json:"subject_id"`
+}
+
 // UserListResponse adalah isi data untuk GET /api/v1/admin/users.
 type UserListResponse struct {
 	Items []UserListItem `json:"items"`
@@ -110,6 +121,7 @@ type AdminUserService interface {
 	ListUsers(query ListUsersQuery) (*UserListResponse, error)
 	GetUserByID(id int64) (*UserListItem, error)
 	CreateUser(req CreateUserRequest) (*UserListItem, error)
+	UpdateUser(id int64, req UpdateUserRequest) (*UserListItem, error)
 }
 
 type adminUserService struct {
@@ -324,6 +336,99 @@ func (s *adminUserService) CreateUser(req CreateUserRequest) (*UserListItem, err
 	}
 
 	item := toUserListItem(user)
+	return &item, nil
+}
+
+// UpdateUser mengubah nama, email, dan kelas/mapel pengguna.
+//
+// Peran diambil dari data lama dan tidak pernah dari request, jadi akun guru
+// tidak bisa berubah menjadi siswa (atau sebaliknya) lewat endpoint ini.
+// Kelas/mapel diperlakukan sebagai "pindah": data keanggotaan lama diperbarui.
+func (s *adminUserService) UpdateUser(id int64, req UpdateUserRequest) (*UserListItem, error) {
+	user, err := s.repo.FindUserByID(id)
+	if err != nil {
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, err
+	}
+
+	// Akun admin tidak dikelola di halaman ini, jadi dianggap tidak ada.
+	if user.Role == "admin" {
+		return nil, ErrUserNotFound
+	}
+
+	req.Name = strings.TrimSpace(req.Name)
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+
+	if req.Name == "" {
+		return nil, ErrNameRequired
+	}
+	if req.Email == "" {
+		return nil, ErrEmailRequired
+	}
+	if !isValidEmail(req.Email) {
+		return nil, ErrEmailInvalid
+	}
+
+	data := repository.UpdateUserData{
+		Name:  req.Name,
+		Email: req.Email,
+		Role:  user.Role,
+	}
+
+	switch user.Role {
+	case "student":
+		if req.ClassID == nil || *req.ClassID < 1 {
+			return nil, ErrClassRequired
+		}
+		exists, err := s.repo.ClassExists(*req.ClassID)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, ErrClassNotFound
+		}
+		data.ClassID = *req.ClassID
+
+	case "teacher":
+		if req.SubjectID == nil || *req.SubjectID < 1 {
+			return nil, ErrSubjectRequired
+		}
+		exists, err := s.repo.SubjectExists(*req.SubjectID)
+		if err != nil {
+			return nil, err
+		}
+		if !exists {
+			return nil, ErrSubjectNotFound
+		}
+		data.SubjectID = *req.SubjectID
+	}
+
+	// Kecualikan ID sendiri: menyimpan ulang email yang sama bukan bentrok.
+	exists, err := s.repo.EmailExistsExcept(req.Email, id)
+	if err != nil {
+		return nil, err
+	}
+	if exists {
+		return nil, ErrEmailAlreadyUsed
+	}
+
+	updated, err := s.repo.UpdateUser(id, data)
+	if err != nil {
+		if errors.Is(err, repository.ErrDuplicateEmail) {
+			return nil, ErrEmailAlreadyUsed
+		}
+		if errors.Is(err, repository.ErrTeacherSubjectInUse) {
+			return nil, ErrTeacherSubjectInUse
+		}
+		if errors.Is(err, repository.ErrUserNotFound) {
+			return nil, ErrUserNotFound
+		}
+		return nil, err
+	}
+
+	item := toUserListItem(updated)
 	return &item, nil
 }
 
