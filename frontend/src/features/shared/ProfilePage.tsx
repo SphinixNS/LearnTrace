@@ -1,59 +1,67 @@
-import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { paths } from '../../app/paths'
 import type { Role } from '../../app/types'
 import { Badge } from '../../components/app/Badge'
 import { Button } from '../../components/app/Button'
-import { Icon } from '../../components/app/Icon'
-import { Modal } from '../../components/app/Modal'
 import { ContentCard, Eyebrow, Page, PageHeader } from '../../components/app/Page'
+import { ResourceState } from '../../components/app/states'
+import { endpoints } from '../../lib/endpoints'
+import type { User } from '../../lib/types'
+import { useResource } from '../../lib/useResource'
 
-const profileByRole: Record<
-  Role,
-  { name: string; label: string; initials: string; email: string; suffix: string }
-> = {
-  student: {
-    name: 'Andi Pratama',
-    label: 'Siswa',
-    initials: 'AP',
-    email: 'andi@learntrace.demo',
-    suffix: ' · Kelas A',
-  },
-  teacher: {
-    name: 'Dr. Budi Santoso',
-    label: 'Guru',
-    initials: 'BS',
-    email: 'budi@learntrace.demo',
-    suffix: ' · Pemrograman Dasar',
-  },
-  admin: {
-    name: 'Admin LearnTrace',
-    label: 'Admin',
-    initials: 'AL',
-    email: 'admin@learntrace.demo',
-    suffix: ' · Akun utama',
-  },
+const roleLabel: Record<Role, string> = {
+  student: 'Siswa',
+  teacher: 'Guru',
+  admin: 'Admin',
 }
 
-export function ProfilePage({ role }: { role: Role }) {
-  const [change, setChange] = useState(false)
-  const profile = profileByRole[role]
+function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean)
+  return words.length > 1
+    ? `${words[0][0]}${words[1][0]}`.toUpperCase()
+    : (words[0]?.slice(0, 2).toUpperCase() ?? 'U')
+}
+
+export function ProfilePage() {
+  const navigate = useNavigate()
+  const resource = useResource<User>(endpoints.auth.me)
+
+  if (resource.status !== 'ready') {
+    return (
+      <ResourceState
+        emptyDescription="Data profil akun ini belum tersedia."
+        emptyTitle="Profil belum tersedia"
+        resource={resource}
+      />
+    )
+  }
+
+  const profile = resource.data
+  const classes = profile.classes.map((item) => item.name).join(', ')
+  const suffix =
+    profile.role === 'student' && profile.class_name
+      ? ` · ${profile.class_name}`
+      : profile.role === 'teacher' && profile.subject_name
+        ? ` · ${profile.subject_name}`
+        : ''
 
   return (
     <Page>
-      <PageHeader copy="Lihat informasi akun demo kamu." eyebrow="AKUN" title="Profil" />
+      <PageHeader copy="Informasi akun kamu yang tersimpan di server." eyebrow="AKUN" title="Profil" />
 
       <section className="mb-[15px] flex items-center gap-[15px] rounded-[12px] bg-dark p-[25px] text-white">
         <div className="flex h-[60px] w-[60px] items-center justify-center rounded-full bg-[rgba(255,255,255,0.1)] font-heading text-[18px] font-extrabold">
-          {profile.initials}
+          {initials(profile.name)}
         </div>
         <div>
           <h2 className="mb-[3px] font-heading text-[20px]">{profile.name}</h2>
           <p className="m-0 text-[10px] text-[#afc2ba]">
-            {profile.label}
-            {profile.suffix}
+            {roleLabel[profile.role]}
+            {suffix}
           </p>
         </div>
-        <Badge className="ml-auto" tone="green">
-          Aktif
+        <Badge className="ml-auto" tone={profile.is_active ? 'green' : 'neutral'}>
+          {profile.is_active ? 'Aktif' : 'Nonaktif'}
         </Badge>
       </section>
 
@@ -64,27 +72,27 @@ export function ProfilePage({ role }: { role: Role }) {
         </div>
         <div>
           <span className="block text-[9px] text-muted">Peran</span>
-          <b className="mt-1 block text-[11px]">{profile.label}</b>
+          <b className="mt-1 block text-[11px]">{roleLabel[profile.role]}</b>
         </div>
         <div>
           <span className="block text-[9px] text-muted">Email</span>
           <b className="mt-1 block text-[11px]">{profile.email}</b>
         </div>
-        {role === 'student' && (
+        {profile.role === 'student' && (
           <div>
             <span className="block text-[9px] text-muted">Kelas</span>
-            <b className="mt-1 block text-[11px]">Kelas A</b>
+            <b className="mt-1 block text-[11px]">{profile.class_name ?? '-'}</b>
           </div>
         )}
-        {role === 'teacher' && (
+        {profile.role === 'teacher' && (
           <>
             <div>
               <span className="block text-[9px] text-muted">Mapel</span>
-              <b className="mt-1 block text-[11px]">Pemrograman Dasar</b>
+              <b className="mt-1 block text-[11px]">{profile.subject_name ?? '-'}</b>
             </div>
             <div>
               <span className="block text-[9px] text-muted">Kelas yang diajar</span>
-              <b className="mt-1 block text-[11px]">Kelas A, Kelas B</b>
+              <b className="mt-1 block text-[11px]">{classes || '-'}</b>
             </div>
           </>
         )}
@@ -98,55 +106,13 @@ export function ProfilePage({ role }: { role: Role }) {
             Gunakan minimal 8 karakter dan jangan bagikan password.
           </p>
         </div>
-        <Button variant="secondary" onClick={() => setChange(true)}>
+        <Button
+          variant="secondary"
+          onClick={() => navigate(paths.password, { state: { fromProfile: true } })}
+        >
           Ganti password
         </Button>
       </ContentCard>
-
-      {change && (
-        <Modal variant="compact" onClose={() => setChange(false)}>
-          <header className="mb-4 flex items-start justify-between">
-            <h2 className="m-0 font-heading text-[18px]">Ganti password</h2>
-            <button
-              className="border-0 bg-transparent"
-              onClick={() => setChange(false)}
-              type="button"
-            >
-              <Icon name="close" />
-            </button>
-          </header>
-          <div className="flex flex-col gap-[13px]">
-            <label className="block text-[10px] font-bold">
-              Password lama
-              <input
-                className="mt-[6px] block w-full rounded-lg border border-line p-[10px]"
-                type="password"
-              />
-            </label>
-            <label className="block text-[10px] font-bold">
-              Password baru
-              <input
-                className="mt-[6px] block w-full rounded-lg border border-line p-[10px]"
-                placeholder="Minimal 8 karakter"
-                type="password"
-              />
-            </label>
-            <label className="block text-[10px] font-bold">
-              Konfirmasi password
-              <input
-                className="mt-[6px] block w-full rounded-lg border border-line p-[10px]"
-                type="password"
-              />
-            </label>
-          </div>
-          <div className="mt-5 flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setChange(false)}>
-              Batal
-            </Button>
-            <Button onClick={() => setChange(false)}>Simpan password</Button>
-          </div>
-        </Modal>
-      )}
     </Page>
   )
 }
