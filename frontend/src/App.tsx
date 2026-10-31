@@ -69,16 +69,19 @@ function AppRoutes() {
           <Route element={<RoleOnly role="student" />}>
             <Route element={<StudentDashboardPage />} path={paths.student.dashboard} />
             <Route element={<StudentTasksPage />} path={paths.student.tasks} />
-            <Route element={<AssignmentDetailPage />} path={paths.student.assignment} />
+            <Route
+              element={<AssignmentDetailPage />}
+              path={paths.student.assignmentPattern}
+            />
             <Route
               element={<ReadOnlyAssignmentPage />}
-              path={paths.student.submitted}
+              path={paths.student.submittedPattern}
             />
             <Route
               element={<ReadOnlyAssignmentPage closed />}
-              path={paths.student.closed}
+              path={paths.student.closedPattern}
             />
-            <Route element={<ResultPage />} path={paths.student.result} />
+            <Route element={<ResultPage />} path={paths.student.resultPattern} />
             <Route element={<ProfilePage role="student" />} path={paths.student.profile} />
           </Route>
 
@@ -88,22 +91,18 @@ function AppRoutes() {
             <Route element={<ClassesPage />} path={paths.teacher.classes} />
             <Route
               element={<TeacherClassDetailPage />}
-              path={paths.teacher.classDetail}
+              path={paths.teacher.classDetailPattern}
             />
-            <Route element={<MonitoringPage />} path={paths.teacher.monitoring} />
-            <Route element={<ReviewPage />} path={paths.teacher.review} />
+            <Route element={<MonitoringPage />} path={paths.teacher.monitoringPattern} />
+            <Route element={<ReviewPage />} path={paths.teacher.reviewPattern} />
             <Route
               element={<TeacherAssignmentDetailPage />}
-              path={paths.teacher.taskDetail}
+              path={paths.teacher.taskDetailPattern}
             />
             <Route element={<CreateAssignmentPage />} path={paths.teacher.create} />
             <Route
-              element={<CreateAssignmentPage mode="draft" />}
-              path={paths.teacher.edit}
-            />
-            <Route
-              element={<CreateAssignmentPage mode="published" />}
-              path={paths.teacher.editPublished}
+              element={<CreateAssignmentPage mode="edit" />}
+              path={paths.teacher.editPattern}
             />
             <Route element={<ProfilePage role="teacher" />} path={paths.teacher.profile} />
           </Route>
@@ -114,7 +113,7 @@ function AppRoutes() {
             <Route element={<AdminClassesPage />} path={paths.admin.classes} />
             <Route
               element={<AdminClassDetailPage />}
-              path={paths.admin.classDetail}
+              path={paths.admin.classDetailPattern}
             />
             <Route element={<AdminSubjectsPage />} path={paths.admin.subjects} />
             <Route element={<SystemSettingsPage />} path={paths.admin.system} />
@@ -124,7 +123,7 @@ function AppRoutes() {
         </Route>
 
         <Route element={<RoleOnly role="student" />}>
-          <Route element={<WorkspacePage />} path={paths.student.workspace} />
+          <Route element={<WorkspacePage />} path={paths.student.workspacePattern} />
           <Route element={<SubmitSuccessPage />} path={paths.student.success} />
         </Route>
 

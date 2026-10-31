@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { assignmentTitle, questions } from '../../app/data'
-import { paths } from '../../app/paths'
+import { useParams } from 'react-router-dom'
+import { parseRecordId, paths } from '../../app/paths'
 import type { QuestionKind } from '../../app/types'
 import { useGo } from '../../app/useGo'
 import { Badge } from '../../components/app/Badge'
@@ -8,6 +8,10 @@ import { Button } from '../../components/app/Button'
 import { Icon } from '../../components/app/Icon'
 import { BackLink } from '../../components/app/links'
 import { Page, PageHeader } from '../../components/app/Page'
+import { ResourceState } from '../../components/app/states'
+import { endpoints } from '../../lib/endpoints'
+import type { TeacherAssignmentDetail } from '../../lib/types'
+import { useResource } from '../../lib/useResource'
 
 type BuilderQuestion = {
   id: number
@@ -22,27 +26,102 @@ type BuilderQuestion = {
 export function CreateAssignmentPage({
   mode = 'create',
 }: {
-  mode?: 'create' | 'draft' | 'published'
+  mode?: 'create' | 'edit'
 }) {
-  const go = useGo()
-  const initial: BuilderQuestion[] = questions.map((question, index) => ({
-    id: index + 1,
-    kind: question.kind,
+  const { assignmentId } = useParams()
+  const id = parseRecordId(assignmentId)
+  const resource = useResource<TeacherAssignmentDetail>(
+    mode === 'edit' && id ? endpoints.teacher.assignment(id) : null,
+  )
+  if (mode === 'edit' && resource.status !== 'ready') {
+    return <ResourceState emptyTitle="Detail tugas kosong" resource={resource} />
+  }
+  const assignment =
+    resource.status === 'ready' ? resource.data : undefined
+  return (
+    <AssignmentEditor
+      assignment={assignment}
+      key={assignment?.id ?? 'new'}
+      mode={mode}
+    />
+  )
+}
+
+function blankQuestion(): BuilderQuestion {
+  return {
+    id: 1,
+    kind: 'Essay',
+    prompt: '',
+    weight: 100,
+    language: '',
+    key: '',
+    alternatives: '',
+  }
+}
+
+function editorQuestions(
+  assignment: TeacherAssignmentDetail | undefined,
+): BuilderQuestion[] {
+  if (!assignment) return [blankQuestion()]
+  return assignment.questions.map((question) => ({
+    id: question.id,
+    kind:
+      question.type === 'code'
+        ? 'Kode'
+        : question.type === 'query'
+          ? 'Query'
+          : question.type === 'short'
+            ? 'Jawaban Singkat'
+            : 'Essay',
     prompt: question.prompt,
     weight: question.weight,
-    language: question.language || (question.kind === 'Query' ? 'SQL' : ''),
-    key: index === 3 ? 'O(log n)' : '',
-    alternatives: index === 3 ? 'logaritmik; log n' : '',
+    language: question.language ?? '',
+    key: question.answer_key ?? '',
+    alternatives: question.alt_keywords.join('; '),
   }))
-  const [items, setItems] = useState(initial)
-  const [limited, setLimited] = useState(true)
+}
+
+function localDateTime(value: string | undefined) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  const pad = (part: number) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function AssignmentEditor({
+  mode,
+  assignment,
+}: {
+  mode: 'create' | 'edit'
+  assignment: TeacherAssignmentDetail | undefined
+}) {
+  const go = useGo()
+  const [items, setItems] = useState<BuilderQuestion[]>(() =>
+    editorQuestions(assignment),
+  )
+  const [title, setTitle] = useState(assignment?.title ?? '')
+  const [className, setClassName] = useState(assignment?.class_name ?? '')
+  const [subjectName] = useState(assignment?.subject_name ?? '')
+  const [instructions, setInstructions] = useState(
+    assignment?.instructions ?? '',
+  )
+  const [dueAt, setDueAt] = useState(localDateTime(assignment?.due_at))
+  const [timeLimit, setTimeLimit] = useState(
+    assignment?.time_limit_minutes == null
+      ? ''
+      : String(assignment.time_limit_minutes),
+  )
+  const [limited, setLimited] = useState(
+    assignment ? assignment.time_limit_minutes != null : true,
+  )
   const [advanced, setAdvanced] = useState(false)
   const [aiReference, setAiReference] = useState(true)
   const [highThreshold, setHighThreshold] = useState(90)
   const [mediumThreshold, setMediumThreshold] = useState(80)
   const totalWeight = items.reduce((sum, item) => sum + item.weight, 0)
   const thresholdInvalid = highThreshold <= mediumThreshold
-  const locked = mode === 'published'
+  const locked = assignment?.status === 'published'
 
   const updateQuestion = (id: number, patch: Partial<BuilderQuestion>) =>
     setItems((current) =>
@@ -110,35 +189,46 @@ export function CreateAssignmentPage({
             )}
             <label className="text-[10px] font-bold">
               Judul tugas
-              <input className={fieldClass} defaultValue={assignmentTitle} />
+              <input
+                className={fieldClass}
+                onChange={(event) => setTitle(event.target.value)}
+                value={title}
+              />
             </label>
             <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
               <label className="text-[10px] font-bold">
                 Kelas
-                <select className={fieldClass} defaultValue="Kelas A" disabled={locked}>
-                  <option>Kelas A</option>
-                  <option>Kelas B</option>
+                <select
+                  className={fieldClass}
+                  disabled={locked}
+                  onChange={(event) => setClassName(event.target.value)}
+                  value={className}
+                >
+                  <option value="">Pilih kelas</option>
+                  {className && <option value={className}>{className}</option>}
                 </select>
               </label>
               <label className="text-[10px] font-bold">
                 Deadline
                 <input
                   className={fieldClass}
-                  defaultValue="2026-05-14T23:59"
+                  onChange={(event) => setDueAt(event.target.value)}
                   type="datetime-local"
+                  value={dueAt}
                 />
               </label>
             </div>
             <label className="text-[10px] font-bold">
               Mapel
-              <input className={fieldClass} disabled value="Pemrograman Dasar" />
+              <input className={fieldClass} disabled value={subjectName} />
             </label>
             <label className="text-[10px] font-bold">
               Instruksi umum
               <textarea
                 className={fieldClass}
-                defaultValue="Jawab setiap soal dengan jelas dan sesuai format yang diminta."
+                onChange={(event) => setInstructions(event.target.value)}
                 rows={4}
+                value={instructions}
               />
             </label>
             <label className="flex items-center justify-between rounded-lg border border-line bg-surface p-3">
@@ -161,10 +251,11 @@ export function CreateAssignmentPage({
                 Durasi pengerjaan (menit)
                 <input
                   className={fieldClass}
-                  defaultValue="45"
                   disabled={locked}
                   min="1"
+                  onChange={(event) => setTimeLimit(event.target.value)}
                   type="number"
+                  value={timeLimit}
                 />
               </label>
             )}
@@ -553,10 +644,10 @@ export function CreateAssignmentPage({
 
         <div className="flex justify-end gap-2 border-t border-line pt-[18px]">
           <Button onClick={() => go(paths.teacher.tasks)} variant="secondary">
-            {mode === 'published' ? 'Batal' : 'Simpan sebagai Draf'}
+            {mode === 'edit' ? 'Batal' : 'Simpan sebagai Draf'}
           </Button>
           <Button disabled={thresholdInvalid} type="submit">
-            {mode === 'published' ? 'Simpan perubahan' : 'Terbitkan tugas'}
+            {mode === 'edit' ? 'Simpan perubahan' : 'Terbitkan tugas'}
           </Button>
         </div>
       </form>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { downloadCsv, initialUsers } from '../../app/data'
+import { useParams } from 'react-router-dom'
 import { paths } from '../../app/paths'
 import { useGo } from '../../app/useGo'
 import { Badge } from '../../components/app/Badge'
@@ -8,7 +8,20 @@ import { Icon } from '../../components/app/Icon'
 import { BackLink } from '../../components/app/links'
 import { Modal } from '../../components/app/Modal'
 import { Page, PageHeader } from '../../components/app/Page'
-import { ErrorState, LoadingState } from '../../components/app/states'
+import { ResourceState } from '../../components/app/states'
+import { endpoints } from '../../lib/endpoints'
+import { parseRecordId } from '../../app/paths'
+import type { AdminClassDetail } from '../../lib/types'
+import { useResource } from '../../lib/useResource'
+
+function downloadCsv(filename: string, content: string) {
+  const url = URL.createObjectURL(new Blob([content], { type: 'text/csv' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}
 
 type ModalKind =
   | null
@@ -21,15 +34,21 @@ type ModalKind =
   | 'detach'
 
 export function AdminClassDetailPage() {
+  const { classId } = useParams()
+  const id = parseRecordId(classId)
   const go = useGo()
   const [tab, setTab] = useState<'students' | 'subjects'>('students')
   const [modal, setModal] = useState<ModalKind>(null)
   const [validation, setValidation] = useState('')
-  const [tableState, setTableState] = useState<'ready' | 'loading' | 'error'>('ready')
-
-  const students = initialUsers.filter(
-    (user) => user.role === 'Siswa' && user.classOrSubject === 'Kelas A',
+  const resource = useResource<AdminClassDetail>(
+    id ? endpoints.admin.class(id) : null,
   )
+
+  if (resource.status !== 'ready') {
+    return <ResourceState emptyTitle="Detail kelas kosong" resource={resource} />
+  }
+
+  const classroom = resource.data
 
   return (
     <Page>
@@ -46,9 +65,9 @@ export function AdminClassDetailPage() {
             </Button>
           </div>
         }
-        copy="32 siswa · 2 mapel"
+        copy={`${classroom.student_count} siswa · ${classroom.subject_count} mapel`}
         eyebrow="DETAIL KELAS"
-        title="Kelas A"
+        title={classroom.name}
       />
 
       <div className="-mt-[18px] mb-5 text-right text-[8px] text-muted max-[760px]:mt-0 max-[760px]:text-left">
@@ -82,42 +101,22 @@ export function AdminClassDetailPage() {
 
       <button
         className="relative z-[2] ml-auto -mt-[50px] mb-[13px] flex items-center gap-[5px] rounded-[7px] border border-line bg-surface p-[8px_10px] text-[8px] font-bold text-brand"
-        onClick={() => {
-          setTableState('loading')
-          window.setTimeout(
-            () => setTableState(tableState === 'ready' ? 'error' : 'ready'),
-            650,
-          )
-        }}
+        onClick={resource.retry}
         type="button"
       >
         <Icon name="arrow" size={14} /> Muat ulang tabel
       </button>
 
-      {tableState === 'loading' ? (
-        <section className="flex min-h-[230px] items-center justify-center rounded-[11px] border border-line bg-surface p-6">
-          <LoadingState className="max-w-[320px]">Memuat data kelas...</LoadingState>
-        </section>
-      ) : tableState === 'error' ? (
-        <section className="flex min-h-[230px] items-center justify-center rounded-[11px] border border-line bg-surface p-6">
-          <ErrorState
-            action={
-              <Button onClick={() => setTableState('ready')} variant="secondary">
-                Coba lagi
-              </Button>
-            }
-            className="w-full max-w-[320px]"
-            title="Data kelas gagal dimuat."
-          />
-        </section>
-      ) : tab === 'students' ? (
+      {tab === 'students' ? (
         <section className="overflow-hidden rounded-[11px] border border-line bg-surface">
           <div className="flex items-center justify-between p-5 max-[760px]:flex-col max-[760px]:items-stretch max-[760px]:gap-3">
             <div>
               <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
                 ANGGOTA KELAS
               </span>
-              <h2 className="m-0 font-heading text-[17px]">32 siswa</h2>
+              <h2 className="m-0 font-heading text-[17px]">
+                {classroom.students.length} siswa
+              </h2>
             </div>
             <div className="flex gap-2 max-[760px]:flex-wrap">
               <Button variant="secondary" onClick={() => setModal('csv')}>
@@ -139,14 +138,16 @@ export function AdminClassDetailPage() {
                 </tr>
               </thead>
               <tbody>
-                {students.map((user) => (
-                  <tr key={user.email}>
+                {classroom.students.length ? classroom.students.map((student) => (
+                  <tr key={student.id}>
                     <td>
-                      <b>{user.name}</b>
+                      <b>{student.name}</b>
                     </td>
-                    <td>{user.email}</td>
+                    <td>{student.email}</td>
                     <td>
-                      <Badge tone="green">Aktif</Badge>
+                      <Badge tone={student.is_active ? 'green' : 'neutral'}>
+                        {student.is_active ? 'Aktif' : 'Nonaktif'}
+                      </Badge>
                     </td>
                     <td>
                       <button
@@ -157,7 +158,13 @@ export function AdminClassDetailPage() {
                       </button>
                     </td>
                   </tr>
-                ))}
+                )) : (
+                  <tr>
+                    <td className="py-8 text-center text-muted" colSpan={4}>
+                      Belum ada siswa di kelas ini.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -185,55 +192,38 @@ export function AdminClassDetailPage() {
                 </tr>
               </thead>
               <tbody>
-                <tr>
-                  <td>
-                    <b>Pemrograman Dasar</b>
-                  </td>
-                  <td>Dr. Budi Santoso</td>
-                  <td>
-                    <div className="flex items-center gap-[9px]">
-                      <button
-                        className="whitespace-nowrap border-0 bg-transparent text-[8px] font-bold text-brand"
-                        onClick={() => setModal('teacher')}
-                        type="button"
-                      >
-                        Ganti guru
-                      </button>
-                      <button
-                        className="whitespace-nowrap border-0 bg-transparent text-[8px] font-bold text-[#a9b1ad]"
-                        disabled
-                        title="Tidak dapat dilepas karena sudah memiliki tugas."
-                        type="button"
-                      >
-                        Lepas mapel
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-                <tr>
-                  <td>
-                    <b>Basis Data</b>
-                  </td>
-                  <td>Siti Rahmawati</td>
-                  <td>
-                    <div className="flex items-center gap-[9px]">
-                      <button
-                        className="whitespace-nowrap border-0 bg-transparent text-[8px] font-bold text-brand"
-                        onClick={() => setModal('teacher')}
-                        type="button"
-                      >
-                        Ganti guru
-                      </button>
-                      <button
-                        className="whitespace-nowrap border-0 bg-transparent text-[8px] font-bold text-muted"
-                        onClick={() => setModal('detach')}
-                        type="button"
-                      >
-                        Lepas mapel
-                      </button>
-                    </div>
-                  </td>
-                </tr>
+                {classroom.subjects.length ? classroom.subjects.map((subject) => (
+                  <tr key={subject.class_subject_id}>
+                    <td>
+                      <b>{subject.subject_name}</b>
+                    </td>
+                    <td>{subject.teacher_name}</td>
+                    <td>
+                      <div className="flex items-center gap-[9px]">
+                        <button
+                          className="whitespace-nowrap border-0 bg-transparent text-[8px] font-bold text-brand"
+                          onClick={() => setModal('teacher')}
+                          type="button"
+                        >
+                          Ganti guru
+                        </button>
+                        <button
+                          className="whitespace-nowrap border-0 bg-transparent text-[8px] font-bold text-muted"
+                          onClick={() => setModal('detach')}
+                          type="button"
+                        >
+                          Lepas mapel
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                )) : (
+                  <tr>
+                    <td className="py-8 text-center text-muted" colSpan={3}>
+                      Belum ada mapel yang ditautkan ke kelas ini.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

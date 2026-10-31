@@ -1,0 +1,69 @@
+info:
+  name: 8. Kelola Mapel & Penautan Guru (BE-04)
+  type: folder
+  seq: 8
+
+request:
+  auth: inherit
+
+docs: |-
+  # 8. Kelola Mapel & Penautan Guru (BE-04)
+
+  Folder ini berisi kumpulan request untuk mengelola mata pelajaran (Subject), melihat pilihan guru pengampu mapel, serta menautkan mapel dan guru ke sebuah kelas (ClassSubject) sesuai spesifikasi task **BE-04**.
+
+  Semua endpoint di folder ini memerlukan hak akses **Admin** (`role: admin`). URL dan token ditulis secara literal (`TEMPEL_TOKEN_DISINI`) agar ramah bagi pengguna tanpa perlu konfigurasi environment variabel yang rumit.
+
+  ---
+
+  ## Urutan Pemakaian
+
+  1. Jalankan `2.1 Login Admin` di folder **2. Login (tanpa token)**, lalu salin teks panjang `data.token`.
+  2. Buka request yang ingin dicoba di folder ini, buka tab **Headers**, lalu ganti tulisan `TEMPEL_TOKEN_DISINI` dengan token admin yang sudah disalin (pastikan kata `Bearer ` dan satu spasi tidak terhapus).
+  3. Klik tombol **Send**.
+
+  ---
+
+  ## Daftar Request di Folder Ini
+
+  | No | Nama Request | Method | Endpoint | Keterangan |
+  |---|---|---|---|---|
+  | 8.1 | `8.1 Get Subjects` | GET | `/api/v1/admin/subjects` | Daftar mapel (dengan filter `search`, paginasi `page` & `limit`, jumlah guru & kelas) |
+  | 8.2 | `8.2 Create Subject` | POST | `/api/v1/admin/subjects` | Membuat mapel baru (`name` unik) |
+  | 8.3 | `8.3 Get Subject Detail` | GET | `/api/v1/admin/subjects/:id` | Detail mapel beserta daftar guru pengampu dan jumlah kelas yang diajar |
+  | 8.4 | `8.4 Update Subject` | PUT | `/api/v1/admin/subjects/:id` | Mengubah nama mapel |
+  | 8.5 | `8.5 Delete Subject` | DELETE | `/api/v1/admin/subjects/:id` | Menghapus mapel (ditolak jika masih dipakai oleh guru atau kelas) |
+  | 8.6 | `8.6 Teacher Options` | GET | `/api/v1/admin/teachers/options` | Mengambil daftar guru aktif beserta mapel yang dipegang dan jumlah kelasnya |
+  | 8.7 | `8.7 Get Class Subjects` | GET | `/api/v1/admin/class-subjects` | Daftar penautan kelas–mapel (filter opsional `class_id`, paginasi) |
+  | 8.8 | `8.8 Create Class Subject` | POST | `/api/v1/admin/class-subjects` | Menautkan mapel dan guru ke sebuah kelas |
+  | 8.9 | `8.9 Delete Class Subject` | DELETE | `/api/v1/admin/class-subjects/:id` | Melepas penautan mapel dari kelas (ditolak jika sudah memiliki tugas) |
+
+  ---
+
+  ## Aturan Bisnis & Integritas Data
+
+  1. **Satu Guru Satu Mapel:**
+     Seorang guru hanya boleh memegang 1 mata pelajaran yang ditentukan saat pembuatan/pengubahan akun guru.
+  2. **Kesesuaian Guru dan Mapel (`TEACHER_SUBJECT_MISMATCH`):**
+     Saat menautkan mapel ke kelas di `8.8 Create Class Subject`, guru yang dipilih haruslah guru yang memang memegang mapel tersebut di tabel `TeacherSubject`.
+  3. **Satu Mapel Satu Guru per Kelas (`CLASS_SUBJECT_ALREADY_EXISTS`):**
+     Sebuah kelas tidak boleh memiliki mapel yang sama dua kali.
+  4. **Proteksi Penghapusan Mapel (`SUBJECT_IN_USE`):**
+     Mata pelajaran yang masih dipegang oleh guru atau masih ditautkan ke suatu kelas tidak boleh dihapus.
+  5. **Proteksi Pelepasan Penautan Bertugas (`CLASS_SUBJECT_IN_USE`):**
+     Penautan kelas-mapel (`ClassSubject`) yang sudah memiliki tugas (`Assignment`) tidak boleh dihapus agar riwayat pengerjaan siswa tidak rusak.
+
+  ---
+
+  ## Kode Kesalahan (Error Codes)
+
+  - `VALIDATION_ERROR` (400): Isian kosong, melebihi batas karakter, atau format query/body tidak sah.
+  - `TEACHER_SUBJECT_MISMATCH` (400): Guru yang dipilih bukan pemegang mapel tersebut.
+  - `SUBJECT_NOT_FOUND` (404): ID mata pelajaran tidak ditemukan di database.
+  - `CLASS_NOT_FOUND` (404): ID kelas tidak ditemukan di database.
+  - `TEACHER_NOT_FOUND` (404): ID guru tidak ditemukan di database.
+  - `CLASS_SUBJECT_NOT_FOUND` (404): ID penautan kelas-mapel tidak ditemukan.
+  - `SUBJECT_NAME_ALREADY_USED` (409): Nama mata pelajaran sudah digunakan oleh mapel lain.
+  - `SUBJECT_IN_USE` (409): Mata pelajaran masih digunakan oleh guru atau kelas.
+  - `CLASS_SUBJECT_ALREADY_EXISTS` (409): Mata pelajaran sudah ditautkan ke kelas tersebut.
+  - `CLASS_SUBJECT_IN_USE` (409): Penautan kelas-mapel tidak dapat dihapus karena sudah memiliki tugas.
+  - `FORBIDDEN` (403): Token yang dipakai bukan akun dengan peran `admin`.

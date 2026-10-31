@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react'
 import { cn } from '../../lib/cn'
+import type { Resource } from '../../lib/useResource'
+import { NotFoundPage } from '../../features/shared/StatePage'
+import { Button } from './Button'
 import { Icon } from './Icon'
+import { Page } from './Page'
 
 export function LoadingState({
   children = 'Memuat...',
@@ -95,5 +99,39 @@ export function EmptyState({
       <p className="text-[10px] text-muted">{description}</p>
       {action}
     </section>
+  )
+}
+
+export function ResourceState<T>({
+  resource,
+  emptyTitle = 'Data belum tersedia',
+  emptyDescription = 'Data ini belum memiliki informasi untuk ditampilkan.',
+}: {
+  resource: Resource<T>
+  emptyTitle?: string
+  emptyDescription?: string
+}) {
+  if (resource.status === 'ready') return null
+  if (resource.status === 'not_found') return <NotFoundPage />
+
+  return (
+    <Page>
+      {resource.status === 'loading' ? (
+        <LoadingState>Memuat data...</LoadingState>
+      ) : resource.status === 'empty' ? (
+        <EmptyState description={emptyDescription} title={emptyTitle} />
+      ) : (
+        <ErrorState
+          action={
+            <Button onClick={resource.retry} variant="secondary">
+              Coba lagi
+            </Button>
+          }
+          title="Gagal memuat data."
+        >
+          {resource.error}
+        </ErrorState>
+      )}
+    </Page>
   )
 }

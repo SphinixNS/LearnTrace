@@ -58,7 +58,7 @@ func TestAdminClassListRouteRequiresAdminRole(t *testing.T) {
 	serviceStub := &adminClassServiceStub{}
 	classHandler := handler.NewAdminClassHandler(serviceStub)
 	cfg := &config.Config{JWTSecret: secret}
-	r := router.NewWithHandlersAndClass(cfg, nil, nil, classHandler)
+	r := router.NewWithHandlersAndClass(cfg, nil, nil, nil, classHandler)
 
 	teacherToken, err := jwt.GenerateToken(2, "teacher@example.test", "teacher", "test-session", secret, time.Hour)
 	if err != nil {

@@ -89,7 +89,7 @@ export function StudentTasksPage() {
         {visible.map((task) => (
           <article
             className="flex min-h-[280px] flex-col rounded-[12px] border border-line bg-surface p-5"
-            key={task.title}
+            key={task.id}
           >
             <div className="mb-[22px] flex items-start justify-between">
               <TaskSymbol>PD</TaskSymbol>
@@ -111,7 +111,9 @@ export function StudentTasksPage() {
             </div>
             <Button
               className="mt-auto w-full"
-              onClick={() => go(studentTaskTarget(task.status))}
+              onClick={() =>
+                go(studentTaskTarget(task.status, task.id, task.submissionId))
+              }
               variant="secondary"
             >
               {actionLabel(task.status)}

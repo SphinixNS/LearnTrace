@@ -13,7 +13,6 @@ import (
 
 var (
 	ErrDuplicateClassName    = errors.New("nama kelas sudah dipakai")
-	ErrClassNotFound         = errors.New("kelas tidak ditemukan")
 	ErrClassNotEmpty         = errors.New("kelas masih berisi siswa atau sudah memiliki tugas")
 	ErrStudentNotFound       = errors.New("siswa tidak ditemukan")
 	ErrStudentAlreadyInClass = errors.New("siswa sudah terdaftar di kelas ini")

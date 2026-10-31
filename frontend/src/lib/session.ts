@@ -1,7 +1,7 @@
-// Penyimpanan tanda login (JWT) di browser.
-// Hanya token yang disimpan; data pribadi dan isi jawaban tidak pernah ditulis ke sini.
+// Penyimpanan token dan status UI login. Data pribadi dan jawaban tidak disimpan.
 
 const TOKEN_KEY = 'learntrace.token'
+export const AUTH_STATE_KEY = 'learntrace.auth-state'
 const LOGIN_PATH = '/login'
 
 export const sessionExpiredMessage = 'Sesi berakhir, silakan masuk lagi'
@@ -34,6 +34,7 @@ export function setToken(token: string): void {
 export function clearSession(): void {
   try {
     storage()?.removeItem(TOKEN_KEY)
+    storage()?.removeItem(AUTH_STATE_KEY)
   } catch {
     // Tidak ada yang bisa dilakukan kalau penyimpanan diblokir.
   }

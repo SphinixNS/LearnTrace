@@ -19,6 +19,7 @@ import (
 func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	var authHandler *handler.AuthHandler
 	var adminUserHandler *handler.AdminUserHandler
+	var adminSubjectHandler *handler.AdminSubjectHandler
 	var activeCheckers []func(userID int64) (bool, string, error)
 	var adminClassHandler *handler.AdminClassHandler
 	if db != nil {
@@ -36,24 +37,24 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		adminClassHandler = handler.NewAdminClassHandler(adminClassService)
 	}
 
-	return NewWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminClassHandler, activeCheckers...)
+	return NewWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, activeCheckers...)
 }
 
 // NewWithHandler membuat instance router Gin dengan authHandler yang di-inject langsung (berguna untuk testing).
 // Dipertahankan agar tes BE-01 yang sudah ada tetap berjalan tanpa perubahan.
 func NewWithHandler(cfg *config.Config, authHandler *handler.AuthHandler) *gin.Engine {
-	return NewWithHandlers(cfg, authHandler, nil)
+	return NewWithHandlers(cfg, authHandler, nil, nil)
 }
 
 // NewWithHandlers membuat instance router Gin dengan semua handler yang di-inject langsung.
 // Handler yang nil tidak didaftarkan route-nya.
 // activeCheckers opsional: dipakai untuk memeriksa status akun dan sesi di setiap permintaan.
-func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
-	return NewWithHandlersAndClass(cfg, authHandler, adminUserHandler, nil, activeCheckers...)
+func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
+	return NewWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, nil, activeCheckers...)
 }
 
 // NewWithHandlersAndClass also registers BE-03 class routes when adminClassHandler is provided.
-func NewWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminClassHandler *handler.AdminClassHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
+func NewWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
 	r := gin.Default()
 
 	// Pasang middleware CORS secara global
@@ -86,8 +87,8 @@ func NewWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			}
 		}
 
-		// Route admin BE-02 dan BE-03 memakai autentikasi dan role yang sama.
-		if adminUserHandler != nil || adminClassHandler != nil {
+		// Rute admin BE-02, BE-03, dan BE-04 memakai autentikasi dan role yang sama.
+		if adminUserHandler != nil || adminSubjectHandler != nil || adminClassHandler != nil {
 			admin := api.Group("/admin")
 			admin.Use(requireAuth, middleware.RequireRoles("admin"))
 			if adminUserHandler != nil {
@@ -100,6 +101,19 @@ func NewWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 				admin.POST("/users/:id/reset-password", adminUserHandler.ResetPassword)
 				admin.GET("/users/:id/subject-change", adminUserHandler.SubjectChangePreview)
 				admin.POST("/users/:id/subject-change", adminUserHandler.ChangeSubject)
+			}
+			if adminSubjectHandler != nil {
+				admin.GET("/subjects", adminSubjectHandler.ListSubjects)
+				admin.POST("/subjects", adminSubjectHandler.CreateSubject)
+				admin.GET("/subjects/:id", adminSubjectHandler.GetSubjectByID)
+				admin.PUT("/subjects/:id", adminSubjectHandler.UpdateSubject)
+				admin.DELETE("/subjects/:id", adminSubjectHandler.DeleteSubject)
+
+				admin.GET("/teachers/options", adminSubjectHandler.TeacherOptions)
+
+				admin.GET("/class-subjects", adminSubjectHandler.ListClassSubjects)
+				admin.POST("/class-subjects", adminSubjectHandler.CreateClassSubject)
+				admin.DELETE("/class-subjects/:id", adminSubjectHandler.DeleteClassSubject)
 			}
 			if adminClassHandler != nil {
 				admin.GET("/classes", adminClassHandler.List)
