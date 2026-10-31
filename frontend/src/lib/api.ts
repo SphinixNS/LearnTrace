@@ -200,16 +200,12 @@ function resolveErrorMessage(
   serverMessage?: string,
 ): string {
   if (status === 0) return NETWORK_ERROR_MESSAGE
+  if (code === 'INVALID_CREDENTIALS') return 'Email atau password salah.'
+  if (code === 'ACCOUNT_INACTIVE') return 'Akun dinonaktifkan. Hubungi Admin.'
   if (status === 401) {
-    if (code === 'INVALID_CREDENTIALS') {
-      return serverMessage || 'Email atau password salah.'
-    }
     return sessionExpiredMessage
   }
   if (status === 403) {
-    if (code === 'ACCOUNT_INACTIVE') {
-      return serverMessage || 'Akun dinonaktifkan. Hubungi Admin.'
-    }
     return 'Anda tidak memiliki akses ke data ini.'
   }
   if (status === 404) return 'Data tidak ditemukan.'

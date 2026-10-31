@@ -129,17 +129,17 @@ Selain itu **belum ada apa pun**. Daftar endpoint yang diwajibkan brief §14 dan
 **Kualitas UI:** konsisten dengan brief §16 — hijau `#153b2e`/`#176b4a`, Manrope + DM Sans, sidebar putih, kartu bergaris, badge level Rendah/Sedang/Tinggi, breakpoint mobile (`max-[760px]`, `max-[1080px]`). Bahasa Indonesia dan nada netral ("Bukan bukti…", "indikator") sudah diterapkan dengan baik.
 
 ### 5.2 Sifat datanya: seluruhnya dummy
-- Sumber data tunggal: `frontend/src/app/data.ts` (judul tugas, 4 soal, jawaban awal, daftar tugas, akun demo, baris audit, daftar pengguna, event replay esai & kode, `replayText()`, `downloadCsv()`).
+- Sumber data tunggal: `frontend/src/app/data.ts` (judul tugas, 4 soal, jawaban awal, daftar tugas, baris audit, daftar pengguna, event replay esai & kode, `replayText()`, `downloadCsv()`). Autentikasi tidak lagi memakai data contoh browser.
 - Daftar siswa Monitoring juga hardcode di dalam file halamannya (`MonitoringPage.tsx`).
 - Interaksi disimulasikan: `setTimeout` untuk "tersimpan", uji koneksi AI, muat ulang tabel, kirim tugas, buat ringkasan; `window.dispatchEvent(new Event('demo-...'))` untuk memicu state error.
 - Perubahan data (tambah pengguna, aktif/nonaktif, simpan pengaturan) hanya hidup di `useState` dan hilang saat refresh.
 - Ekspor CSV berjalan di browser saja (Blob), bukan dari backend.
 
 ### 5.3 Autentikasi frontend
-- `context/AuthProvider.tsx` menyimpan **hanya** `role` dan `mustChangePassword` di state React. Tidak ada token, tidak ada `localStorage`/`sessionStorage`, tidak ada pemulihan sesi.
-- Efeknya: **refresh halaman = logout**, dan penjaga rute (`RoleOnly`) hanya kosmetik di sisi klien.
-- Identitas di sidebar juga hardcode per peran (`identityByRole` di `components/layout/AppShell.tsx`): selalu "Andi Pratama", "Dr. Budi Santoso", "Admin LearnTrace".
-- Password lama di halaman ganti password sudah terisi otomatis (`'GuruBaru1'`/`'Siswa123'`) — jelas demo.
+- Login memakai `POST /auth/login`, menyimpan token di `localStorage`, dan memulihkan sesi lewat `GET /auth/me` saat aplikasi dibuka atau di-refresh.
+- `AuthProvider` mengelola status `loading`, `authenticated`, dan `anonymous`; rute dilindungi menurut status, peran, dan kewajiban ganti password.
+- Identitas sidebar memakai nama dan peran dari server. Login tidak lagi mencocokkan akun contoh atau menampilkan password contoh.
+- Halaman ganti password masih perlu disambungkan ke API perubahan password; setelah aksinya selesai, sesi lama dihapus dan pengguna harus login ulang.
 
 ### 5.4 Pencatatan aktivitas: belum ada
 `WorkspacePage.tsx` hanya:

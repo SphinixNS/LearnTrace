@@ -1,44 +1,58 @@
 import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { demoAccounts } from '../../app/data'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { roleHome } from '../../app/nav'
-import type { Role } from '../../app/types'
 import { Button } from '../../components/app/Button'
 import { ConnectionCheck } from '../../components/app/ConnectionCheck'
 import { Icon } from '../../components/app/Icon'
 import { Logo } from '../../components/app/Logo'
 import { useAuth } from '../../context/auth-context'
-
-const roleIcon = (role: Role) =>
-  role === 'admin' ? 'settings' : role === 'teacher' ? 'class' : 'user'
-
-const roleLabel = (role: Role) =>
-  role === 'admin' ? 'Admin' : role === 'teacher' ? 'Guru' : 'Siswa'
+import { api, errorMessage } from '../../lib/api'
+import { endpoints } from '../../lib/endpoints'
+import type { LoginResponse } from '../../lib/types'
 
 export function LoginPage() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const { enter } = useAuth()
+  const { status, role, mustChangePassword, enter } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const [forgot, setForgot] = useState(false)
   const sessionEnded = searchParams.get('sesi') === 'berakhir'
 
-  const submit = () => {
-    if (email === 'nonaktif@learntrace.demo') {
-      setError('Akun dinonaktifkan. Hubungi Admin.')
-      return
-    }
-    const account = demoAccounts.find(
-      (item) => item.email === email && item.password === password,
+  if (status === 'loading') {
+    return (
+      <div className="flex min-h-screen items-center justify-center text-sm text-muted" role="status">
+        Memuat sesi...
+      </div>
     )
-    if (!account) {
-      setError('Email atau password salah.')
-      return
+  }
+  if (status === 'authenticated') {
+    if (mustChangePassword) return <Navigate replace to="/ganti-password" />
+    if (role) return <Navigate replace to={roleHome[role]} />
+  }
+
+  const submit = async () => {
+    setSubmitting(true)
+    setError('')
+    try {
+      const response = await api.post<LoginResponse>(
+        endpoints.auth.login,
+        { email, password },
+        { redirectOn401: false },
+      )
+      enter(response)
+      if (response.must_change_password) {
+        navigate('/ganti-password', { replace: true })
+      } else {
+        navigate(roleHome[response.user.role], { replace: true })
+      }
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    } finally {
+      setSubmitting(false)
     }
-    enter(account.role, Boolean(account.firstLogin))
-    navigate(roleHome[account.role])
   }
 
   return (
@@ -95,14 +109,14 @@ export function LoginPage() {
           className="w-full max-w-[440px]"
           onSubmit={(event) => {
             event.preventDefault()
-            submit()
+            void submit()
           }}
         >
           <div className="mb-[55px] hidden max-[760px]:block">
             <Logo />
           </div>
           <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
-            DEMO INTERAKTIF
+            AKSES PENGGUNA
           </span>
           <h2 className="my-[7px] font-heading text-[30px] tracking-[-0.04em]">
             Masuk ke LearnTrace
@@ -121,7 +135,8 @@ export function LoginPage() {
                   setEmail(event.target.value)
                   setError('')
                 }}
-                placeholder="nama@learntrace.demo"
+                placeholder="nama@sekolah.sch.id"
+                required
                 type="email"
                 value={email}
               />
@@ -136,6 +151,7 @@ export function LoginPage() {
                   setError('')
                 }}
                 placeholder="Masukkan password"
+                required
                 type="password"
                 value={password}
               />
@@ -174,37 +190,9 @@ export function LoginPage() {
             </div>
           )}
 
-          <Button className="mt-5 w-full" type="submit">
+          <Button className="mt-5 w-full" disabled={submitting} type="submit">
             Masuk <Icon name="arrow" size={17} />
           </Button>
-
-          <div className="mt-[23px] border-t border-line pt-[15px]">
-            <span className="mb-[7px] block text-[8px] font-bold uppercase text-muted">
-              Akun demo
-            </span>
-            {demoAccounts.map((account) => (
-              <button
-                className="mb-[6px] flex w-full items-center gap-[8px] rounded-[7px] border border-line bg-[#f8faf9] p-[8px] text-left"
-                key={account.email}
-                onClick={() => {
-                  setEmail(account.email)
-                  setPassword(account.password)
-                  setError('')
-                }}
-                type="button"
-              >
-                <span className="flex h-[30px] w-[30px] items-center justify-center rounded-lg bg-brand-soft text-brand">
-                  <Icon name={roleIcon(account.role)} size={17} />
-                </span>
-                <span>
-                  <b className="block text-[9px]">{roleLabel(account.role)}</b>
-                  <small className="block text-[8px] text-muted">
-                    {account.email}
-                  </small>
-                </span>
-              </button>
-            ))}
-          </div>
 
           <ConnectionCheck />
         </form>

@@ -378,7 +378,7 @@ export type PingData = {
 export type LoginResponse = {
   token: string
   must_change_password: boolean
-  user: UserSummary
+  user: Pick<User, 'id' | 'name' | 'email' | 'role'>
 }
 
 export type ChangePasswordInput = {

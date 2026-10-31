@@ -1,10 +1,15 @@
 import { createContext, useContext } from 'react'
-import type { Role } from '../app/types'
+import type { LoginResponse, User } from '../lib/types'
+
+export type AuthStatus = 'loading' | 'authenticated' | 'anonymous'
+export type AuthUser = Pick<User, 'id' | 'name' | 'email' | 'role'>
 
 export type AuthContextValue = {
-  role: Role | null
+  status: AuthStatus
+  user: AuthUser | null
+  role: AuthUser['role'] | null
   mustChangePassword: boolean
-  enter: (role: Role, firstLogin: boolean) => void
+  enter: (response: LoginResponse) => void
   logout: () => void
   finishPasswordChange: () => void
 }

@@ -1,4 +1,4 @@
-import type { QuestionKind, Role, Status } from './types'
+import type { QuestionKind, Status } from './types'
 
 // Data contoh (hardcode) yang dipakai seluruh halaman slicing design.
 export const assignmentTitle =
@@ -91,41 +91,6 @@ export const tasks: {
     status: 'Ditutup',
     deadline: '5 Mei, 20:00',
     questions: 3,
-  },
-]
-
-export const demoAccounts: {
-  role: Role
-  name: string
-  email: string
-  password: string
-  firstLogin?: boolean
-}[] = [
-  {
-    role: 'admin',
-    name: 'Admin LearnTrace',
-    email: 'admin@learntrace.demo',
-    password: 'Admin123',
-  },
-  {
-    role: 'teacher',
-    name: 'Dr. Budi Santoso',
-    email: 'budi@learntrace.demo',
-    password: 'Guru1234',
-  },
-  {
-    role: 'teacher',
-    name: 'Rina Wulandari',
-    email: 'rina@learntrace.demo',
-    password: 'GuruBaru1',
-    firstLogin: true,
-  },
-  {
-    role: 'student',
-    name: 'Andi Pratama',
-    email: 'andi@learntrace.demo',
-    password: 'Siswa123',
-    firstLogin: true,
   },
 ]
 

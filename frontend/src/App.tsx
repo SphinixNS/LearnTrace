@@ -37,14 +37,18 @@ import { AuditLogPage } from './features/admin/AuditLogPage'
 import { SystemSettingsPage } from './features/admin/SystemSettingsPage'
 
 function ShellGate() {
-  const { role, mustChangePassword } = useAuth()
+  const { status, role, mustChangePassword } = useAuth()
+  if (status === 'loading') return <AuthLoading />
+  if (status === 'anonymous') return <Navigate replace to={paths.login} />
   if (!role) return <Navigate replace to={paths.login} />
   if (mustChangePassword) return <Navigate replace to={paths.password} />
   return <AppShell />
 }
 
 function RoleOnly({ role }: { role: Role }) {
-  const { role: current, mustChangePassword } = useAuth()
+  const { status, role: current, mustChangePassword } = useAuth()
+  if (status === 'loading') return <AuthLoading />
+  if (status === 'anonymous') return <Navigate replace to={paths.login} />
   if (!current) return <Navigate replace to={paths.login} />
   if (mustChangePassword) return <Navigate replace to={paths.password} />
   if (current !== role) return <Navigate replace to={paths.accessDenied} />
@@ -52,10 +56,28 @@ function RoleOnly({ role }: { role: Role }) {
 }
 
 function RootRedirect() {
-  const { role, mustChangePassword } = useAuth()
+  const { status, role, mustChangePassword } = useAuth()
+  if (status === 'loading') return <AuthLoading />
+  if (status === 'anonymous') return <Navigate replace to={paths.login} />
   if (!role) return <Navigate replace to={paths.login} />
   if (mustChangePassword) return <Navigate replace to={paths.password} />
   return <Navigate replace to={roleHome[role]} />
+}
+
+function PasswordChangeGate() {
+  const { status, role, mustChangePassword } = useAuth()
+  if (status === 'loading') return <AuthLoading />
+  if (status === 'anonymous' || !role) return <Navigate replace to={paths.login} />
+  if (!mustChangePassword) return <Navigate replace to={roleHome[role]} />
+  return <PasswordChangePage />
+}
+
+function AuthLoading() {
+  return (
+    <div className="flex min-h-screen items-center justify-center text-sm text-muted" role="status">
+      Memuat sesi...
+    </div>
+  )
 }
 
 function AppRoutes() {
@@ -63,7 +85,7 @@ function AppRoutes() {
     <>
       <Routes>
         <Route element={<LoginPage />} path={paths.login} />
-        <Route element={<PasswordChangePage />} path={paths.password} />
+        <Route element={<PasswordChangeGate />} path={paths.password} />
 
         <Route element={<ShellGate />}>
           <Route element={<RoleOnly role="student" />}>

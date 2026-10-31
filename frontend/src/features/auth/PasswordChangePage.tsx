@@ -9,9 +9,7 @@ import { useAuth } from '../../context/auth-context'
 export function PasswordChangePage() {
   const { role, finishPasswordChange } = useAuth()
   const navigate = useNavigate()
-  const [oldPassword, setOldPassword] = useState(
-    role === 'teacher' ? 'GuruBaru1' : 'Siswa123',
-  )
+  const [oldPassword, setOldPassword] = useState('')
   const [nextPassword, setNextPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
