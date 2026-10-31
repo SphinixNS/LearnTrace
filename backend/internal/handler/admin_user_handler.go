@@ -177,6 +177,63 @@ func handleUpdateUserError(c *gin.Context, err error) {
 	}
 }
 
+// UpdateStatus menangani PATCH /api/v1/admin/users/:id/status.
+//
+// Body: {"is_active": true|false}. Akun tidak dihapus, hanya dinonaktifkan.
+func (h *AdminUserHandler) UpdateStatus(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id < 1 {
+		response.Error(c, http.StatusBadRequest, "ID pengguna tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	var req service.UpdateUserStatusRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Format permintaan tidak valid: isi is_active dengan true atau false", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.adminUserService.UpdateUserStatus(id, req)
+	if err != nil {
+		if errors.Is(err, service.ErrUserNotFound) {
+			response.Error(c, http.StatusNotFound, err.Error(), "USER_NOT_FOUND")
+			return
+		}
+		if isUserValidationError(err) {
+			response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+			return
+		}
+
+		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Status pengguna berhasil diperbarui", result)
+}
+
+// ResetPassword menangani POST /api/v1/admin/users/:id/reset-password.
+//
+// Tanpa body. Jawaban berisi password sementara yang hanya tampil sekali.
+func (h *AdminUserHandler) ResetPassword(c *gin.Context) {
+	id, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || id < 1 {
+		response.Error(c, http.StatusBadRequest, "ID pengguna tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.adminUserService.ResetPassword(id)
+	if err != nil {
+		if errors.Is(err, service.ErrUserNotFound) {
+			response.Error(c, http.StatusNotFound, err.Error(), "USER_NOT_FOUND")
+			return
+		}
+		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Password berhasil direset", result)
+}
+
 // isUserValidationError mengumpulkan semua error isian yang jawabannya
 // VALIDATION_ERROR, supaya daftarnya tidak ditulis berulang di tiap handler.
 func isUserValidationError(err error) bool {
@@ -188,7 +245,8 @@ func isUserValidationError(err error) bool {
 		errors.Is(err, service.ErrRoleRequired) ||
 		errors.Is(err, service.ErrClassNotFound) ||
 		errors.Is(err, service.ErrSubjectNotFound) ||
-		errors.Is(err, service.ErrTeacherSubjectInUse)
+		errors.Is(err, service.ErrTeacherSubjectInUse) ||
+		errors.Is(err, service.ErrStatusRequired)
 }
 
 // parseListUsersQuery membaca query string menjadi ListUsersQuery.

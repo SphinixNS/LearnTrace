@@ -40,6 +40,13 @@ type mockAdminUserRepoForHandler struct {
 	updateErr         error
 	lastUpdateID      int64
 	lastUpdateData    repository.UpdateUserData
+	statusUpdatedUser *model.User
+	statusErr         error
+	lastStatusID      int64
+	lastStatusValue   bool
+	resetErr          error
+	lastResetID       int64
+	lastResetHash     string
 }
 
 func (m *mockAdminUserRepoForHandler) ListClasses() ([]model.Class, error) {
@@ -130,6 +137,24 @@ func (m *mockAdminUserRepoForHandler) UpdateUser(id int64, data repository.Updat
 	return &model.User{ID: id, Email: data.Email, Role: data.Role, IsActive: true}, nil
 }
 
+func (m *mockAdminUserRepoForHandler) UpdateUserStatus(id int64, isActive bool) (*model.User, error) {
+	m.lastStatusID = id
+	m.lastStatusValue = isActive
+	if m.statusErr != nil {
+		return nil, m.statusErr
+	}
+	if m.statusUpdatedUser != nil {
+		return m.statusUpdatedUser, nil
+	}
+	return &model.User{ID: id, IsActive: isActive}, nil
+}
+
+func (m *mockAdminUserRepoForHandler) ResetUserPassword(id int64, passwordHash string) error {
+	m.lastResetID = id
+	m.lastResetHash = passwordHash
+	return m.resetErr
+}
+
 // setupAdminUserHandlerTest memasang handler pada router kosong.
 // Middleware auth/role tidak ikut dipasang; pengecekannya dites lewat Bruno.
 func setupAdminUserHandlerTest(repo *mockAdminUserRepoForHandler) *gin.Engine {
@@ -144,6 +169,8 @@ func setupAdminUserHandlerTest(repo *mockAdminUserRepoForHandler) *gin.Engine {
 	r.GET("/api/v1/admin/users/:id", adminUserHandler.GetByID)
 	r.POST("/api/v1/admin/users", adminUserHandler.Create)
 	r.PUT("/api/v1/admin/users/:id", adminUserHandler.Update)
+	r.PATCH("/api/v1/admin/users/:id/status", adminUserHandler.UpdateStatus)
+	r.POST("/api/v1/admin/users/:id/reset-password", adminUserHandler.ResetPassword)
 	return r
 }
 
@@ -871,4 +898,194 @@ func TestAdminUserHandler_Update_ErrorMapping(t *testing.T) {
 // ptrUserHandler mengembalikan pointer ke salinan user untuk tes handler.
 func ptrUserHandler(u model.User) *model.User {
 	return &u
+}
+
+// patchStatus mengirim body JSON ke PATCH /api/v1/admin/users/:id/status.
+func patchStatus(r *gin.Engine, path, body string) *httptest.ResponseRecorder {
+	req, _ := http.NewRequest(http.MethodPatch, path, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+	return w
+}
+
+func TestAdminUserHandler_UpdateStatus_Success(t *testing.T) {
+	existing := sampleStudentUser()
+	repo := &mockAdminUserRepoForHandler{
+		userByID: &existing,
+		statusUpdatedUser: &model.User{
+			ID:       3,
+			Email:    "siswa@learntrace.test",
+			Role:     "student",
+			IsActive: false,
+			Student:  existing.Student,
+		},
+	}
+	r := setupAdminUserHandlerTest(repo)
+
+	w := patchStatus(r, "/api/v1/admin/users/3/status", `{"is_active":false}`)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi HTTP 200, didapat %d. Body: %s", w.Code, w.Body.String())
+	}
+
+	var resp struct {
+		Success bool                 `json:"success"`
+		Data    service.UserListItem `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("Gagal unmarshal response: %v", err)
+	}
+
+	if !resp.Success {
+		t.Errorf("Ekspektasi success=true")
+	}
+	if resp.Data.IsActive {
+		t.Errorf("Ekspektasi is_active=false, didapat true")
+	}
+	if repo.lastStatusID != 3 || repo.lastStatusValue != false {
+		t.Errorf("Data yang dikirim ke repository tidak sesuai: id=%d value=%v", repo.lastStatusID, repo.lastStatusValue)
+	}
+}
+
+func TestAdminUserHandler_UpdateStatus_ErrorMapping(t *testing.T) {
+	tests := []struct {
+		name       string
+		path       string
+		body       string
+		repo       *mockAdminUserRepoForHandler
+		wantStatus int
+		wantCode   string
+	}{
+		{
+			name:       "is_active tidak dikirim",
+			path:       "/api/v1/admin/users/3/status",
+			body:       `{}`,
+			repo:       &mockAdminUserRepoForHandler{userByID: ptrUserHandler(sampleStudentUser())},
+			wantStatus: http.StatusBadRequest,
+			wantCode:   "VALIDATION_ERROR",
+		},
+		{
+			name:       "json rusak",
+			path:       "/api/v1/admin/users/3/status",
+			body:       `{"is_active":`,
+			repo:       &mockAdminUserRepoForHandler{},
+			wantStatus: http.StatusBadRequest,
+			wantCode:   "VALIDATION_ERROR",
+		},
+		{
+			name:       "ID bukan angka",
+			path:       "/api/v1/admin/users/abc/status",
+			body:       `{"is_active":false}`,
+			repo:       &mockAdminUserRepoForHandler{},
+			wantStatus: http.StatusBadRequest,
+			wantCode:   "VALIDATION_ERROR",
+		},
+		{
+			name:       "pengguna tidak ada",
+			path:       "/api/v1/admin/users/99/status",
+			body:       `{"is_active":false}`,
+			repo:       &mockAdminUserRepoForHandler{},
+			wantStatus: http.StatusNotFound,
+			wantCode:   "USER_NOT_FOUND",
+		},
+		{
+			name: "akun admin disembunyikan",
+			path: "/api/v1/admin/users/1/status",
+			body: `{"is_active":false}`,
+			repo: &mockAdminUserRepoForHandler{userByID: ptrUserHandler(model.User{
+				ID: 1, Email: "admin@learntrace.test", Role: "admin", IsActive: true,
+				Admin: &model.Admin{ID: 1, UserID: 1, Name: "Administrator"},
+			})},
+			wantStatus: http.StatusNotFound,
+			wantCode:   "USER_NOT_FOUND",
+		},
+		{
+			name:       "database error",
+			path:       "/api/v1/admin/users/3/status",
+			body:       `{"is_active":false}`,
+			repo:       &mockAdminUserRepoForHandler{err: errors.New("koneksi database putus")},
+			wantStatus: http.StatusInternalServerError,
+			wantCode:   "INTERNAL_SERVER_ERROR",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := setupAdminUserHandlerTest(tt.repo)
+
+			w := patchStatus(r, tt.path, tt.body)
+			if w.Code != tt.wantStatus {
+				t.Fatalf("Ekspektasi HTTP %d, didapat %d. Body: %s", tt.wantStatus, w.Code, w.Body.String())
+			}
+
+			var resp response.Response
+			_ = json.Unmarshal(w.Body.Bytes(), &resp)
+			if resp.Error != tt.wantCode {
+				t.Errorf("Ekspektasi error code %s, didapat %v", tt.wantCode, resp.Error)
+			}
+		})
+	}
+}
+
+func TestAdminUserHandler_ResetPassword_Success(t *testing.T) {
+	repo := &mockAdminUserRepoForHandler{
+		userByID: ptrUserHandler(model.User{ID: 3, Email: "siswa@learntrace.test", Role: "student", IsActive: true}),
+	}
+	r := setupAdminUserHandlerTest(repo)
+
+	req, _ := http.NewRequest(http.MethodPost, "/api/v1/admin/users/3/reset-password", nil)
+	w := httptest.NewRecorder()
+	r.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi status 200, didapat %d: %s", w.Code, w.Body.String())
+	}
+
+	var resp struct {
+		Success bool                           `json:"success"`
+		Data    service.ResetPasswordResponse `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("Gagal unmarshal response: %v", err)
+	}
+	if !resp.Success || resp.Data.TemporaryPassword == "" || !resp.Data.MustChangePassword {
+		t.Errorf("Respons tidak sesuai: %+v", resp)
+	}
+	if repo.lastResetID != 3 || repo.lastResetHash == "" {
+		t.Errorf("Repository tidak dipanggil dengan benar: id=%d", repo.lastResetID)
+	}
+}
+
+func TestAdminUserHandler_ResetPassword_Errors(t *testing.T) {
+	tests := []struct {
+		name     string
+		path     string
+		repo     *mockAdminUserRepoForHandler
+		wantCode string
+		wantHTTP int
+	}{
+		{"ID bukan angka", "/api/v1/admin/users/abc/reset-password", &mockAdminUserRepoForHandler{}, "VALIDATION_ERROR", http.StatusBadRequest},
+		{"pengguna tidak ada", "/api/v1/admin/users/99/reset-password", &mockAdminUserRepoForHandler{}, "USER_NOT_FOUND", http.StatusNotFound},
+		{"akun admin disembunyikan", "/api/v1/admin/users/1/reset-password", &mockAdminUserRepoForHandler{userByID: ptrUserHandler(model.User{ID: 1, Role: "admin"})}, "USER_NOT_FOUND", http.StatusNotFound},
+		{"database error", "/api/v1/admin/users/3/reset-password", &mockAdminUserRepoForHandler{err: errors.New("db putus")}, "INTERNAL_SERVER_ERROR", http.StatusInternalServerError},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := setupAdminUserHandlerTest(tt.repo)
+			req, _ := http.NewRequest(http.MethodPost, tt.path, nil)
+			w := httptest.NewRecorder()
+			r.ServeHTTP(w, req)
+
+			if w.Code != tt.wantHTTP {
+				t.Fatalf("Ekspektasi status %d, didapat %d", tt.wantHTTP, w.Code)
+			}
+			var resp response.Response
+			_ = json.Unmarshal(w.Body.Bytes(), &resp)
+			if resp.Error != tt.wantCode {
+				t.Errorf("Ekspektasi error code %s, didapat %v", tt.wantCode, resp.Error)
+			}
+		})
+	}
 }
