@@ -2,6 +2,7 @@ package middleware_test
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -153,7 +154,7 @@ func TestRole_Authorization(t *testing.T) {
 	}{
 		// Admin
 		{"Admin akses Admin Dashboard", "/api/v1/protected/admin/dashboard", adminToken, http.StatusOK},
-		{"Admin akses Teacher Dashboard (diizinkan)", "/api/v1/protected/teacher/dashboard", adminToken, http.StatusOK},
+		{"Admin akses Teacher Dashboard (ditolak)", "/api/v1/protected/teacher/dashboard", adminToken, http.StatusForbidden},
 		{"Admin akses Student Dashboard (khusus siswa)", "/api/v1/protected/student/dashboard", adminToken, http.StatusForbidden},
 
 		// Teacher
@@ -200,6 +201,57 @@ func TestRole_Authorization(t *testing.T) {
 				}
 				if resp.Message == "" {
 					t.Errorf("Respons gagal harus menyertakan message")
+				}
+			}
+		})
+	}
+}
+
+func TestAuth_ActiveAccountCheck(t *testing.T) {
+	const secret = "test-jwt-secret-xyz"
+
+	app := gin.New()
+	app.Use(middleware.Authenticate(secret, func(userID int64) (bool, error) {
+		switch userID {
+		case 2:
+			return false, nil
+		case 3:
+			return false, errors.New("koneksi database putus")
+		default:
+			return true, nil
+		}
+	}))
+	app.GET("/test", func(c *gin.Context) {
+		c.Status(http.StatusOK)
+	})
+
+	tests := []struct {
+		name       string
+		userID     int64
+		wantStatus int
+		wantError  string
+	}{
+		{"akun aktif", 1, http.StatusOK, ""},
+		{"akun nonaktif", 2, http.StatusForbidden, "ACCOUNT_INACTIVE"},
+		{"gagal cek database", 3, http.StatusInternalServerError, "INTERNAL_SERVER_ERROR"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			token, _ := jwt.GenerateToken(tt.userID, "user@test.com", "student", secret, time.Hour)
+			req, _ := http.NewRequest(http.MethodGet, "/test", nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			w := httptest.NewRecorder()
+			app.ServeHTTP(w, req)
+
+			if w.Code != tt.wantStatus {
+				t.Fatalf("Ekspektasi HTTP %d, didapat %d. Body: %s", tt.wantStatus, w.Code, w.Body.String())
+			}
+			if tt.wantError != "" {
+				var resp response.Response
+				_ = json.Unmarshal(w.Body.Bytes(), &resp)
+				if resp.Error != tt.wantError {
+					t.Errorf("Ekspektasi error %s, didapat %v", tt.wantError, resp.Error)
 				}
 			}
 		})
