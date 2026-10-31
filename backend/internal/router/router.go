@@ -74,6 +74,7 @@ func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, admin
 			admin.Use(middleware.Authenticate(cfg.JWTSecret), middleware.RequireRoles("admin"))
 			{
 				admin.GET("/user-options", adminUserHandler.UserOptions)
+				admin.GET("/users", adminUserHandler.List)
 			}
 		}
 

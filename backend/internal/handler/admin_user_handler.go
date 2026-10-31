@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
+	"strconv"
 
 	"backend/internal/response"
 	"backend/internal/service"
@@ -29,4 +31,61 @@ func (h *AdminUserHandler) UserOptions(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Pilihan form pengguna berhasil diambil", result)
+}
+
+// List menangani GET /api/v1/admin/users.
+//
+// Parameter opsional: role, search, status, page, limit.
+// Nilai yang salah format ditolak sebagai VALIDATION_ERROR; filter yang tidak
+// dikenal (misalnya role=admin) juga ditolak oleh service.
+func (h *AdminUserHandler) List(c *gin.Context) {
+	query, err := parseListUsersQuery(c)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.adminUserService.ListUsers(query)
+	if err != nil {
+		if errors.Is(err, service.ErrInvalidRoleFilter) || errors.Is(err, service.ErrInvalidStatusFilter) {
+			response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+			return
+		}
+
+		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Daftar pengguna berhasil diambil", result)
+}
+
+// parseListUsersQuery membaca query string menjadi ListUsersQuery.
+// Nilai default dipasang di sini (page=1, limit=10) agar service menerima
+// angka yang selalu masuk akal.
+func parseListUsersQuery(c *gin.Context) (service.ListUsersQuery, error) {
+	query := service.ListUsersQuery{
+		Role:   c.Query("role"),
+		Search: c.Query("search"),
+		Status: c.Query("status"),
+		Page:   1,
+		Limit:  10,
+	}
+
+	if raw := c.Query("page"); raw != "" {
+		page, err := strconv.Atoi(raw)
+		if err != nil {
+			return query, errors.New("parameter page harus berupa angka")
+		}
+		query.Page = page
+	}
+
+	if raw := c.Query("limit"); raw != "" {
+		limit, err := strconv.Atoi(raw)
+		if err != nil {
+			return query, errors.New("parameter limit harus berupa angka")
+		}
+		query.Limit = limit
+	}
+
+	return query, nil
 }
