@@ -251,10 +251,35 @@ export type AdminClassSubject = {
 export type AdminClassDetail = {
   id: number
   name: string
-  student_count: number
-  subject_count: number
   students: ClassMember[]
   subjects: AdminClassSubject[]
+}
+
+export type AdminSubjectOption = {
+  id: number
+  name: string
+}
+
+export type AdminTeacherOption = {
+  id: number
+  name: string
+  subject_id: number | null
+  subject_name: string | null
+  class_count: number
+}
+
+export type AdminTeacherOptions = {
+  teachers: AdminTeacherOption[]
+}
+
+export type AdminClassSubjectLink = {
+  id: number
+  class_id: number
+  class_name: string
+  subject_id: number
+  subject_name: string
+  teacher_id: number
+  teacher_name: string
 }
 
 export type TeacherAssignmentDetail = AssignmentDetail & {
