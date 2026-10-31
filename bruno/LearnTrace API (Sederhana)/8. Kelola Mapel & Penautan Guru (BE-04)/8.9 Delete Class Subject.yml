@@ -1,0 +1,48 @@
+info:
+  name: 8.9 Delete Class Subject
+  type: http
+  seq: 9
+
+http:
+  method: DELETE
+  url: http://localhost:8080/api/v1/admin/class-subjects/1
+  headers:
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** melepas penautan mata pelajaran dan guru dari suatu kelas (`ClassSubject`).
+
+  **Cara pakai:**
+  1. Jalankan `2.1 Login Admin`, salin nilai `data.token`.
+  2. Buka request ini, ganti `TEMPEL_TOKEN_DISINI` pada header `Authorization` dengan token admin.
+  3. Ganti angka `1` di ujung URL dengan ID penautan `ClassSubject` yang ingin dihapus (cek ID-nya lewat `8.7 Get Class Subjects`).
+  4. Klik **Send**.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Penautan mata pelajaran ke kelas berhasil dihapus"
+  }
+  ```
+
+  **Proteksi Integritas (`CLASS_SUBJECT_IN_USE`):**
+  Jika penautan kelas-mapel tersebut sudah pernah digunakan untuk membuat tugas (`Assignment`), permintaan penghapusan **wajib ditolak** dengan status **409 Conflict**. Penautan tidak boleh dihapus agar tugas dan riwayat pengerjaan siswa tidak menjadi yatim (orphan).
+
+  **Kalau gagal:**
+  - 400 `VALIDATION_ERROR` — ID penautan tidak valid (bukan angka positif).
+  - 401 `MISSING_TOKEN` — header `Authorization` belum diisi.
+  - 401 `INVALID_TOKEN` — token tidak sah.
+  - 403 `FORBIDDEN` — token bukan milik peran admin.
+  - 404 `CLASS_SUBJECT_NOT_FOUND` — penautan kelas-mapel dengan ID tersebut tidak ditemukan.
+  - 409 `CLASS_SUBJECT_IN_USE` — penautan tidak dapat dihapus karena masih memiliki tugas yang menempel.

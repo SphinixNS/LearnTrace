@@ -1,0 +1,48 @@
+info:
+  name: 8.5 Delete Subject
+  type: http
+  seq: 5
+
+http:
+  method: DELETE
+  url: http://localhost:8080/api/v1/admin/subjects/2
+  headers:
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menghapus mata pelajaran dari sistem. Mata pelajaran hanya boleh dihapus jika **tidak sedang dipakai** oleh guru atau kelas mana pun.
+
+  **Cara pakai:**
+  1. Jalankan `2.1 Login Admin`, salin nilai `data.token`.
+  2. Buka request ini, ganti `TEMPEL_TOKEN_DISINI` pada header `Authorization` dengan token admin.
+  3. Ganti angka `2` di ujung URL dengan ID mapel kosong yang ingin dihapus.
+  4. Klik **Send**.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Mata pelajaran berhasil dihapus"
+  }
+  ```
+
+  **Proteksi Integritas (`SUBJECT_IN_USE`):**
+  Jika mata pelajaran masih dipegang oleh setidaknya satu guru (`TeacherSubject`) atau masih ditautkan ke suatu kelas (`ClassSubject`), permintaan akan ditolak dengan status **409 Conflict** untuk menjaga integritas data.
+
+  **Kalau gagal:**
+  - 400 `VALIDATION_ERROR` — ID mata pelajaran tidak valid (bukan angka positif).
+  - 401 `MISSING_TOKEN` — header `Authorization` belum diisi.
+  - 401 `INVALID_TOKEN` — token tidak sah.
+  - 403 `FORBIDDEN` — token bukan milik peran admin.
+  - 404 `SUBJECT_NOT_FOUND` — mata pelajaran dengan ID tersebut tidak ditemukan.
+  - 409 `SUBJECT_IN_USE` — mata pelajaran masih digunakan oleh guru atau kelas.

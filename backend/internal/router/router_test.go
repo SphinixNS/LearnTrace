@@ -65,8 +65,11 @@ func TestAdminEndpoints_RoleGuard(t *testing.T) {
 	dummyAdminRepo := &dummyAdminUserRepo{}
 	adminUserSvc := service.NewAdminUserService(dummyAdminRepo)
 	adminUserHandler := handler.NewAdminUserHandler(adminUserSvc)
+	dummySubjectRepo := &dummyAdminSubjectRepo{}
+	adminSubjectSvc := service.NewAdminSubjectService(dummySubjectRepo)
+	adminSubjectHandler := handler.NewAdminSubjectHandler(adminSubjectSvc)
 
-	r := router.NewWithHandlers(cfg, nil, adminUserHandler, authStateChecker)
+	r := router.NewWithHandlers(cfg, nil, adminUserHandler, adminSubjectHandler, authStateChecker)
 
 	adminToken, err := jwt.GenerateToken(1, "admin@test.com", "admin", jwt.PasswordFingerprint(validHash), secret, time.Hour)
 	if err != nil {
@@ -102,6 +105,15 @@ func TestAdminEndpoints_RoleGuard(t *testing.T) {
 		{http.MethodPost, "/api/v1/admin/users/1/reset-password"},
 		{http.MethodGet, "/api/v1/admin/users/1/subject-change"},
 		{http.MethodPost, "/api/v1/admin/users/1/subject-change"},
+		{http.MethodGet, "/api/v1/admin/subjects"},
+		{http.MethodPost, "/api/v1/admin/subjects"},
+		{http.MethodGet, "/api/v1/admin/subjects/1"},
+		{http.MethodPut, "/api/v1/admin/subjects/1"},
+		{http.MethodDelete, "/api/v1/admin/subjects/1"},
+		{http.MethodGet, "/api/v1/admin/teachers/options"},
+		{http.MethodGet, "/api/v1/admin/class-subjects"},
+		{http.MethodPost, "/api/v1/admin/class-subjects"},
+		{http.MethodDelete, "/api/v1/admin/class-subjects/1"},
 	}
 
 	for _, ep := range adminEndpoints {
@@ -407,6 +419,39 @@ func (d *dummyAdminUserRepo) ListReplacementTeachers(subjectID, excludeTeacherID
 	return nil, nil
 }
 func (d *dummyAdminUserRepo) ChangeTeacherSubject(teacherID, subjectID int64, handovers []repository.SubjectHandover) error {
+	return nil
+}
+
+type dummyAdminSubjectRepo struct{}
+
+func (d *dummyAdminSubjectRepo) ListSubjects(filter repository.SubjectFilter) ([]repository.SubjectItem, int64, error) {
+	return []repository.SubjectItem{}, 0, nil
+}
+func (d *dummyAdminSubjectRepo) GetSubjectByID(id int64) (*repository.SubjectDetail, error) {
+	return &repository.SubjectDetail{ID: id, Name: "Subject", Teachers: []repository.SubjectTeacherItem{}}, nil
+}
+func (d *dummyAdminSubjectRepo) FindSubjectByName(name string) (*model.Subject, error) {
+	return nil, nil
+}
+func (d *dummyAdminSubjectRepo) CreateSubject(name string) (*repository.SubjectItem, error) {
+	return &repository.SubjectItem{ID: 1, Name: name}, nil
+}
+func (d *dummyAdminSubjectRepo) UpdateSubject(id int64, name string) (*repository.SubjectItem, error) {
+	return &repository.SubjectItem{ID: id, Name: name}, nil
+}
+func (d *dummyAdminSubjectRepo) DeleteSubject(id int64) error {
+	return nil
+}
+func (d *dummyAdminSubjectRepo) ListTeacherOptions() ([]repository.TeacherOptionItem, error) {
+	return []repository.TeacherOptionItem{}, nil
+}
+func (d *dummyAdminSubjectRepo) ListClassSubjects(filter repository.ClassSubjectFilter) ([]repository.ClassSubjectItem, int64, error) {
+	return []repository.ClassSubjectItem{}, 0, nil
+}
+func (d *dummyAdminSubjectRepo) CreateClassSubject(classID, subjectID, teacherID int64) (*repository.ClassSubjectItem, error) {
+	return &repository.ClassSubjectItem{ID: 1, ClassID: classID, SubjectID: subjectID, TeacherID: teacherID}, nil
+}
+func (d *dummyAdminSubjectRepo) DeleteClassSubject(id int64) error {
 	return nil
 }
 
