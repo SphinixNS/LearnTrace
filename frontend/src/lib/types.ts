@@ -38,6 +38,52 @@ export type User = {
 
 export type UserSummary = Pick<User, 'id' | 'name' | 'email' | 'role' | 'is_active'>
 
+export type AdminUserRole = 'teacher' | 'student'
+
+export type AdminUserListItem = {
+  id: number
+  name: string
+  email: string
+  role: AdminUserRole
+  is_active: boolean
+  must_change_password: boolean
+  class_id: number | null
+  class_name: string | null
+  subject_id: number | null
+  subject_name: string | null
+}
+
+export type AdminUserOption = {
+  id: number
+  name: string
+}
+
+export type AdminUserOptions = {
+  classes: AdminUserOption[]
+  subjects: AdminUserOption[]
+}
+
+export type CreateAdminUserInput = {
+  name: string
+  email: string
+  password: string
+  role: AdminUserRole
+  class_id: number | null
+  subject_id: number | null
+}
+
+export type UpdateAdminUserInput = {
+  name: string
+  email: string
+  class_id: number | null
+  subject_id: number | null
+}
+
+export type ResetAdminPasswordResponse = {
+  temporary_password: string
+  must_change_password: boolean
+}
+
 export type ClassRoom = {
   id: number
   name: string
