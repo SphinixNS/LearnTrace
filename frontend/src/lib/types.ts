@@ -471,8 +471,20 @@ export type AdminDashboardData = {
   total_subjects: number
   active_users: number
   inactive_users: number
-  warnings: string[]
-  recent_users: UserSummary[]
+  warnings: AdminDashboardWarning[]
+  recent_users: AdminRecentUser[]
+}
+
+export type AdminDashboardWarning = {
+  code: 'STUDENTS_WITHOUT_CLASS' | 'TEACHERS_WITHOUT_SUBJECT' | 'CLASSES_WITHOUT_SUBJECT' | string
+  message: string
+}
+
+export type AdminRecentUser = {
+  id: number
+  name: string
+  role: Role
+  created_at: ApiDate
 }
 
 export type TeacherDashboardDeadline = {

@@ -334,6 +334,12 @@
 - Angka dashboard berubah setelah data ditambah.
 - `npm run build` dan `npm run lint` lulus.
 
+**Catatan implementasi (FE-08):**
+- Daftar mapel memakai pencarian/paginasi API; tambah, ubah, dan hapus memanggil endpoint BE-04. Konflik `SUBJECT_IN_USE` ditampilkan dengan pesan khusus.
+- Dashboard memakai `GET /admin/dashboard`, menampilkan total pengguna/guru/siswa/kelas/mapel, warning dengan `code` dan `message`, serta maksimal 5 akun terbaru. Dashboard tidak meminta data pengerjaan/jawaban siswa.
+- Backend BE-06 kini menyediakan endpoint dashboard DB-backed. `warnings[]` berbentuk objek `{code,message}` sesuai §6; kode warning yang didukung `STUDENTS_WITHOUT_CLASS`, `TEACHERS_WITHOUT_SUBJECT`, dan `CLASSES_WITHOUT_SUBJECT`.
+- Tidak ada perubahan bentuk request API mapel; `warnings[]` mengikuti bentuk objek yang telah ditetapkan kontrak BE-06, bukan string.
+
 ---
 
 ### FE-09 — Dashboard dan Kelas Guru
