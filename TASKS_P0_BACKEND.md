@@ -299,6 +299,8 @@
 - Angka dihitung dari database, bukan dikirim dari frontend.
 - Jangan menampilkan data pengerjaan siswa di dashboard admin.
 
+**Catatan implementasi:** Endpoint tersedia sebagai `GET /api/v1/admin/dashboard` dan terdaftar pada router produksi. `warnings[]` dikembalikan sebagai objek `{code,message}` dengan kode `STUDENTS_WITHOUT_CLASS`, `TEACHERS_WITHOUT_SUBJECT`, atau `CLASSES_WITHOUT_SUBJECT`; `recent_users[]` berisi maksimal lima akun dari waktu pembuatan terbaru. Tidak ada jawaban/event siswa yang dibaca.
+
 **Cara memastikan selesai:**
 - Angka bertambah setelah admin menambah pengguna/kelas/mapel.
 - Peringatan muncul saat ada siswa tanpa kelas.
