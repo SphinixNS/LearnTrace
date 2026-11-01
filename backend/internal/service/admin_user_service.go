@@ -95,6 +95,7 @@ type ListUsersQuery struct {
 // 0 atau "") saat data tidak relevan.
 type UserListItem struct {
 	ID                 int64   `json:"id"`
+	StudentID          *int64  `json:"student_id"`
 	Name               string  `json:"name"`
 	Email              string  `json:"email"`
 	Role               string  `json:"role"`
@@ -820,6 +821,14 @@ func toUserListItem(user *model.User) UserListItem {
 		Role:               user.Role,
 		IsActive:           user.IsActive,
 		MustChangePassword: user.MustChangePassword,
+	}
+
+	// ID profil Student berbeda dari ID akun User. Endpoint keanggotaan kelas
+	// memakai ID profil, jadi ID itu ikut dikirim agar frontend tidak salah
+	// mengirim ID akun.
+	if user.Student != nil {
+		studentID := user.Student.ID
+		item.StudentID = &studentID
 	}
 
 	if user.Student != nil && len(user.Student.ClassStudents) > 0 {
