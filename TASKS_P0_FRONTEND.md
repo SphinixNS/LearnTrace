@@ -293,7 +293,8 @@
 - `npm run build` dan `npm run lint` lulus.
 
 **Catatan implementasi (FE-07):**
-- Tidak ada perubahan bentuk API. Halaman memakai kesembilan alamat di atas sesuai panduan §3.
+- Tidak ada perubahan bentuk API yang merusak. Halaman memakai kesembilan alamat di atas sesuai panduan §3.
+- `GET /admin/users` kini juga mengirim `student_id` (ID profil `Student`). Endpoint keanggotaan kelas memakai ID profil ini, bukan `id` akun `User`, sehingga tombol pindah tidak lagi berakhir dengan `STUDENT_NOT_FOUND`. Field ini hanya tambahan; `id` tetap ID akun untuk halaman Pengguna.
 - Konfirmasi pemindahan memakai `class_id`/`class_name` dari daftar siswa; bila data itu sudah tidak cocok, balasan `STUDENT_ALREADY_HAS_CLASS` tetap memunculkan konfirmasi yang sama sebelum mengirim `move: true`.
 - Pilihan guru disaring di layar dari `subject_id` pada `/admin/teachers/options`, dan server tetap menolak dengan `TEACHER_SUBJECT_MISMATCH` sebagai pengaman.
 - Impor CSV keanggotaan dihapus dari halaman ini karena di luar P0 (§2.2); halaman tidak lagi memakai `frontend/src/app/data.ts`.

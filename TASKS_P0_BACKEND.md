@@ -94,7 +94,7 @@
 
 | No | Jenis | Alamat | Akses | Isi permintaan | Isi jawaban |
 |---|---|---|---|---|---|
-| 1 | GET | `/api/v1/admin/users` | Admin | Parameter opsional: `role` (`teacher`/`student`), `search` (nama/email), `status` (`active`/`inactive`), `page`, `limit` | `data.items[]` berisi `id`, `name`, `email`, `role`, `is_active`, `must_change_password`, `class_id`, `class_name`, `subject_id`, `subject_name`; ditambah `data.total`, `data.page`, `data.limit` |
+| 1 | GET | `/api/v1/admin/users` | Admin | Parameter opsional: `role` (`teacher`/`student`), `search` (nama/email), `status` (`active`/`inactive`), `page`, `limit` | `data.items[]` berisi `id`, `student_id` (ID profil siswa; `null` untuk guru), `name`, `email`, `role`, `is_active`, `must_change_password`, `class_id`, `class_name`, `subject_id`, `subject_name`; ditambah `data.total`, `data.page`, `data.limit` |
 | 2 | GET | `/api/v1/admin/users/:id` | Admin | Tidak ada | Satu data pengguna dengan field yang sama seperti daftar |
 | 3 | GET | `/api/v1/admin/user-options` | Admin | Tidak ada | `data.classes[]` (`id`, `name`) dan `data.subjects[]` (`id`, `name`) untuk mengisi pilihan di form |
 | 4 | POST | `/api/v1/admin/users` | Admin | `name`, `email`, `password`, `role`; tambah `class_id` jika siswa, atau `subject_id` jika guru | Data pengguna yang baru dibuat |

@@ -132,12 +132,17 @@ function AddStudentModal({
       return
     }
 
+    if (selectedStudent.student_id == null) {
+      setError('Data profil siswa tidak lengkap. Muat ulang daftar siswa.')
+      return
+    }
+
     setSubmitting(true)
     setError('')
 
     try {
       await api.post(endpoints.admin.classStudents(classId), {
-        student_id: selectedStudent.id,
+        student_id: selectedStudent.student_id,
         move,
       })
       onSaved(selectedStudent.name, move)
@@ -258,12 +263,15 @@ function AddStudentModal({
               <option value="">Pilih siswa</option>
               {students.data.items.map((student) => (
                 <option
-                  disabled={student.class_id === classId}
+                  disabled={
+                    student.class_id === classId || student.student_id == null
+                  }
                   key={student.id}
                   value={student.id}
                 >
                   {student.name} · {student.class_name ?? 'Belum ada kelas'}
                   {student.class_id === classId ? ' (sudah di kelas ini)' : ''}
+                  {student.student_id == null ? ' (profil tidak lengkap)' : ''}
                 </option>
               ))}
             </select>
