@@ -9,34 +9,83 @@ request:
 docs: |-
   # 3. Guru
 
-  ## Status: endpoint fitur guru belum dibuat
+  Folder ini berisi endpoint untuk **Dashboard Guru** dan **Kelas Guru** (BE-07). Endpoint tugas, monitoring, penilaian, dan ekspor (BE-08 sampai BE-18) belum tersedia.
 
-  Task backend guru (**BE-07** kelas & dashboard guru, lalu BE-08 sampai BE-18) **belum dikerjakan**. Saat ini backend hanya punya satu route guru warisan fondasi:
+  ## Endpoint yang tersedia
 
-  | Method | Alamat | Isi |
+  | No | Method | Alamat | Kegunaan | Folder |
+  |---|---|---|---|---|
+  | 1 | GET | `/api/v1/teacher/dashboard` | ringkasan dashboard guru | 3.1 Dashboard |
+  | 2 | GET | `/api/v1/teacher/classes` | daftar kelas yang diajar | 3.2 Kelas |
+  | 3 | GET | `/api/v1/teacher/classes/:id` | detail satu kelas: siswa, mapel, tugas | 3.2 Kelas |
+
+  Semua endpoint **hanya bisa diakses peran guru**. Token admin/siswa dijawab `403 FORBIDDEN`.
+
+  ## Dashboard Guru
+
+  `GET /api/v1/teacher/dashboard` mengembalikan:
+
+  | Field | Arti |
+  |---|---|
+  | `class_count` | jumlah kelas yang diajar guru |
+  | `assignment_count` | jumlah tugas yang dibuat guru |
+  | `submitted_count` | jumlah pengerjaan yang sudah dikumpulkan |
+  | `graded_count` | jumlah pengerjaan yang sudah dinilai |
+  | `pending_review_count` | jumlah pengerjaan menunggu penilaian |
+  | `nearest_deadlines[]` | maksimal 5 tugas terdekat |
+
+  Angka dihitung **hanya untuk guru yang login**, bukan seluruh sistem.
+
+  ## Daftar Kelas
+
+  `GET /api/v1/teacher/classes` mengembalikan `items[]` berisi:
+
+  ```json
+  {
+    "id": 1,
+    "name": "XII RPL 1",
+    "subject_id": 1,
+    "subject_name": "Pemrograman Web",
+    "student_count": 15,
+    "assignment_count": 3
+  }
+  ```
+
+  Satu guru bisa mengajar beberapa kelas, tetapi **hanya satu mapel** (aturan P0). Kalau satu guru mengajar dua mapel berbeda, sistem menolak saat admin mencoba menautkan mapel kedua (`TEACHER_SUBJECT_MISMATCH`).
+
+  ## Detail Kelas
+
+  `GET /api/v1/teacher/classes/:id` mengembalikan:
+
+  - `subjects[]`: mapel yang diajar guru di kelas ini (biasanya satu)
+  - `students[]`: daftar siswa kelas
+  - `assignments[]`: daftar tugas guru untuk kelas ini
+
+  Guru **hanya bisa membuka kelas yang diajarnya**. Membuka kelas lain dijawab `403 FORBIDDEN` dengan pesan "Anda tidak mengajar kelas ini".
+
+  ## Kondisi gagal umum
+
+  | HTTP | Kode | Penyebab |
   |---|---|---|
-  | GET | `/api/v1/protected/teacher/dashboard` | placeholder, hanya membalas `role: teacher` |
+  | 401 | `MISSING_TOKEN` / `INVALID_TOKEN` / `TOKEN_EXPIRED` / `SESSION_REVOKED` | token tidak ada atau tidak sah |
+  | 403 | `ACCOUNT_INACTIVE` | akun guru dinonaktifkan admin |
+  | 403 | `FORBIDDEN` | token admin/siswa dipakai ke route guru, atau guru membuka kelas yang bukan miliknya |
+  | 404 | `CLASS_NOT_FOUND` | ID kelas tidak ada |
+  | 500 | `INTERNAL_SERVER_ERROR` | query database gagal |
 
-  Route itu **bukan** dashboard guru sebenarnya. Bentuk respons yang diwajibkan task (`class_count`, `assignment_count`, `submitted_count`, `graded_count`, `pending_review_count`, `nearest_deadlines[]`) belum ada.
+  Akun guru tanpa profil `Teacher` (data korup) dijawab `403 FORBIDDEN` dengan pesan "Profil guru tidak ditemukan".
 
-  ## Yang sudah siap di frontend tetapi belum punya API
+  ## Endpoint yang belum tersedia
 
-  | Halaman | Endpoint yang ditunggu | Folder masa depan |
+  | Halaman | Endpoint yang ditunggu | Task |
   |---|---|---|
-  | Dashboard Guru | `GET /api/v1/teacher/dashboard` | 3.1 |
-  | Kelas | `GET /api/v1/teacher/classes` | 3.2 |
-  | Detail Kelas | `GET /api/v1/teacher/classes/:id` | 3.2 |
-  | Tugas | `GET/POST /api/v1/teacher/assignments` | 3.3 |
-  | Detail/ubah/terbit/tutup tugas | `/api/v1/teacher/assignments/:id` + `/publish` + `/close` | 3.3 |
-  | Monitoring | `GET /api/v1/teacher/assignments/:id/submissions` | 3.4 |
-  | Tinjau jawaban, replay, linimasa | `/api/v1/teacher/submissions/:id` + `/replay` + `/timeline` | 3.4 |
-  | Penilaian | `PUT /api/v1/teacher/submissions/:id/grade`, `POST .../auto-grade` | 3.5 |
-  | Ekspor CSV | `GET /api/v1/teacher/assignments/:id/export.csv` | 3.5 |
+  | Tugas | `GET/POST /api/v1/teacher/assignments` | BE-08 |
+  | Detail/ubah/terbit/tutup tugas | `/api/v1/teacher/assignments/:id` + `/publish` + `/close` | BE-08 |
+  | Monitoring | `GET /api/v1/teacher/assignments/:id/submissions` | BE-09 |
+  | Tinjau jawaban, replay, linimasa | `/api/v1/teacher/submissions/:id` + `/replay` + `/timeline` | BE-09 |
+  | Penilaian | `PUT /api/v1/teacher/submissions/:id/grade`, `POST .../auto-grade` | BE-09 |
+  | Ekspor CSV | `GET /api/v1/teacher/assignments/:id/export.csv` | BE-09 |
 
-  Karena itu halaman kelas dan dashboard guru di frontend saat ini akan gagal memuat data meski login guru berhasil. Ini kondisi yang memang belum selesai, bukan bug konfigurasi Bruno.
+  ## Placeholder lama (deprecated)
 
-  ## Catatan penting
-
-  - Token guru tetap berguna sekarang untuk menguji `1.2 Profil Saya - Guru` dan untuk membuktikan penolakan pada route admin (`2.2.15`).
-  - Admin **tidak boleh** membuka halaman guru. Penolakannya bisa dicoba lewat `3.2`.
-  - Folder ini akan diisi request baru ketika BE-07 selesai; template folder dan variabel `guruToken` sudah disiapkan agar penambahannya tidak perlu mengubah environment.
+  Route `/api/v1/protected/teacher/dashboard` masih ada untuk kompatibilitas, tetapi **tidak dipakai aplikasi**. Respons placeholder itu tidak memuat data sebenarnya (`class_count`, dll).

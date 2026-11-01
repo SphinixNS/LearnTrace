@@ -1,0 +1,51 @@
+info:
+  name: 3.1 Dashboard
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit
+
+docs: |-
+  # 3.1 Dashboard Guru
+
+  Satu endpoint untuk halaman **Dashboard Guru**: `GET /api/v1/teacher/dashboard`.
+
+  ## Isi respons
+
+  | Field | Arti |
+  |---|---|
+  | `class_count` | jumlah kelas yang diajar guru ini |
+  | `assignment_count` | jumlah tugas yang dibuat guru ini |
+  | `submitted_count` | jumlah pengerjaan yang sudah dikumpulkan siswa |
+  | `graded_count` | jumlah pengerjaan yang sudah dinilai |
+  | `pending_review_count` | jumlah pengerjaan menunggu penilaian (`submitted` tetapi belum `graded`) |
+  | `nearest_deadlines[]` | maksimal 5 tugas terdekat yang belum lewat deadline, urut `due_at` |
+
+  Semua angka dihitung **hanya untuk guru yang login**, bukan seluruh sistem. Guru yang baru dibuat dan belum punya tugas akan mendapat semua angka `0` dan `nearest_deadlines: []`.
+
+  ## Bentuk nearest_deadlines
+
+  Satu item berisi:
+
+  ```json
+  {
+    "assignment_id": 1,
+    "title": "Tugas HTML Dasar",
+    "class_name": "XII RPL 1",
+    "due_at": "2026-11-10T23:59:00Z"
+  }
+  ```
+
+  Tugas yang sudah lewat deadline (`due_at < now`) tidak muncul. Kalau guru punya lebih dari 5 tugas mendatang, hanya 5 terdekat yang dikirim.
+
+  ## Kondisi gagal
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 401 | `MISSING_TOKEN` / `INVALID_TOKEN` / `TOKEN_EXPIRED` / `SESSION_REVOKED` | token tidak ada atau tidak sah |
+  | 403 | `ACCOUNT_INACTIVE` | akun guru dinonaktifkan admin |
+  | 403 | `FORBIDDEN` | token admin/siswa dipakai ke route guru, atau profil Teacher tidak ada |
+  | 500 | `INTERNAL_SERVER_ERROR` | query database gagal |
+
+  Endpoint ini tidak pernah menjawab `404`. Guru tanpa kelas/tugas tetap mendapat respons `200` dengan angka nol.

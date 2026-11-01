@@ -1,0 +1,104 @@
+info:
+  name: 1. Ringkasan Dashboard
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/dashboard"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengambil ringkasan dashboard untuk guru yang login.
+
+  **Token:** `{{guruToken}}`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Ringkasan dashboard guru berhasil diambil",
+    "data": {
+      "class_count": 2,
+      "assignment_count": 5,
+      "submitted_count": 12,
+      "graded_count": 8,
+      "pending_review_count": 4,
+      "nearest_deadlines": [
+        {
+          "assignment_id": 3,
+          "title": "Tugas HTML Dasar",
+          "class_name": "XII RPL 1",
+          "due_at": "2026-11-05T23:59:00Z"
+        },
+        {
+          "assignment_id": 5,
+          "title": "Tugas CSS Layout",
+          "class_name": "XII RPL 2",
+          "due_at": "2026-11-08T23:59:00Z"
+        }
+      ]
+    }
+  }
+  ```
+
+  **Keterangan field:**
+
+  | Field | Arti |
+  |---|---|
+  | `class_count` | jumlah kelas yang diajar guru ini (dari `ClassSubject`) |
+  | `assignment_count` | jumlah tugas yang dibuat guru ini |
+  | `submitted_count` | jumlah submission dengan status `submitted` atau `graded` |
+  | `graded_count` | jumlah submission yang sudah diberi nilai |
+  | `pending_review_count` | `submitted_count - graded_count` (menunggu penilaian) |
+  | `nearest_deadlines` | maksimal 5 tugas terdekat yang belum lewat deadline |
+
+  **Tentang nearest_deadlines:**
+
+  - Hanya tugas dengan `due_at > now` yang muncul.
+  - Diurutkan `due_at ASC` (paling dekat di atas).
+  - Maksimal 5 baris; kalau guru punya 10 tugas mendatang, hanya 5 terdekat yang dikirim.
+  - Kalau tidak ada tugas mendatang, nilainya `[]` (bukan `null`).
+
+  **Guru baru tanpa data:**
+
+  Guru yang baru dibuat dan belum punya kelas/tugas mendapat:
+
+  ```json
+  {
+    "class_count": 0,
+    "assignment_count": 0,
+    "submitted_count": 0,
+    "graded_count": 0,
+    "pending_review_count": 0,
+    "nearest_deadlines": []
+  }
+  ```
+
+  Ini **bukan error**. Respons tetap `200 OK`.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 401 | `MISSING_TOKEN` / `INVALID_TOKEN` / `TOKEN_EXPIRED` / `SESSION_REVOKED` | `guruToken` belum diisi atau tidak sah |
+  | 403 | `ACCOUNT_INACTIVE` | akun guru dinonaktifkan admin |
+  | 403 | `FORBIDDEN` | token admin/siswa dipakai, atau profil Teacher tidak ada (data korup) |
+  | 500 | `INTERNAL_SERVER_ERROR` | query database gagal |
+
+  **Menggunakan endpoint ini:**
+
+  1. Pastikan `guruToken` sudah diisi di environment (dari `0.4 Login Guru`).
+  2. Jalankan request ini.
+  3. Frontend menampilkan angka-angka di kartu dashboard dan daftar deadline terdekat.

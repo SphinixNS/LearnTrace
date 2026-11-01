@@ -7,7 +7,7 @@ variables:
     value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJlbWFpbCI6ImFkbWluQGxlYXJudHJhY2UudGVzdCIsInJvbGUiOiJhZG1pbiIsInNlc3Npb25fa2V5IjoiOTZkMDE5NGQ5ZjBhZTYxOTdhMTdkMGM1NWMwNjQxNDY0M2Y0N2Y2NDVkMjc1ZDc4OGY1NGFhNGY2ZGFjNmJjZCIsInN1YiI6ImFkbWluQGxlYXJudHJhY2UudGVzdCIsImV4cCI6MTc5MzYxODM0NywiaWF0IjoxNzkzNTMxOTQ3fQ.alO_gphYDNPNaaC-0vE2yyUOaRufqCcC5NCYbYTRh-I
     description: Tempel data.token hasil 0.2 Login Admin. Jangan tambahkan kata Bearer; header sudah menyiapkannya.
   - name: guruToken
-    value: TEMPEL_TOKEN_GURU
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJlbWFpbCI6Imd1cnVAbGVhcm50cmFjZS50ZXN0Iiwicm9sZSI6InRlYWNoZXIiLCJzZXNzaW9uX2tleSI6ImY2ZjMxNWJmMTQzYTM4N2IzYThlOWQ4ZmNhNjA0NjM5MDM5OTQxNTMxYTliMWE4NmI2NDVlOTY3ZjliOTFlYjIiLCJzdWIiOiJndXJ1QGxlYXJudHJhY2UudGVzdCIsImV4cCI6MTc5MzYyMTM3NSwiaWF0IjoxNzkzNTM0OTc1fQ.dn5JZk0tkmqN9QYRr00_hKXVsOVrSX8K5wnJFS8lrxg
     description: Tempel data.token hasil 0.3 Login Guru.
   - name: siswaToken
     value: TEMPEL_TOKEN_SISWA

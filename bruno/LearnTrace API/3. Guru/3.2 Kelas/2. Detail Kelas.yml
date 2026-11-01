@@ -1,0 +1,126 @@
+info:
+  name: 2. Detail Kelas
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/classes/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengambil detail satu kelas yang diajar guru.
+
+  **Token:** `{{guruToken}}`.
+
+  **URL:** `/api/v1/teacher/classes/1` — ID kelas dari `3.2.1 Daftar Kelas`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Detail kelas berhasil diambil",
+    "data": {
+      "id": 1,
+      "name": "XII RPL 1",
+      "subjects": [
+        {
+          "class_subject_id": 1,
+          "subject_id": 1,
+          "subject_name": "Pemrograman Web"
+        }
+      ],
+      "students": [
+        {
+          "id": 1,
+          "name": "Siswa Contoh",
+          "email": "siswa@learntrace.test",
+          "is_active": true
+        }
+      ],
+      "assignments": [
+        {
+          "id": 1,
+          "title": "Tugas HTML Dasar",
+          "status": "published",
+          "due_at": "2026-11-05T23:59:00Z"
+        }
+      ]
+    }
+  }
+  ```
+
+  **Keterangan bagian:**
+
+  ### 1. Subjects (mapel yang diajar guru di kelas ini)
+
+  | Field | Arti |
+  |---|---|
+  | `class_subject_id` | ID baris `ClassSubject` (relasi kelas-mapel-guru) |
+  | `subject_id` | ID mapel |
+  | `subject_name` | nama mapel |
+
+  Pada P0, satu guru hanya memegang satu mapel, jadi `subjects[]` biasanya berisi satu item. Kalau aturan dilonggarkan nanti, bisa lebih dari satu.
+
+  ### 2. Students (daftar siswa kelas)
+
+  | Field | Arti |
+  |---|---|
+  | `id` | **ID profil Student** (`student_id`), bukan ID User |
+  | `name` | nama siswa |
+  | `email` | email siswa |
+  | `is_active` | `false` jika akun siswa dinonaktifkan admin |
+
+  Siswa nonaktif tetap muncul di daftar dengan `is_active: false`. Nilai dan aktivitas siswa **tidak** ditampilkan di endpoint ini (ada di endpoint monitoring nanti).
+
+  ### 3. Assignments (tugas guru untuk kelas ini)
+
+  | Field | Arti |
+  |---|---|
+  | `id` | ID tugas |
+  | `title` | judul tugas |
+  | `status` | `draft`, `published`, atau `closed` |
+  | `due_at` | deadline tugas |
+
+  Hanya tugas **milik guru yang login** yang muncul. Kalau kelas ini punya guru lain (untuk mapel berbeda), tugas guru lain tidak ditampilkan.
+
+  **Batasan akses:**
+
+  Guru **hanya bisa membuka kelas yang diajarnya**. Mencoba membuka kelas lain dijawab:
+
+  ```json
+  {
+    "success": false,
+    "message": "Anda tidak mengajar kelas ini",
+    "data": null,
+    "error": "FORBIDDEN"
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID path bukan angka atau < 1 |
+  | 401 | `MISSING_TOKEN` / `INVALID_TOKEN` / `TOKEN_EXPIRED` / `SESSION_REVOKED` | token tidak sah |
+  | 403 | `ACCOUNT_INACTIVE` | akun guru dinonaktifkan admin |
+  | 403 | `FORBIDDEN` | token admin/siswa, atau guru membuka kelas yang bukan miliknya, atau profil Teacher tidak ada |
+  | 404 | `CLASS_NOT_FOUND` | ID kelas tidak ada |
+  | 500 | `INTERNAL_SERVER_ERROR` | query database gagal |
+
+  **Menggunakan endpoint ini:**
+
+  1. Ambil `id` kelas dari `3.2.1 Daftar Kelas`.
+  2. Ganti `:id` di URL dengan ID tersebut.
+  3. Jalankan request.

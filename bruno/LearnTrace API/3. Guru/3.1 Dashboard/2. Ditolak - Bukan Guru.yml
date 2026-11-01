@@ -1,0 +1,49 @@
+info:
+  name: 2. Ditolak - Bukan Guru
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/dashboard"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuktikan bahwa admin tidak bisa membuka dashboard guru.
+
+  **Token:** `{{adminToken}}` — sengaja memakai token admin untuk menguji penolakan.
+
+  **Hasil yang diharapkan — 403 FORBIDDEN:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Akses ditolak",
+    "data": null,
+    "error": "FORBIDDEN"
+  }
+  ```
+
+  Endpoint `/api/v1/teacher/*` **hanya untuk peran guru**. Token admin yang sah tetap ditolak karena perannya salah.
+
+  **Perbedaan dengan error lain:**
+
+  | Token | Respons | HTTP | Kode |
+  |---|---|---|---|
+  | Token admin | "Akses ditolak" | 403 | `FORBIDDEN` |
+  | Token siswa | "Akses ditolak" | 403 | `FORBIDDEN` |
+  | Token palsu | "Token tidak valid" | 401 | `INVALID_TOKEN` |
+  | Tanpa token | "Header Authorization tidak ditemukan" | 401 | `MISSING_TOKEN` |
+  | Token guru nonaktif | "Akun Anda dinonaktifkan" | 403 | `ACCOUNT_INACTIVE` |
+
+  Request ini berguna untuk memverifikasi middleware `RequireRoles("teacher")` di backend.
