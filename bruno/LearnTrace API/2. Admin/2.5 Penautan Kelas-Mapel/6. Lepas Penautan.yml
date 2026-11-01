@@ -1,0 +1,51 @@
+info:
+  name: 6. Lepas Penautan
+  type: http
+  seq: 6
+
+http:
+  method: DELETE
+  url: "{{BaseUrl}}/api/v1/admin/class-subjects/99999"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** melepas penautan mapel–guru dari sebuah kelas.
+
+  **Token:** `{{adminToken}}`.
+
+  **URL:** ID di akhir adalah **ID baris `ClassSubject`** (field `id` dari `2.5.2`, atau `class_subject_id` dari `2.3.4`), bukan ID kelas atau ID mapel.
+
+  Request default memakai `99999` agar tidak mengubah data nyata sebelum Anda siap. Ganti dengan ID penautan uji.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Penautan mata pelajaran ke kelas berhasil dihapus",
+    "data": null
+  }
+  ```
+
+  **Setelah dilepas:** mapel itu tidak lagi muncul di `subjects[]` pada `2.3.4`, `subject_count` kelas berkurang, dan guru tidak lagi melihat kelas tersebut di `classes[]` pada `1.2`.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID bukan angka atau ≤ 0 |
+  | 404 | `CLASS_SUBJECT_NOT_FOUND` | penautan tidak ada |
+  | 409 | `CLASS_SUBJECT_IN_USE` | penautan sudah punya tugas (contoh di `2.5.7`) |
+  | 401/403 | token | bukan admin |
+
+  **Kalau penautan sudah punya tugas:** jangan dipaksa. Tugas dan pengerjaan siswa akan kehilangan pemilik. Pakai **2.6 Ganti Mapel Guru** untuk menyerahkan kelas ke guru pengganti, atau biarkan penautan tetap ada dan tutup saja tugasnya (fitur tugas belum dibuat di P0).

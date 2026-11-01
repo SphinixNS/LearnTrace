@@ -1,0 +1,56 @@
+info:
+  name: 5. Login Siswa
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "siswa@learntrace.test",
+        "password": "Siswa123!"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mendapatkan token siswa untuk folder **1** dan **4**.
+
+  **Cara pakai:** Send → salin `data.token` → tempel ke variabel `siswaToken` di environment **Local**.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Login berhasil",
+    "data": {
+      "token": "eyJhbGciOiJIUzI1NiIs...",
+      "must_change_password": true,
+      "user": {
+        "id": 3,
+        "email": "siswa@learntrace.test",
+        "role": "student",
+        "name": "Siswa Contoh"
+      }
+    }
+  }
+  ```
+
+  Siswa seed ini berada di kelas `XII RPL 1`. Kelasnya akan terlihat di `1.3 Profil Saya - Siswa` (`class_id`, `class_name`).
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 401 | `INVALID_CREDENTIALS` | email/password salah atau database belum di-seed |
+  | 403 | `ACCOUNT_INACTIVE` | akun siswa dinonaktifkan admin (lihat `0.7`) |

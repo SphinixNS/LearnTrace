@@ -1,0 +1,64 @@
+info:
+  name: 11. Ubah Pengguna
+  type: http
+  seq: 11
+
+http:
+  method: PUT
+  url: "{{BaseUrl}}/api/v1/admin/users/3"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Siswa Contoh",
+        "email": "siswa@learntrace.test",
+        "class_id": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengubah nama, email, dan kelas/mapel sebuah akun.
+
+  **Token:** `{{adminToken}}`.
+
+  **URL:** `/api/v1/admin/users/3` — ID User, bukan `student_id`.
+
+  **Body:**
+
+  | Field | Wajib | Dipakai untuk |
+  |---|---|---|
+  | `name` | ya | semua akun |
+  | `email` | ya | semua akun |
+  | `class_id` | ya untuk siswa | memindahkan siswa ke kelas lain |
+  | `subject_id` | ya untuk guru | mengganti mapel guru |
+  | `role` | tidak | **diabaikan** total |
+
+  Isi default request ini mengirim data yang sama seperti kondisi sekarang, sehingga aman dijalankan berulang. Ubah `name` atau `class_id` untuk melihat perubahannya.
+
+  **Hasil yang diharapkan — 200 OK:** data pengguna setelah diubah, bentuknya sama dengan `2.2.4`.
+
+  **Peran tidak bisa berubah.** Kalau body berisi `"role": "teacher"` untuk akun siswa, field itu diabaikan dan akun tetap siswa. Peran diambil dari database, bukan dari request.
+
+  **Memindahkan siswa:** cukup kirim `class_id` kelas tujuan. Baris `ClassStudent` lama diperbarui, bukan ditambah, sehingga siswa tetap punya satu kelas. Berbeda dengan `2.3.9` yang punya opsi `move`.
+
+  **Mengganti mapel guru:** hanya boleh kalau guru **tidak sedang mengajar kelas dengan mapel lama**. Kalau masih mengajar, jawabannya `409 TEACHER_SUBJECT_IN_USE` (lihat `2.2.12`). Untuk guru tanpa kelas, ubah langsung di sini berhasil.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | isian wajib kosong, format email salah, `class_id`/`subject_id` tidak ada, ID path tidak sah |
+  | 404 | `USER_NOT_FOUND` | ID tidak ada atau akun admin |
+  | 409 | `EMAIL_ALREADY_USED` | email dipakai akun lain |
+  | 409 | `TEACHER_SUBJECT_IN_USE` | mapel guru diubah padahal masih mengajar kelas |
+  | 400 | `CLASS_REQUIRED` / `SUBJECT_REQUIRED` | siswa tanpa kelas / guru tanpa mapel |

@@ -1,0 +1,54 @@
+info:
+  name: 5. Tautkan - Sudah Ditautkan
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/class-subjects"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "class_id": 1,
+        "subject_id": 1,
+        "teacher_id": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan penautan ganda untuk kelas + mapel yang sama.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** data seed sudah menautkan mapel `1` ke kelas `1` dengan guru `1`.
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "mata pelajaran sudah ditautkan ke kelas ini",
+    "data": null,
+    "error": "CLASS_SUBJECT_ALREADY_EXISTS"
+  }
+  ```
+
+  **Aturan yang dijaga:** dalam satu kelas, satu mapel hanya boleh punya satu guru. Unique index pada `(class_id, subject_id)` memastikannya di level database, sehingga permintaan bersamaan pun tidak bisa membuat dua baris.
+
+  Kalau ingin **mengganti guru** untuk mapel yang sama, menambah penautan baru bukan caranya:
+
+  - penautan belum punya tugas → tidak ada endpoint khusus di P0; ubah lewat SQL pada lingkungan lokal, atau lepas lalu tautkan ulang (lepas dengan `2.5.6`, tautkan dengan guru baru);
+  - penautan sudah punya tugas → gunakan serah terima di **2.6** agar tugas tetap menempel.
+
+  **Data tidak berubah saat gagal.**

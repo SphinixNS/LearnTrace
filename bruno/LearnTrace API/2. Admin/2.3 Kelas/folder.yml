@@ -1,0 +1,99 @@
+info:
+  name: 2.3 Kelas
+  type: folder
+  seq: 3
+
+request:
+  auth: inherit
+
+docs: |-
+  # 2.3 Kelas
+
+  Halaman **Kelas** dan **Detail Kelas** di frontend memakai tujuh endpoint berikut.
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | GET | `/api/v1/admin/classes` | daftar kelas + jumlah siswa & mapel |
+  | 2 | POST | `/api/v1/admin/classes` | buat kelas |
+  | 3 | GET | `/api/v1/admin/classes/:id` | detail kelas: siswa dan mapel/guru |
+  | 4 | PUT | `/api/v1/admin/classes/:id` | ubah nama kelas |
+  | 5 | DELETE | `/api/v1/admin/classes/:id` | hapus kelas kosong |
+  | 6 | POST | `/api/v1/admin/classes/:id/students` | masukkan / pindahkan siswa |
+  | 7 | DELETE | `/api/v1/admin/classes/:id/students/:studentId` | keluarkan siswa |
+
+  ## Daftar kelas
+
+  `items[]` berisi `id`, `name`, `student_count`, `subject_count`, `created_at`, ditambah `total`, `page`, `limit`.
+
+  Parameter: `search` (potongan nama), `page`, `limit` (default 10, maksimum 100).
+
+  `student_count` menghitung baris `ClassStudent`; `subject_count` menghitung baris `ClassSubject`. Kelas baru tanpa siswa dan tanpa mapel muncul dengan dua angka `0`.
+
+  ## Detail kelas
+
+  ```json
+  {
+    "id": 1,
+    "name": "XII RPL 1",
+    "students": [
+      { "id": 1, "name": "Siswa Contoh", "email": "siswa@learntrace.test", "is_active": true }
+    ],
+    "subjects": [
+      {
+        "class_subject_id": 1,
+        "subject_id": 1,
+        "subject_name": "Pemrograman Web",
+        "teacher_id": 1,
+        "teacher_name": "Guru Contoh"
+      }
+    ]
+  }
+  ```
+
+  `students[].id` adalah **ID profil Student**, bukan ID User. Nilai ini yang dipakai pada `DELETE .../students/:studentId` dan pada `student_id` ketika menambah siswa.
+
+  `teacher_id` dan `subject_id` di sini adalah ID profil guru dan ID mapel, bukan ID akun.
+
+  ## Membuat dan mengubah kelas
+
+  Body: `{"name": "Nama Kelas"}`. Nama di-trim, wajib, maksimal 120 karakter.
+
+  | Kondisi | HTTP | Kode |
+  |---|---|---|
+  | `name` kosong / hanya spasi | 400 | `VALIDATION_ERROR` |
+  | nama lebih dari 120 karakter | 400 | `VALIDATION_ERROR` |
+  | nama sudah dipakai kelas lain (case-insensitive) | 409 | `CLASS_NAME_ALREADY_USED` |
+  | ID tidak ada (untuk PUT) | 404 | `CLASS_NOT_FOUND` |
+
+  ## Menghapus kelas
+
+  Kelas hanya bisa dihapus kalau **tidak punya siswa dan tidak punya penautan mapel**. Kelas yang masih terpakai dijawab `409 CLASS_NOT_EMPTY` dengan pesan "masih memiliki siswa atau tugas".
+
+  Urutan bersih-bersih yang benar: keluarkan semua siswa (`2.3.11`) → lepas semua penautan mapel (`2.5.6`) → hapus kelas (`2.3.7`).
+
+  ## Menambah siswa
+
+  Body:
+
+  ```json
+  { "student_id": 1, "move": false }
+  ```
+
+  | Field | Arti |
+  |---|---|---|
+  | `student_id` | ID **profil Student** (lihat `student_id` di `2.2.2`) |
+  | `move` | `true` = pindahkan walau siswa sudah punya kelas lain; `false` = tolak |
+
+  | Kondisi | HTTP | Kode |
+  |---|---|---|
+  | `student_id` kosong/0 | 400 | `VALIDATION_ERROR` |
+  | kelas tidak ada | 404 | `CLASS_NOT_FOUND` |
+  | siswa tidak ada | 404 | `STUDENT_NOT_FOUND` |
+  | siswa sudah di kelas ini | 409 | `STUDENT_ALREADY_IN_THIS_CLASS` |
+  | siswa sudah punya kelas lain dan `move=false` | 409 | `STUDENT_ALREADY_HAS_CLASS` |
+
+  Satu siswa hanya boleh berada di satu kelas. Respons sukses berisi `{"class_id": 1, "student_id": 1}`.
+
+  ## Mengeluarkan siswa
+
+  Tidak butuh body. Kalau siswa bukan anggota kelas itu, jawabannya `404 STUDENT_NOT_IN_THIS_CLASS`. Setelah dikeluarkan, siswa tersebut **tidak punya kelas** sampai dimasukkan lagi — dashboard admin akan menampilkan peringatan `STUDENTS_WITHOUT_CLASS`.

@@ -1,0 +1,58 @@
+info:
+  name: 1. Pilihan Guru
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/teachers/options"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengambil daftar guru untuk dipilih saat menautkan mapel ke kelas (endpoint ini juga dipakai halaman Pengguna untuk memilih guru).
+
+  **Token:** `{{adminToken}}`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Pilihan guru berhasil diambil",
+    "data": {
+      "teachers": [
+        {
+          "id": 1,
+          "name": "Guru Contoh",
+          "subject_id": 1,
+          "subject_name": "Pemrograman Web",
+          "class_count": 1
+        }
+      ]
+    }
+  }
+  ```
+
+  **Keterangan field:**
+
+  | Field | Arti |
+  |---|---|
+  | `id` | **ID profil Teacher** — inilah nilai `teacher_id` untuk `2.5.3` dan `2.6` |
+  | `subject_id`, `subject_name` | mapel yang dipegang guru; `null` bila belum ada |
+  | `class_count` | jumlah kelas yang sudah diajar guru ini |
+
+  **Guru tanpa mapel** muncul dengan `subject_id: null`. Guru seperti itu tidak bisa dipakai menautkan mapel apa pun; beri mapel dulu lewat `2.2.11` (kalau belum mengajar kelas) atau `2.6` (kalau sudah).
+
+  **Hanya guru aktif** yang masuk daftar. Guru yang dinonaktifkan lewat `2.2.13` hilang dari sini dan tidak bisa menjadi guru pengganti pada alur ganti mapel.
+
+  **Kalau gagal:** `401` token bermasalah, `403 FORBIDDEN` bukan admin, `500` database. Respons selalu array (`[]` bila tidak ada guru), bukan `null`.

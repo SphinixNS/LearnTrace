@@ -1,0 +1,55 @@
+info:
+  name: 10. Tambah - Siswa Sudah Punya Kelas
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/classes/2/students"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "student_id": 1,
+        "move": false
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan konfirmasi pemindahan siswa.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:**
+
+  1. Kelas tujuan dengan ID `2` sudah ada (buat lewat `2.3.2`; sesuaikan angka pada URL).
+  2. Siswa `student_id: 1` (`Siswa Contoh`) masih berada di kelas `1`.
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "siswa sudah memiliki kelas lain; konfirmasi pemindahan dengan move=true",
+    "data": null,
+    "error": "STUDENT_ALREADY_HAS_CLASS"
+  }
+  ```
+
+  **Menyelesaikan konflik:** jalankan ulang request yang sama dengan `"move": true`. Siswa berpindah ke kelas tujuan dan **hilang dari kelas lama** — satu siswa tetap hanya punya satu baris `ClassStudent`.
+
+  Setelah pindah, cek `2.3.4` untuk kedua kelas: siswa hanya muncul di kelas tujuan.
+
+  **Beda dengan `STUDENT_ALREADY_IN_THIS_CLASS`:** kode itu muncul kalau siswa dikirim ke kelas tempat ia sudah berada, dan `move: true` **tidak** menolong. Keduanya `409`.
+
+  **Data tidak berubah** saat request ini gagal.

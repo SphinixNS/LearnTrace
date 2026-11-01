@@ -1,0 +1,48 @@
+info:
+  name: 7. Lepas - Masih Punya Tugas
+  type: http
+  seq: 7
+
+http:
+  method: DELETE
+  url: "{{BaseUrl}}/api/v1/admin/class-subjects/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan melepas penautan yang sudah punya tugas.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** baris `ClassSubject` ID `1` sudah punya minimal satu `Assignment`. Fitur pembuatan tugas (BE-08) belum ada, jadi penautan seed **belum** punya tugas. Untuk mencoba kondisi ini, tambahkan tugas langsung di database **lokal**:
+
+  ```sql
+  INSERT INTO Assignment (class_subject_id, created_by, title, due_at, status, created_at, updated_at)
+  VALUES (1, 1, 'Tugas Lama', DATE_ADD(NOW(), INTERVAL 7 DAY), 'published', NOW(), NOW());
+  ```
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "penautan kelas masih punya tugas",
+    "data": null,
+    "error": "CLASS_SUBJECT_IN_USE"
+  }
+  ```
+
+  **Kenapa ditolak:** `Assignment.class_subject_id` menunjuk ke baris ini. Kalau barisnya dihapus, tugas dan seluruh riwayat pengerjaan siswa kehilangan pemilik mapel/guru.
+
+  **Penyelesaian yang benar:** gunakan **2.6 Ganti Mapel Guru**. Serah terima hanya mengganti `ClassSubject.teacher_id`; `ClassSubject.id` dan `subject_id` tetap, sehingga tugas tetap utuh.
+
+  **Kalau database Anda belum punya tabel `Assignment` yang terisi:** jalankan `2.5.6` pada penautan uji yang belum bertugas untuk melihat respons sukses, dan anggap contoh ini sebagai dokumentasi kondisi yang akan muncul setelah fitur tugas ada.

@@ -1,0 +1,55 @@
+info:
+  name: 2.1 Dashboard
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit
+
+docs: |-
+  # 2.1 Dashboard Admin
+
+  Satu endpoint untuk halaman **Dashboard Admin**: `GET /api/v1/admin/dashboard`.
+
+  ## Isi respons
+
+  | Field | Arti |
+  |---|---|
+  | `total_users` | seluruh akun (admin + guru + siswa) |
+  | `total_teachers` | akun dengan `role = teacher` |
+  | `total_students` | akun dengan `role = student` |
+  | `total_classes` | jumlah baris `Class` |
+  | `total_subjects` | jumlah baris `Subject` |
+  | `active_users` | akun dengan `is_active = true` |
+  | `inactive_users` | akun dengan `is_active = false` |
+  | `warnings[]` | peringatan data yang belum lengkap |
+  | `recent_users[]` | maksimal 5 akun terbaru: `id`, `name`, `role`, `created_at` |
+
+  Semua angka dihitung langsung dari database. Frontend **tidak** mengirim angka apa pun.
+
+  ## Tiga peringatan yang mungkin muncul
+
+  | `code` | `message` | Muncul kalau |
+  |---|---|---|
+  | `STUDENTS_WITHOUT_CLASS` | Ada siswa yang belum ditempatkan di kelas. | ada siswa tanpa baris `ClassStudent` |
+  | `TEACHERS_WITHOUT_SUBJECT` | Ada guru yang belum memiliki mapel. | ada guru tanpa baris `TeacherSubject` |
+  | `CLASSES_WITHOUT_SUBJECT` | Ada kelas yang belum memiliki mapel. | ada kelas tanpa baris `ClassSubject` |
+
+  `warnings` adalah **array objek** `{code, message}`, bukan array teks. Kalau semua data lengkap, nilainya `[]` (bukan `null`).
+
+  `recent_users` diurutkan `created_at DESC, id DESC`, jadi lima akun paling baru. Nama diambil dari tabel profil (`Admin`/`Teacher`/`Student`); kalau profilnya hilang, nilainya string kosong.
+
+  ## Yang sengaja tidak ada
+
+  Dashboard admin **tidak** memuat data pengerjaan, jawaban, aktivitas, atau indikator siswa. Halaman ini hanya soal struktur akun, kelas, dan mapel. Data siswa baru muncul di halaman guru (BE-15 dan seterusnya, belum dibuat).
+
+  ## Kondisi gagal
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 401 | `MISSING_TOKEN` / `INVALID_TOKEN` / `TOKEN_EXPIRED` / `SESSION_REVOKED` | token tidak ada atau tidak sah |
+  | 403 | `ACCOUNT_INACTIVE` | akun admin dinonaktifkan |
+  | 403 | `FORBIDDEN` | token guru/siswa dipakai ke route admin |
+  | 500 | `INTERNAL_SERVER_ERROR` | query database gagal |
+
+  `2.1.2` memperlihatkan penolakan peran. `2.1.3` disediakan hanya untuk menunjukkan route lama `/api/v1/protected/admin/dashboard`; route itu **placeholder** dan tidak dipakai aplikasi lagi. Jangan memakai `2.1.3` untuk menguji dashboard.

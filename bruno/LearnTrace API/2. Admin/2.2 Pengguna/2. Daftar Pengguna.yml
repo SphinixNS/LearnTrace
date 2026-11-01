@@ -1,0 +1,92 @@
+info:
+  name: 2. Daftar Pengguna
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/users"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  params:
+    - name: page
+      value: "1"
+      type: query
+    - name: limit
+      value: "20"
+      type: query
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** melihat daftar akun guru dan siswa (akun admin tidak pernah muncul).
+
+  **Token:** `{{adminToken}}`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Daftar pengguna berhasil diambil",
+    "data": {
+      "items": [
+        {
+          "id": 2,
+          "student_id": null,
+          "name": "Guru Contoh",
+          "email": "guru@learntrace.test",
+          "role": "teacher",
+          "is_active": true,
+          "must_change_password": true,
+          "class_id": null,
+          "class_name": null,
+          "subject_id": 1,
+          "subject_name": "Pemrograman Web"
+        },
+        {
+          "id": 3,
+          "student_id": 1,
+          "name": "Siswa Contoh",
+          "email": "siswa@learntrace.test",
+          "role": "student",
+          "is_active": true,
+          "must_change_password": true,
+          "class_id": 1,
+          "class_name": "XII RPL 1",
+          "subject_id": null,
+          "subject_name": null
+        }
+      ],
+      "total": 2,
+      "page": 1,
+      "limit": 20
+    }
+  }
+  ```
+
+  **Cara membaca `id` dan `student_id`:**
+
+  | Field | Untuk siapa | Dipakai di mana |
+  |---|---|---|
+  | `id` | semua akun | `2.2.4`, `2.2.11`, `2.2.13`, `2.2.14`, `2.6` |
+  | `student_id` | hanya siswa | `2.3.9` dan `2.3.11` (`student_id`) |
+
+  Pada data seed, `id` siswa adalah `3` sedangkan `student_id`-nya `1`. Mengirim `id` ke endpoint keanggotaan kelas akan dijawab `404 STUDENT_NOT_FOUND` — ini kesalahan yang paling sering terjadi.
+
+  **Paginasi:** default `limit` 20, maksimum 100. `total` menghitung seluruh akun yang cocok filter, bukan hanya halaman ini. Halaman di luar jangkauan mengembalikan `items: []` tanpa error.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | `page`/`limit` bukan angka |
+  | 401 | token bermasalah | `adminToken` belum diisi |
+  | 403 | `FORBIDDEN` | token bukan admin |

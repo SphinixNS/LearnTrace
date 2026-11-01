@@ -1,0 +1,67 @@
+info:
+  name: 2. Buat Mapel
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/subjects"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Basis Data"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuat mata pelajaran baru.
+
+  **Token:** `{{adminToken}}`.
+
+  **Body:** `{"name": "..."}`; nama di-trim, wajib, maksimal 120 karakter.
+
+  **Hasil yang diharapkan — 201 Created:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Mata pelajaran berhasil dibuat",
+    "data": {
+      "id": 2,
+      "name": "Basis Data",
+      "teacher_count": 0,
+      "class_count": 0,
+      "created_at": "2026-11-01T10:00:00Z",
+      "updated_at": "2026-11-01T10:00:00Z"
+    }
+  }
+  ```
+
+  Mapel baru belum dipakai siapa pun, sehingga `teacher_count` dan `class_count` bernilai `0`. Catat `id`-nya untuk:
+
+  - `subject_id` saat membuat guru (`2.2.6`) atau mengganti mapel guru (`2.2.11`/`2.6`);
+  - `subject_id` saat menautkan ke kelas (`2.5.3`);
+  - `2.4.4`–`2.4.6`.
+
+  **Nama unik:** nama yang sudah ada (tanpa membedakan huruf besar/kecil) dijawab `409 SUBJECT_NAME_ALREADY_USED`. Untuk pengujian berulang, ganti namanya.
+
+  **Batas nama:** kosong atau hanya spasi → `400 VALIDATION_ERROR`; lebih dari 120 karakter → `400 VALIDATION_ERROR`.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | nama kosong/terlalu panjang, body bukan JSON |
+  | 409 | `SUBJECT_NAME_ALREADY_USED` | nama sudah dipakai |
+  | 401/403 | token | `adminToken` belum diisi atau bukan admin |

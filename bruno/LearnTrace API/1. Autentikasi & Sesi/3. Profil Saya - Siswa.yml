@@ -1,0 +1,58 @@
+info:
+  name: 3. Profil Saya - Siswa
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/auth/me"
+  headers:
+    - name: Authorization
+      value: Bearer {{siswaToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengambil data diri siswa beserta kelasnya. Endpoint ini juga dipakai untuk menguji efek penonaktifan akun terhadap token yang sudah terbit.
+
+  **Token:** `{{siswaToken}}` (hasil `0.5 Login Siswa`).
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Data diri berhasil diambil",
+    "data": {
+      "id": 3,
+      "name": "Siswa Contoh",
+      "email": "siswa@learntrace.test",
+      "role": "student",
+      "is_active": true,
+      "must_change_password": true,
+      "class_id": 1,
+      "class_name": "XII RPL 1",
+      "subject_id": null,
+      "subject_name": null,
+      "classes": []
+    }
+  }
+  ```
+
+  **Keterangan field:**
+
+  | Field | Arti |
+  |---|---|
+  | `class_id`, `class_name` | kelas siswa saat ini; `null` kalau belum masuk kelas |
+  | `subject_id`, `subject_name` | selalu `null` untuk siswa |
+  | `classes[]` | selalu `[]` untuk siswa |
+
+  Siswa yang dikeluarkan dari kelas lewat `2.3.11` akan mendapat `class_id: null` dan `class_name: null` di sini, serta memunculkan peringatan `STUDENTS_WITHOUT_CLASS` di dashboard admin.
+
+  **Uji akun nonaktif:** jalankan `2.2.13` untuk user ID `3` dengan `{"is_active": false}`, lalu kirim request ini memakai `siswaToken` yang sudah ada. Jawabannya `403 ACCOUNT_INACTIVE` (bukan `401`), karena middleware memeriksa status akun pada setiap permintaan. Aktifkan kembali setelah selesai.

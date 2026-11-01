@@ -1,0 +1,48 @@
+info:
+  name: 5. Detail - Tidak Ada
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/users/99999"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan jawaban untuk ID yang tidak ada, sekaligus membuktikan akun admin tersembunyi.
+
+  **Token:** `{{adminToken}}`.
+
+  **Hasil yang diharapkan — 404 Not Found:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Pengguna tidak ditemukan",
+    "data": null,
+    "error": "USER_NOT_FOUND"
+  }
+  ```
+
+  **Dua penyebab yang menghasilkan kode sama:**
+
+  | Situasi | Jawaban |
+  |---|---|
+  | ID tidak ada di database | `404 USER_NOT_FOUND` |
+  | ID ada, tetapi akun admin | `404 USER_NOT_FOUND` |
+  | ID ada, tetapi bukan angka (`abc`) | `400 VALIDATION_ERROR` |
+  | ID `0` atau negatif | `400 VALIDATION_ERROR` |
+
+  Pesan "tidak ditemukan" sengaja dipakai untuk akun admin agar frontend tidak perlu menangani kasus khusus, dan agar halaman ini tidak bisa dipakai membuka profil admin.
+
+  Kode yang sama juga dipakai oleh `2.2.11`, `2.2.13`, `2.2.14`, dan alur `2.6` ketika ID yang dikirim tidak layak diproses.

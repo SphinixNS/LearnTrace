@@ -1,0 +1,145 @@
+info:
+  name: 2.6 Ganti Mapel Guru
+  type: folder
+  seq: 6
+
+request:
+  auth: inherit
+
+docs: |-
+  # 2.6 Ganti Mapel Guru
+
+  Folder ini berisi alur mengganti mapel seorang guru **tanpa merusak kelas dan tugas yang sudah ada**.
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | GET | `/api/v1/admin/users/:id/subject-change` | pratinjau kelas yang memakai mapel lama |
+  | 2 | POST | `/api/v1/admin/users/:id/subject-change` | eksekusi ganti mapel |
+
+  `:id` adalah **ID User**, bukan ID Teacher.
+
+  ## Kenapa tidak lewat Ubah Pengguna?
+
+  Selama guru masih punya `ClassSubject` dengan mapel lama, `TeacherSubject.subject_id` tidak boleh diubah. `PUT /admin/users/:id` menjawab:
+
+  ```
+  409 TEACHER_SUBJECT_IN_USE
+  ```
+
+  Folder ini menyediakan jalan keluarnya.
+
+  ## Dua cara mengamankan satu kelas
+
+  | Kondisi kelas | Tindakan | Yang terjadi |
+  |---|---|---|
+  | Belum punya tugas (`assignment_count` = 0) | **Detach** | Baris `ClassSubject` dihapus. Kelas tidak lagi punya guru untuk mapel lama. |
+  | Sudah punya tugas (`assignment_count` > 0) | **Handover** | `ClassSubject.teacher_id` diganti ke guru pengganti. `ClassSubject.id` dan `subject_id` tidak berubah, jadi semua tugas tetap menempel. |
+
+  Guru pengganti **wajib**: akunnya aktif, memegang mapel lama yang sama, dan bukan guru yang sedang diganti. Alasannya, `ClassSubject` tetap memakai `subject_id` lama sehingga pasangan `(teacher_id, subject_id)` baru harus ada di `TeacherSubject`.
+
+  ## Arti "ditolak seluruhnya"
+
+  Operasi ini **all-or-nothing**:
+
+  - Semua isian diperiksa sebelum database ditulis.
+  - Kalau satu kelas gagal diamankan, tidak ada satu pun perubahan yang disimpan.
+  - Handover yang valid di daftar yang sama juga tidak dijalankan.
+  - Kalau ada perubahan bersamaan dari request lain, transaksi dibatalkan seluruhnya.
+
+  Jadi respons 4xx berarti data **tidak berubah sama sekali**, bukan berubah sebagian.
+
+  ## Body POST
+
+  ```json
+  {
+    "subject_id": 2,
+    "confirm_detach": true,
+    "handovers": [
+      { "class_subject_id": 1, "replacement_teacher_id": 2 }
+    ]
+  }
+  ```
+
+  | Field | Wajib | Arti |
+  |---|---|---|
+  | `subject_id` | ya | ID mapel baru, harus ada dan berbeda dari mapel lama |
+  | `confirm_detach` | kondisional | harus `true` kalau ada kelas tanpa tugas yang akan dilepas |
+  | `handovers` | kondisional | wajib untuk setiap kelas dengan `assignment_count` > 0 |
+  | `handovers[].class_subject_id` | ya | ID baris `ClassSubject` dari pratinjau |
+  | `handovers[].replacement_teacher_id` | ya | ID **profil Teacher** pengganti, bukan ID User |
+
+  ## Isi respons pratinjau
+
+  ```json
+  {
+    "teacher_id": 1,
+    "teacher_name": "Guru Contoh",
+    "current_subject": { "id": 1, "name": "Pemrograman Web" },
+    "affected_classes": [
+      {
+        "class_subject_id": 1,
+        "class_id": 1,
+        "class_name": "XII RPL 1",
+        "assignment_count": 1,
+        "action": "handover",
+        "replacement_teachers": [
+          { "id": 2, "name": "Guru Pengganti" }
+        ]
+      }
+    ],
+    "can_change": true
+  }
+  ```
+
+  `action` bernilai `detach` atau `handover`. `can_change` bernilai `false` kalau ada kelas bertugas yang tidak punya guru pengganti sama sekali; perubahan tidak mungkin dilakukan sampai ada guru aktif lain yang memegang mapel lama.
+
+  ## Daftar kondisi
+
+  | Kondisi | HTTP | Kode | Data berubah? |
+  |---|---|---|---|
+  | Tidak ada kelas | 200 | — | mapel guru langsung diganti |
+  | Semua kelas kosong + `confirm_detach: true` | 200 | — | kelas dilepas, mapel diganti |
+  | Semua kelas bertugas + handover lengkap | 200 | — | kelas diserahterimakan, mapel diganti |
+  | Campuran + handover lengkap + konfirmasi | 200 | — | sebagian dilepas, sebagian diserahterimakan |
+  | Ada kelas kosong, `confirm_detach` tidak dikirim/false | 409 | `SUBJECT_CHANGE_CONFIRMATION_REQUIRED` | tidak |
+  | Ada kelas bertugas tanpa handover | 409 | `SUBJECT_CHANGE_HANDOVER_REQUIRED` | tidak |
+  | Guru pengganti tidak ada/nonaktif/bukan pemegang mapel lama/guru sendiri | 400 | `REPLACEMENT_TEACHER_INVALID` | tidak |
+  | `class_subject_id` bukan milik guru ini | 404 | `CLASS_SUBJECT_NOT_FOUND` | tidak |
+  | `class_subject_id` yang sama dikirim dua kali | 400 | `VALIDATION_ERROR` | tidak |
+  | `subject_id` tidak dikirim atau 0 | 400 | `SUBJECT_REQUIRED` | tidak |
+  | Mapel baru sama dengan mapel lama | 400 | `SUBJECT_UNCHANGED` | tidak |
+  | Mapel baru tidak ada | 404 | `SUBJECT_NOT_FOUND` | tidak |
+  | ID User tidak ada | 404 | `USER_NOT_FOUND` | tidak |
+  | ID User bukan guru (termasuk admin/siswa) | 404 | `TEACHER_NOT_FOUND` | tidak |
+  | Guru belum punya baris `TeacherSubject` | 404 | `TEACHER_SUBJECT_NOT_FOUND` | tidak |
+  | Tugas baru masuk saat proses berjalan | 409 | `CLASS_SUBJECT_IN_USE` | tidak (transaksi dibatalkan) |
+  | `PUT /admin/users/:id` mengganti mapel padahal masih punya kelas | 409 | `TEACHER_SUBJECT_IN_USE` | tidak |
+  | JSON rusak | 400 | `VALIDATION_ERROR` | tidak |
+
+  ## Urutan pemakaian
+
+  1. Pastikan `adminToken` sudah terisi di environment.
+  2. Jalankan `2.6.1 Pratinjau` untuk melihat kelas terdampak.
+  3. Pilih tindakan tiap kelas: detach (tanpa tugas) atau handover (bertugas).
+  4. Jalankan `2.6.2 Ganti - Berhasil`.
+  5. Cek hasil lewat `2.2.2 Daftar Pengguna` dan `2.5.2 Daftar Penautan`.
+
+  **Jalankan request sukses paling akhir.** Setelah sukses, data berubah dan request penolakan yang sama bisa memberi respons berbeda. Untuk mengulang, siapkan ulang data uji.
+
+  ## Yang tidak berubah setelah handover
+
+  - `ClassSubject.id` tetap sama.
+  - `ClassSubject.subject_id` tetap mapel lama.
+  - Semua `Assignment` tetap menunjuk `ClassSubject` yang sama; tidak ada tugas yang dihapus.
+  - `Assignment.created_by` tetap guru lama sebagai catatan sejarah.
+  - Keanggotaan siswa (`ClassStudent`) tidak disentuh.
+
+  ## Menyiapkan data uji lokal
+
+  Seeder hanya punya satu guru, satu mapel, dan satu kelas. Untuk mencoba semua contoh, siapkan data tambahan di database **lokal**:
+
+  1. Buat guru pengganti lewat `2.2.6` dengan `name`: `Guru Pengganti`, `email`: `guru.pengganti@learntrace.test`, `password`: `Rahasia123`, `role`: `teacher`, `subject_id`: `1`.
+  2. Tambah mapel baru dan kelas lewat `2.4.2` dan `2.3.2`.
+  3. Tautkan kelas baru ke mapel lama lewat `2.5.3` sehingga terbentuk dua kelas: satu bertugas, satu kosong.
+
+  Di contoh ini diasumsikan: User guru lama `2`, Teacher guru lama `1`, User/Teacher guru pengganti `4`/`2`, mapel lama `1`, mapel baru `2`, `ClassSubject` kelas bertugas `1`, `ClassSubject` kelas kosong `2`.

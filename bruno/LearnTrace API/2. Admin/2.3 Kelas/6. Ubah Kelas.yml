@@ -1,0 +1,61 @@
+info:
+  name: 6. Ubah Kelas
+  type: http
+  seq: 6
+
+http:
+  method: PUT
+  url: "{{BaseUrl}}/api/v1/admin/classes/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "XII RPL 1"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengubah nama kelas.
+
+  **Token:** `{{adminToken}}`.
+
+  **URL:** `/api/v1/admin/classes/1` — ID kelas. Body hanya `name`.
+
+  Isi default memakai nama yang sama seperti sekarang, sehingga aman dijalankan berulang. Ubah nilainya untuk melihat perubahan.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Kelas berhasil diperbarui",
+    "data": {
+      "id": 1,
+      "name": "XII RPL 1",
+      "created_at": "2026-10-31T10:00:00Z"
+    }
+  }
+  ```
+
+  Yang berubah hanya kolom nama. Keanggotaan siswa (`ClassStudent`), penautan mapel (`ClassSubject`), dan semua tugas di dalamnya tetap utuh karena relasinya memakai `id` kelas, bukan nama.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | `name` kosong/terlalu panjang, ID path bukan angka, body bukan JSON |
+  | 404 | `CLASS_NOT_FOUND` | ID kelas tidak ada |
+  | 409 | `CLASS_NAME_ALREADY_USED` | nama baru sudah dipakai kelas lain |
+  | 401/403 | token | bukan admin |
+
+  Nama yang sama dengan nama kelas itu sendiri tetap diterima (tidak dianggap bentrok dengan dirinya).

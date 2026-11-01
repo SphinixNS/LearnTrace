@@ -1,0 +1,82 @@
+info:
+  name: 9. Tambah Siswa ke Kelas
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/classes/2/students"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "student_id": 2,
+        "move": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memasukkan siswa ke kelas, atau memindahkannya dari kelas lain.
+
+  **Token:** `{{adminToken}}`.
+
+  **URL:** ID kelas tujuan. Contoh memakai `2` (kelas uji dari `2.3.2`).
+
+  **Body:**
+
+  | Field | Arti |
+  |---|---|
+  | `student_id` | **ID profil Student** (`student_id` dari `2.2.2` atau `students[].id` dari `2.3.4`), **bukan** ID User |
+  | `move` | `true` = pindahkan walau sudah punya kelas lain; `false` = tolak jika sudah punya kelas |
+
+  **Prasyarat contoh ini:**
+
+  1. Kelas ID `2` sudah dibuat lewat `2.3.2`.
+  2. Siswa dengan `student_id: 2` ada (dibuat lewat `2.2.7`) dan sekarang berada di kelas `1`.
+
+  Dengan kondisi itu, request ini **memindahkan** siswa dari kelas `1` ke kelas `2`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Siswa berhasil dimasukkan ke kelas",
+    "data": {
+      "class_id": 2,
+      "student_id": 2
+    }
+  }
+  ```
+
+  **Arti `move` dalam praktik:**
+
+  | Kondisi siswa | `move: false` | `move: true` |
+  |---|---|---|
+  | belum punya kelas | dimasukkan | dimasukkan |
+  | sudah di kelas ini | `409 STUDENT_ALREADY_IN_THIS_CLASS` | `409 STUDENT_ALREADY_IN_THIS_CLASS` |
+  | sudah di kelas lain | `409 STUDENT_ALREADY_HAS_CLASS` | dipindahkan; baris lama diperbarui |
+
+  Frontend memakai `STUDENT_ALREADY_HAS_CLASS` untuk menampilkan konfirmasi "pindahkan siswa?" lalu mengirim ulang dengan `move: true`.
+
+  **Kalau ingin memasukkan siswa yang belum punya kelas** (misalnya setelah dikeluarkan lewat `2.3.11`), `move` boleh `false`.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | `student_id` kosong/0, ID kelas bukan angka |
+  | 404 | `CLASS_NOT_FOUND` | kelas tidak ada |
+  | 404 | `STUDENT_NOT_FOUND` | `student_id` tidak ada (termasuk bila Anda mengirim ID **User**, bukan ID profil) |
+  | 409 | `STUDENT_ALREADY_IN_THIS_CLASS` | siswa sudah terdaftar di kelas ini |
+  | 409 | `STUDENT_ALREADY_HAS_CLASS` | siswa punya kelas lain dan `move=false` |

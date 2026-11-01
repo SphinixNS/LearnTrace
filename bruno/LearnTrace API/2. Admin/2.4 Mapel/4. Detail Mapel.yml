@@ -1,0 +1,67 @@
+info:
+  name: 4. Detail Mapel
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/subjects/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** melihat detail satu mapel beserta guru yang mengampu.
+
+  **Token:** `{{adminToken}}`.
+
+  **URL:** `/api/v1/admin/subjects/1` — ID mapel dari `2.4.1`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Detail mata pelajaran berhasil diambil",
+    "data": {
+      "id": 1,
+      "name": "Pemrograman Web",
+      "teacher_count": 1,
+      "class_count": 1,
+      "created_at": "2026-10-31T10:00:00Z",
+      "updated_at": "2026-10-31T10:00:00Z",
+      "teachers": [
+        {
+          "id": 1,
+          "name": "Guru Contoh",
+          "class_count": 1
+        }
+      ]
+    }
+  }
+  ```
+
+  **Keterangan `teachers[]`:**
+
+  | Field | Arti |
+  |---|---|
+  | `id` | **ID profil Teacher**, bukan ID User |
+  | `class_count` | jumlah kelas yang diajar guru ini untuk mapel tersebut |
+
+  Kalau `teachers` berisi `[]`, berarti belum ada guru yang memegang mapel ini. Mapel seperti itu hanya bisa dipakai setelah ditautkan ke guru lewat `2.2.6` (akun baru) atau `2.2.11`/`2.6` (akun lama).
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID path bukan angka atau ≤ 0 |
+  | 404 | `SUBJECT_NOT_FOUND` | mapel tidak ada |
+  | 401/403 | token | bukan admin |

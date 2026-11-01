@@ -1,0 +1,47 @@
+info:
+  name: 2. Ditolak - Bukan Admin
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/dashboard"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan bahwa token yang sah pun bisa ditolak kalau perannya tidak sesuai.
+
+  **Token:** `{{guruToken}}` (sengaja token guru, bukan admin).
+
+  **Hasil yang diharapkan — 403 Forbidden:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Akses ditolak: Anda tidak memiliki izin untuk mengakses rute ini",
+    "data": null,
+    "error": "FORBIDDEN"
+  }
+  ```
+
+  **Bedanya `401`, `403 FORBIDDEN`, dan `403 ACCOUNT_INACTIVE`:**
+
+  | HTTP | Kode | Artinya |
+  |---|---|---|
+  | 401 | `INVALID_TOKEN` | identitas tidak bisa dipastikan |
+  | 403 | `FORBIDDEN` | identitas jelas, tetapi perannya tidak diizinkan |
+  | 403 | `ACCOUNT_INACTIVE` | identitas jelas dan peran benar, tetapi akun dinonaktifkan |
+
+  Semua `/admin/...` memakai pemeriksaan peran yang sama. Mengganti URL ke endpoint admin lain menghasilkan `403` yang identik, jadi satu contoh ini cukup untuk mewakili seluruh folder **2. Admin**.
+
+  **Kalau ingin menguji dengan siswa:** ganti header menjadi `Bearer {{siswaToken}}`; hasilnya tetap `403 FORBIDDEN`.

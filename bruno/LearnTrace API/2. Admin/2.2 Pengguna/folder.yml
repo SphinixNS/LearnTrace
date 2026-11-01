@@ -1,0 +1,110 @@
+info:
+  name: 2.2 Pengguna
+  type: folder
+  seq: 2
+
+request:
+  auth: inherit
+
+docs: |-
+  # 2.2 Pengguna
+
+  Halaman **Pengguna** di frontend memakai tujuh endpoint di folder ini.
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | GET | `/api/v1/admin/users` | daftar akun dengan filter dan paginasi |
+  | 2 | GET | `/api/v1/admin/users/:id` | detail satu akun |
+  | 3 | GET | `/api/v1/admin/user-options` | isi dropdown kelas dan mapel pada form |
+  | 4 | POST | `/api/v1/admin/users` | buat akun guru atau siswa |
+  | 5 | PUT | `/api/v1/admin/users/:id` | ubah nama, email, kelas/mapel |
+  | 6 | PATCH | `/api/v1/admin/users/:id/status` | aktifkan / nonaktifkan |
+  | 7 | POST | `/api/v1/admin/users/:id/reset-password` | buat password sementara |
+
+  ## Bentuk satu baris pengguna
+
+  | Field | Tipe | Catatan |
+  |---|---|---|
+  | `id` | angka | ID akun (`User.id`) |
+  | `student_id` | angka atau `null` | **ID profil Student**, hanya untuk siswa |
+  | `name` | teks | dari tabel profil sesuai peran |
+  | `email` | teks | selalu huruf kecil |
+  | `role` | teks | `teacher` atau `student` |
+  | `is_active` | boolean | akun nonaktif tidak bisa login |
+  | `must_change_password` | boolean | `true` untuk akun baru dan setelah reset |
+  | `class_id`, `class_name` | angka/teks atau `null` | hanya siswa yang sudah punya kelas |
+  | `subject_id`, `subject_name` | angka/teks atau `null` | hanya guru yang sudah punya mapel |
+
+  `student_id` berbeda dari `id`. Endpoint keanggotaan kelas (`2.3.9`, `2.3.11`) memakai `student_id`, bukan `id`.
+
+  ## Filter daftar
+
+  | Parameter | Nilai sah | Default |
+  |---|---|---|
+  | `role` | `teacher` atau `student` | semua |
+  | `search` | potongan nama atau email | kosong |
+  | `status` | `active` atau `inactive` | semua |
+  | `page` | angka ≥ 1 | 1 |
+  | `limit` | 1–100 | 20 |
+
+  `role=admin` **ditolak** `400 VALIDATION_ERROR`, karena akun admin tidak dikelola di halaman ini. Filter yang tidak dikenal (`status=pending`) juga ditolak, bukan diabaikan diam-diam.
+
+  ## Aturan tambah akun (POST)
+
+  | Aturan | Kode gagal |
+  |---|---|
+  | `name` wajib, maksimal 120 karakter | `VALIDATION_ERROR` |
+  | `email` wajib, format sah, maksimal 180 karakter | `VALIDATION_ERROR` |
+  | `password` wajib, 8–72 byte | `VALIDATION_ERROR` |
+  | `role` wajib dan hanya `teacher`/`student` | `VALIDATION_ERROR` / `ROLE_NOT_ALLOWED` |
+  | siswa wajib `class_id` dan kelasnya ada | `CLASS_REQUIRED` / `VALIDATION_ERROR` |
+  | guru wajib `subject_id` dan mapelnya ada | `SUBJECT_REQUIRED` / `VALIDATION_ERROR` |
+  | email belum dipakai akun lain | `EMAIL_ALREADY_USED` |
+
+  Akun baru selalu dibuat dengan `is_active = true` dan `must_change_password = true`, lalu mendapat baris profil `Teacher`/`Student` beserta penautan `TeacherSubject`/`ClassStudent`.
+
+  ## Aturan ubah akun (PUT)
+
+  Body: `name`, `email`, dan `class_id` (siswa) atau `subject_id` (guru). Aturannya sama seperti saat membuat, dengan dua tambahan:
+
+  - `role` di body **diabaikan**; peran tidak bisa diubah lewat endpoint ini.
+  - Mengganti mapel guru yang **masih mengajar kelas** dijawab `409 TEACHER_SUBJECT_IN_USE`. Kelasnya harus diamankan dulu lewat folder **2.6 Ganti Mapel Guru**.
+
+  Mengganti `class_id` siswa berarti **pindah kelas**: baris `ClassStudent` lama diperbarui, bukan ditambah.
+
+  ## Status akun
+
+  Body `PATCH`: `{"is_active": true}` atau `{"is_active": false}`. Field wajib ada; body kosong dijawab `400 VALIDATION_ERROR` (`status is_active wajib diisi`).
+
+  Menonaktifkan akun langsung menghentikan sesi yang sedang berjalan: permintaan berikutnya dengan token lama dijawab `403 ACCOUNT_INACTIVE`, bukan `401`.
+
+  ## Reset password
+
+  Tanpa body. Jawaban:
+
+  ```json
+  {
+    "success": true,
+    "message": "Password berhasil direset",
+    "data": {
+      "temporary_password": "K7mQp2Rt4XvB",
+      "must_change_password": true
+    }
+  }
+  ```
+
+  Password sementara 12 karakter, dibuat dengan `crypto/rand`, dan disimpan hanya sebagai hash. **Catat sebelum menutup respons** — tidak bisa ditampilkan lagi. Reset juga mencabut semua token lama (`SESSION_REVOKED`).
+
+  ## Kode gagal ringkas
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | isian kosong/format salah, ID path bukan angka, filter `role`/`status` tidak dikenal |
+  | 404 | `USER_NOT_FOUND` | ID tidak ada, atau ID milik akun admin |
+  | 409 | `EMAIL_ALREADY_USED` | email dipakai akun lain |
+  | 409 | `TEACHER_SUBJECT_IN_USE` | mapel guru diubah padahal masih mengajar kelas |
+  | 400 | `CLASS_REQUIRED` / `SUBJECT_REQUIRED` | siswa tanpa kelas / guru tanpa mapel |
+  | 400 | `ROLE_NOT_ALLOWED` | mencoba membuat akun `admin` |
+  | 403 | `FORBIDDEN` | token bukan admin |
+
+  ID guru yang biasanya dipakai contoh adalah `2`, ID siswa `3`, dan `student_id` siswa itu `1` pada database hasil seed baru.

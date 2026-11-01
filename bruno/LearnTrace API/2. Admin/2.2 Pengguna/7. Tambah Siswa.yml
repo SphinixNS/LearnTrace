@@ -1,0 +1,86 @@
+info:
+  name: 7. Tambah Siswa
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Siswa Baru",
+        "email": "siswa.baru@learntrace.test",
+        "password": "Rahasia123",
+        "role": "student",
+        "class_id": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuat akun siswa beserta profil dan keanggotaan kelasnya.
+
+  **Token:** `{{adminToken}}`.
+
+  **Body:**
+
+  | Field | Wajib | Aturan |
+  |---|---|---|
+  | `name` | ya | di-trim, maksimal 120 karakter |
+  | `email` | ya | format email sah, disimpan huruf kecil |
+  | `password` | ya | 8–72 byte |
+  | `role` | ya | `"student"` |
+  | `class_id` | ya untuk siswa | ID kelas dari `2.2.1`; harus ada |
+  | `subject_id` | tidak | diabaikan untuk siswa |
+
+  **Hasil yang diharapkan — 201 Created:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Pengguna berhasil dibuat",
+    "data": {
+      "id": 5,
+      "student_id": 2,
+      "name": "Siswa Baru",
+      "email": "siswa.baru@learntrace.test",
+      "role": "student",
+      "is_active": true,
+      "must_change_password": true,
+      "class_id": 1,
+      "class_name": "XII RPL 1",
+      "subject_id": null,
+      "subject_name": null
+    }
+  }
+  ```
+
+  **Perhatikan:** `id` (ID akun) dan `student_id` (ID profil Student) **berbeda**. Nilai `student_id` inilah yang dipakai `2.3.9`/`2.3.11` dan yang muncul di detail kelas.
+
+  **Yang dibuat backend dalam satu transaksi:**
+
+  1. baris `User` (`role=student`, aktif, wajib ganti password);
+  2. baris profil `Student`;
+  3. baris `ClassStudent(student_id, class_id)`.
+
+  Satu siswa hanya boleh berada di satu kelas. Endpoint ini **selalu membuat akun baru**; ia tidak memindahkan siswa lama. Untuk memindahkan siswa yang sudah punya kelas, pakai `2.3.9` dengan `move: true`.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `CLASS_REQUIRED` | `class_id` tidak dikirim atau `0` |
+  | 400 | `VALIDATION_ERROR` | isian wajib kosong/format salah, atau `class_id` tidak ada |
+  | 409 | `EMAIL_ALREADY_USED` | email sudah dipakai |
+  | 400 | `ROLE_NOT_ALLOWED` | `role` selain `teacher`/`student` |

@@ -1,0 +1,49 @@
+info:
+  name: 1. Dashboard Siswa (Placeholder)
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/protected/student/dashboard"
+  headers:
+    - name: Authorization
+      value: Bearer {{siswaToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** satu-satunya route siswa yang ada saat ini. Isinya **placeholder** dari fondasi awal, bukan dashboard siswa sebenarnya.
+
+  **Token:** `{{siswaToken}}`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Selamat datang di dashboard Siswa",
+    "data": { "role": "student" }
+  }
+  ```
+
+  **Endpoint sebenarnya belum dibuat.** BE-10 dan seterusnya belum dikerjakan, sehingga route berikut menjawab `404 ROUTE_NOT_FOUND`:
+
+  | Endpoint yang ditunggu | Isi yang diharapkan |
+  |---|---|
+  | `GET /api/v1/student/dashboard` | `not_started_count`, `in_progress_count`, `submitted_count`, `graded_count`, `nearest_deadlines[]` |
+  | `GET /api/v1/student/assignments` | daftar tugas kelas siswa |
+  | `GET /api/v1/student/assignments/:id` | detail tugas tanpa kunci jawaban |
+  | `POST /api/v1/student/assignments/:id/start` | mulai mengerjakan + persetujuan pencatatan |
+  | `GET /api/v1/student/submissions/:id/workspace` | memuat ulang jawaban |
+  | `POST /api/v1/student/submissions/:id/events` | kirim catatan aktivitas |
+
+  Frontend sudah memanggil alamat-alamat itu, jadi halaman tugas siswa belum bisa memuat data nyata. Untuk data siswa yang benar-benar ada, pakai `1.3 Profil Saya - Siswa`.
+
+  **Yang bisa diuji sekarang:** token siswa diterima di route khusus siswa, dan ditolak (`403 FORBIDDEN`) bila dipakai ke route admin — bandingkan dengan `2.2.15`.

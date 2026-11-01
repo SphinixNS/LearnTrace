@@ -1,0 +1,77 @@
+info:
+  name: 2.5 Penautan Kelas-Mapel
+  type: folder
+  seq: 5
+
+request:
+  auth: inherit
+
+docs: |-
+  # 2.5 Penautan Kelas-Mapel
+
+  Folder ini untuk bagian **Detail Kelas → Tautkan mapel** di frontend. Di sinilah sebuah mapel beserta gurunya dihubungkan ke satu kelas.
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | GET | `/api/v1/admin/teachers/options` | pilihan guru + mapel + jumlah kelas |
+  | 2 | GET | `/api/v1/admin/class-subjects` | daftar penautan |
+  | 3 | POST | `/api/v1/admin/class-subjects` | tautkan mapel + guru ke kelas |
+  | 4 | DELETE | `/api/v1/admin/class-subjects/:id` | lepas penautan |
+
+  ## Model datanya
+
+  ```text
+  TeacherSubject(teacher_id, subject_id)         -- satu guru satu mapel
+  ClassSubject(class_id, subject_id, teacher_id) -- satu mapel satu guru per kelas
+  Assignment(class_subject_id, ...)              -- tugas menempel ke ClassSubject
+  ```
+
+  `ClassSubject` punya foreign key gabungan ke `TeacherSubject(teacher_id, subject_id)`. Artinya guru yang ditautkan **wajib** guru yang memang memegang mapel tersebut. Inilah yang dijaga kode `TEACHER_SUBJECT_MISMATCH`.
+
+  ## Pilihan guru
+
+  `GET /admin/teachers/options` mengembalikan `data.teachers[]`:
+
+  ```json
+  {
+    "id": 1,
+    "name": "Guru Contoh",
+    "subject_id": 1,
+    "subject_name": "Pemrograman Web",
+    "class_count": 1
+  }
+  ```
+
+  `id` di sini adalah **ID profil Teacher**, bukan ID akun User. Nilai inilah yang dipakai sebagai `teacher_id` saat menautkan. Guru yang belum punya mapel muncul dengan `subject_id: null` dan `subject_name: null`, dan tidak bisa dipakai menautkan mapel apa pun.
+
+  ## Daftar penautan
+
+  Parameter: `class_id` (opsional), `page`, `limit`. Satu baris berisi `id` (ID `ClassSubject`), `class_id`, `class_name`, `subject_id`, `subject_name`, `teacher_id`, `teacher_name`, `created_at`, `updated_at`.
+
+  `id` dari baris ini dipakai untuk `DELETE /admin/class-subjects/:id` dan sebagai `class_subject_id` pada alur ganti mapel guru (`2.6`).
+
+  ## Menautkan (POST)
+
+  Body:
+
+  ```json
+  { "class_id": 1, "subject_id": 1, "teacher_id": 1 }
+  ```
+
+  | Kondisi | HTTP | Kode |
+  |---|---|---|
+  | salah satu ID kosong/0 | 400 | `VALIDATION_ERROR` |
+  | guru bukan pemegang mapel itu | 400 | `TEACHER_SUBJECT_MISMATCH` |
+  | kelas tidak ada | 404 | `CLASS_NOT_FOUND` |
+  | mapel tidak ada | 404 | `SUBJECT_NOT_FOUND` |
+  | guru tidak ada / bukan guru | 404 | `TEACHER_NOT_FOUND` |
+  | mapel sudah ditautkan ke kelas itu | 409 | `CLASS_SUBJECT_ALREADY_EXISTS` |
+  | berhasil | 201 | — |
+
+  Respons sukses mengembalikan baris `ClassSubject` lengkap dengan nama kelas, mapel, dan guru.
+
+  ## Melepas penautan (DELETE)
+
+  Penautan yang **sudah punya tugas** tidak boleh dilepas: `409 CLASS_SUBJECT_IN_USE`. Tujuannya agar riwayat tugas dan pengerjaan siswa tidak kehilangan pemilik. ID yang tidak ada dijawab `404 CLASS_SUBJECT_NOT_FOUND`.
+
+  Kalau guru perlu diganti tetapi tugas harus tetap utuh, jangan lepas penautan. Pakai **2.6 Ganti Mapel Guru** (serah terima kelas ke guru pengganti). Kalau hanya ingin mengganti guru untuk mapel yang sama tanpa mengubah mapel guru, penautan juga tidak boleh diubah lewat endpoint ini pada P0.

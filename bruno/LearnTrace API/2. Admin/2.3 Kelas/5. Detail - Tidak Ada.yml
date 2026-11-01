@@ -1,0 +1,49 @@
+info:
+  name: 5. Detail - Tidak Ada
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/classes/99999"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan jawaban untuk ID kelas yang tidak ada.
+
+  **Token:** `{{adminToken}}`.
+
+  **Hasil yang diharapkan — 404 Not Found:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Kelas tidak ditemukan",
+    "data": null,
+    "error": "CLASS_NOT_FOUND"
+  }
+  ```
+
+  **Kode yang sama dipakai di seluruh folder kelas:**
+
+  | Endpoint | Kapan `CLASS_NOT_FOUND` muncul |
+  |---|---|
+  | `GET /admin/classes/:id` | ID tidak ada |
+  | `PUT /admin/classes/:id` | ID tidak ada |
+  | `DELETE /admin/classes/:id` | ID tidak ada |
+  | `POST /admin/classes/:id/students` | ID kelas tidak ada |
+  | `DELETE /admin/classes/:id/students/:studentId` | ID kelas tidak ada |
+
+  **ID yang bukan angka** (`/admin/classes/abc`) dijawab `400 VALIDATION_ERROR`, bukan `404`. Perbedaan ini membantu membedakan kesalahan penulisan URL dari data yang memang hilang.
+
+  Halaman detail kelas di frontend memakai `404` ini untuk menampilkan keadaan "kelas tidak ditemukan", bukan pesan kesalahan umum.

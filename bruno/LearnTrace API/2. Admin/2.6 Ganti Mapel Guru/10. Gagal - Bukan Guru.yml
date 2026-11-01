@@ -1,0 +1,51 @@
+info:
+  name: 10. Gagal - Bukan Guru
+  type: http
+  seq: 10
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/users/3/subject-change"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan bahwa alur ganti mapel hanya untuk akun guru.
+
+  **Token:** `{{adminToken}}`.
+
+  **URL:** `/api/v1/admin/users/3/subject-change` — ID `3` adalah **siswa** pada data seed.
+
+  **Hasil yang diharapkan — 404 Not Found:**
+
+  ```json
+  {
+    "success": false,
+    "message": "guru tidak ditemukan",
+    "data": null,
+    "error": "TEACHER_NOT_FOUND"
+  }
+  ```
+
+  **Urutan pemeriksaan identitas:**
+
+  | ID yang dikirim | Kode |
+  |---|---|
+  | tidak ada di database | `404 USER_NOT_FOUND` |
+  | akun admin | `404 TEACHER_NOT_FOUND` |
+  | akun siswa | `404 TEACHER_NOT_FOUND` |
+  | akun guru tanpa baris profil `Teacher` | `404 TEACHER_NOT_FOUND` |
+  | guru ada, tetapi belum punya `TeacherSubject` | `404 TEACHER_SUBJECT_NOT_FOUND` |
+
+  Perhatikan bahwa ID akun admin mendapat `TEACHER_NOT_FOUND`, bukan `USER_NOT_FOUND`. Endpoint ini mencari *profil guru*, dan `GET` maupun `POST` memakai pemeriksaan yang sama.
+
+  **Kenapa `404`, bukan `403`:** dari sudut pandang endpoint, "guru dengan ID ini" memang tidak ada. Ini konsisten dengan endpoint admin lain yang menyembunyikan akun admin.

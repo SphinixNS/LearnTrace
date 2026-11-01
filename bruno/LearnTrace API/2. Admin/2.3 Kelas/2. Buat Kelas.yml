@@ -1,0 +1,62 @@
+info:
+  name: 2. Buat Kelas
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/classes"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Kelas Uji"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuat kelas baru.
+
+  **Token:** `{{adminToken}}`.
+
+  **Body:** hanya `{"name": "..."}`. Nama di-trim lebih dulu; spasi berlebih di awal/akhir dibuang.
+
+  **Hasil yang diharapkan — 201 Created:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Kelas berhasil dibuat",
+    "data": {
+      "id": 2,
+      "name": "Kelas Uji",
+      "created_at": "2026-11-01T10:00:00Z"
+    }
+  }
+  ```
+
+  Catat `id` yang baru. Nilai itu dipakai pada `2.3.4`, `2.3.6`, `2.3.7`, `2.3.9`, dan `2.5.3`.
+
+  **Nama unik:** nama kelas tidak boleh sama (tanpa membedakan huruf besar/kecil). Menjalankan request ini dua kali dengan nama sama menjawab `409 CLASS_NAME_ALREADY_USED`. Untuk pengujian berulang, ganti namanya (misalnya `Kelas Uji 2`).
+
+  **Batas nama:** wajib diisi, maksimal 120 karakter.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | `name` kosong, hanya spasi, lebih dari 120 karakter, atau body bukan JSON |
+  | 409 | `CLASS_NAME_ALREADY_USED` | nama sudah dipakai kelas lain |
+  | 401/403 | token | `adminToken` belum diisi atau bukan admin |
+
+  Kelas baru langsung muncul di `2.3.1` dengan `student_count: 0`, `subject_count: 0`, dan memunculkan peringatan `CLASSES_WITHOUT_SUBJECT` di `2.1.1` sampai mapel ditautkan lewat `2.5.3`.

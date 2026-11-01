@@ -1,0 +1,62 @@
+info:
+  name: 12. Ubah - Mapel Masih Dipakai
+  type: http
+  seq: 12
+
+http:
+  method: PUT
+  url: "{{BaseUrl}}/api/v1/admin/users/2"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Guru Contoh",
+        "email": "guru@learntrace.test",
+        "subject_id": 2
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan bahwa mapel guru tidak bisa diganti langsung selama ia masih mengajar kelas.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:**
+
+  1. Guru ID `2` memegang mapel `1` dan ditautkan ke kelas `1` (kondisi seed).
+  2. Mapel ID `2` sudah ada. Kalau belum, buat lewat `2.4.2` lalu ganti angka `2` pada body.
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "guru masih mengajar kelas dengan mapel lama; gunakan alur ganti mapel (GET/POST /api/v1/admin/users/:id/subject-change)",
+    "data": null,
+    "error": "TEACHER_SUBJECT_IN_USE"
+  }
+  ```
+
+  **Kenapa ditolak:** `ClassSubject(class_id, subject_id, teacher_id)` punya foreign key gabungan ke `TeacherSubject(teacher_id, subject_id)`. Selama guru punya `ClassSubject` dengan mapel lama, mengubah `TeacherSubject.subject_id` akan memutus relasi itu. Database menolaknya, dan service menerjemahkannya menjadi `409` yang jelas.
+
+  **Jalan keluarnya:** folder **2.6 Ganti Mapel Guru**.
+
+  1. `2.6.1` melihat kelas terdampak dan guru pengganti yang tersedia.
+  2. Kelas tanpa tugas dilepas (`confirm_detach: true`); kelas bertugas diserahterimakan.
+  3. `2.6.2` mengganti mapel sekaligus mengamankan kelas.
+
+  Setelah semua kelas diamankan, `PUT` biasa ke akun guru itu berhasil.
+
+  **Kalau guru belum mengajar kelas mana pun:** request ini justru berhasil (`200`) dan mapel langsung berganti. Jadi kode `TEACHER_SUBJECT_IN_USE` hanya muncul ketika ada `ClassSubject` yang menempel.
+
+  Data **tidak berubah** saat request ini gagal — baik nama, email, maupun mapel.

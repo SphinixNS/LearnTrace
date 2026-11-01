@@ -1,0 +1,48 @@
+info:
+  name: 7. Login Ditolak - Akun Nonaktif
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "siswa@learntrace.test",
+        "password": "Siswa123!"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan bahwa akun nonaktif tidak bisa login meski passwordnya benar.
+
+  **Prasyarat (wajib):**
+
+  1. Pastikan `adminToken` sudah terisi.
+  2. Jalankan `2.2.13 Ubah Status` untuk user ID `3` dengan body `{"is_active": false}`.
+  3. Baru jalankan request ini.
+  4. Setelah selesai, aktifkan lagi dengan `{"is_active": true}` agar contoh lain tetap berjalan.
+
+  **Hasil yang diharapkan — 403 Forbidden:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Akun Anda dinonaktifkan, silakan hubungi administrator",
+    "data": null,
+    "error": "ACCOUNT_INACTIVE"
+  }
+  ```
+
+  **Urutan pemeriksaan di backend:** email ditemukan → password dicocokkan → status aktif diperiksa. Artinya akun nonaktif **tetap** menjawab `INVALID_CREDENTIALS` kalau passwordnya salah; `ACCOUNT_INACTIVE` hanya muncul setelah password benar. Ini disengaja agar status akun tidak bocor ke orang yang tidak tahu password.
+
+  **Akun nonaktif dan token lama:** token yang terbit sebelum akun dinonaktifkan juga langsung tidak berlaku. Request berikutnya dijawab `403 ACCOUNT_INACTIVE` oleh middleware, bukan `401`. Bisa dicoba dengan menjalankan `1.3 Profil Saya - Siswa` memakai `siswaToken` lama setelah akun dinonaktifkan.

@@ -1,0 +1,58 @@
+info:
+  name: 4. Login Guru
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "guru@learntrace.test",
+        "password": "Guru123!"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mendapatkan token guru untuk folder **1** dan **3**.
+
+  **Cara pakai:** Send → salin `data.token` → tempel ke variabel `guruToken` di environment **Local**.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Login berhasil",
+    "data": {
+      "token": "eyJhbGciOiJIUzI1NiIs...",
+      "must_change_password": true,
+      "user": {
+        "id": 2,
+        "email": "guru@learntrace.test",
+        "role": "teacher",
+        "name": "Guru Contoh"
+      }
+    }
+  }
+  ```
+
+  Guru akun seed ini memegang mapel `Pemrograman Web` dan mengajar kelas `XII RPL 1`. Data itu akan terlihat di `1.2 Profil Saya - Guru`.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 401 | `INVALID_CREDENTIALS` | email/password salah atau database belum di-seed |
+  | 403 | `ACCOUNT_INACTIVE` | akun guru dinonaktifkan lewat `2.2.13` |
+
+  Token guru **tidak bisa** dipakai ke route admin: jawabannya `403 FORBIDDEN` (contoh di `2.2.15`).

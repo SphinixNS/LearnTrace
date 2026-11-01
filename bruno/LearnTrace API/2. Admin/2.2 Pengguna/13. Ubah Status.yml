@@ -1,0 +1,71 @@
+info:
+  name: 13. Ubah Status
+  type: http
+  seq: 13
+
+http:
+  method: PATCH
+  url: "{{BaseUrl}}/api/v1/admin/users/3/status"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "is_active": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengaktifkan atau menonaktifkan akun guru/siswa tanpa menghapusnya.
+
+  **Token:** `{{adminToken}}`.
+
+  **Body:** `{"is_active": true}` atau `{"is_active": false}`. Field wajib ada — body `{}` dijawab `400 VALIDATION_ERROR` ("status is_active wajib diisi"). Nilai `false` juga harus dikirim eksplisit, karena backend membedakan "tidak dikirim" dari "false".
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Status pengguna berhasil diperbarui",
+    "data": {
+      "id": 3,
+      "student_id": 1,
+      "name": "Siswa Contoh",
+      "email": "siswa@learntrace.test",
+      "role": "student",
+      "is_active": true,
+      "must_change_password": true,
+      "class_id": 1,
+      "class_name": "XII RPL 1",
+      "subject_id": null,
+      "subject_name": null
+    }
+  }
+  ```
+
+  Isi default request ini `true` supaya aman dijalankan berulang. Untuk mencoba penonaktifan:
+
+  1. ubah body menjadi `{"is_active": false}` lalu Send;
+  2. jalankan `0.7 Login Ditolak - Akun Nonaktif` → `403 ACCOUNT_INACTIVE`;
+  3. jalankan `1.3 Profil Saya - Siswa` dengan `siswaToken` lama → juga `403 ACCOUNT_INACTIVE`;
+  4. kembalikan body ke `true` dan Send lagi.
+
+  **Akun tidak pernah dihapus**, hanya ditandai tidak aktif. Nilai, riwayat tugas, dan pengerjaan tetap tersimpan. Inilah alasan tidak ada endpoint `DELETE /admin/users/:id`.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | `is_active` tidak ada, ID path tidak sah |
+  | 404 | `USER_NOT_FOUND` | ID tidak ada atau akun admin |
+  | 403 | `FORBIDDEN` | token bukan admin |

@@ -1,0 +1,53 @@
+info:
+  name: 8. Gagal - Mapel Sama
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users/2/subject-change"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "subject_id": 1,
+        "confirm_detach": true,
+        "handovers": []
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan ketika mapel baru sama dengan mapel sekarang.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** guru ID `2` memegang mapel `1` (kondisi seed). Body memakai `subject_id: 1` — sama dengan mapel saat ini.
+
+  **Hasil yang diharapkan — 400 Bad Request:**
+
+  ```json
+  {
+    "success": false,
+    "message": "mapel baru sama dengan mapel guru saat ini",
+    "data": null,
+    "error": "SUBJECT_UNCHANGED"
+  }
+  ```
+
+  **Kenapa bukan `200` tanpa perubahan:** endpoint ini bukan "simpan mapel", melainkan "pindahkan mapel beserta seluruh kelasnya". Kalau mapel sama, tidak ada yang perlu dipindahkan, dan menjalankannya bisa tanpa sengaja melepas kelas tanpa alasan.
+
+  Kalau hanya ingin menyimpan data guru tanpa mengubah mapel, pakai `2.2.11 Ubah Pengguna`.
+
+  **Urutan pemeriksaan di backend:** `subject_id` ada → guru ditemukan → mapel sekarang dibaca → dibandingkan dengan mapel baru. Karena itu respons ini muncul sebelum pengecekan `confirm_detach` atau handover.
+
+  Data **tidak berubah** saat gagal.

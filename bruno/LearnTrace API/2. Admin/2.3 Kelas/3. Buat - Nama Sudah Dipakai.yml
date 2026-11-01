@@ -1,0 +1,51 @@
+info:
+  name: 3. Buat - Nama Sudah Dipakai
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/classes"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "XII RPL 1"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan nama kelas yang sudah ada.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** kelas `XII RPL 1` sudah ada dari seeder.
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "nama kelas sudah dipakai",
+    "data": null,
+    "error": "CLASS_NAME_ALREADY_USED"
+  }
+  ```
+
+  **Perbandingan nama:** backend membandingkan nama setelah trim dan tanpa membedakan huruf besar/kecil (collation MySQL `utf8mb4_unicode_ci`). Jadi `xii rpl 1` juga ditolak.
+
+  **Kenapa `409`, bukan `400`:** isiannya sah secara format, hanya bertabrakan dengan data yang sudah ada. Frontend memakai perbedaan ini untuk menampilkan pesan di dekat field nama, bukan sebagai kesalahan validasi form.
+
+  Kode yang sama muncul di `2.3.6 Ubah Kelas` ketika nama baru sudah dipakai kelas lain. Saat mengubah, nama yang sama dengan nama kelas itu sendiri tetap diterima.
+
+  **Data tidak berubah saat gagal.**

@@ -1,0 +1,48 @@
+info:
+  name: 2. Ditolak - Admin Membuka Halaman Guru
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/protected/teacher/dashboard"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memastikan admin tidak bisa masuk ke halaman khusus guru.
+
+  **Token:** `{{adminToken}}` (sengaja token admin).
+
+  **Hasil yang diharapkan — 403 Forbidden:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Akses ditolak: Anda tidak memiliki izin untuk mengakses rute ini",
+    "data": null,
+    "error": "FORBIDDEN"
+  }
+  ```
+
+  **Aturannya:** route `/protected/teacher/...` hanya mengizinkan `role = teacher`. Admin **tidak** termasuk. Ini berbeda dari kebiasaan "admin boleh semuanya" dan disengaja: halaman guru berisi data pengerjaan siswa yang tidak perlu dibuka admin di P0.
+
+  **Matriks akses route placeholder:**
+
+  | Route | admin | teacher | student |
+  |---|---|---|---|
+  | `/protected/profile` | 200 | 200 | 200 |
+  | `/protected/admin/dashboard` | 200 | 403 | 403 |
+  | `/protected/teacher/dashboard` | 403 | 200 | 403 |
+  | `/protected/student/dashboard` | 403 | 403 | 200 |
+
+  Saat dua request berurutan: `1.1` memakai token admin ke `/auth/me` tetap berhasil, sedangkan request ini `403`. Artinya token admin sah — yang ditolak adalah **perannya** untuk route itu.

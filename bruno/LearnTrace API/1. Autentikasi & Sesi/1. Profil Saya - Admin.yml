@@ -1,0 +1,59 @@
+info:
+  name: 1. Profil Saya - Admin
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/auth/me"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengambil data diri akun admin yang sedang login. Dipakai frontend saat aplikasi dibuka atau di-refresh untuk memulihkan sesi.
+
+  **Token:** `{{adminToken}}` (hasil `0.3 Login Admin`).
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Data diri berhasil diambil",
+    "data": {
+      "id": 1,
+      "name": "Administrator",
+      "email": "admin@learntrace.test",
+      "role": "admin",
+      "is_active": true,
+      "must_change_password": true,
+      "class_id": null,
+      "class_name": null,
+      "subject_id": null,
+      "subject_name": null,
+      "classes": []
+    }
+  }
+  ```
+
+  Untuk admin, semua field profil peran bernilai `null` dan `classes` berisi `[]`. Bentuk JSON-nya tetap sama seperti peran lain supaya frontend memakai satu tipe data.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 401 | `MISSING_TOKEN` / `INVALID_TOKEN_FORMAT` | header tidak ada atau token belum diisi di environment |
+  | 401 | `TOKEN_EXPIRED` | token lebih dari 24 jam |
+  | 401 | `SESSION_REVOKED` | password admin diubah/direset setelah token terbit |
+  | 403 | `ACCOUNT_INACTIVE` | akun dinonaktifkan |
+
+  `must_change_password` tidak menghalangi endpoint ini. Frontend yang memutuskan mengalihkan pengguna ke halaman ganti password.

@@ -1,0 +1,58 @@
+info:
+  name: 9. Gagal - Mapel Tidak Ada
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users/2/subject-change"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "subject_id": 99999,
+        "confirm_detach": true,
+        "handovers": []
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan jawaban ketika mapel tujuan tidak ada.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** guru ID `2` ada dan punya mapel.
+
+  **Hasil yang diharapkan — 404 Not Found:**
+
+  ```json
+  {
+    "success": false,
+    "message": "mata pelajaran tidak ditemukan",
+    "data": null,
+    "error": "SUBJECT_NOT_FOUND"
+  }
+  ```
+
+  **Bedanya dengan `SUBJECT_REQUIRED`:**
+
+  | Body | Kode | HTTP |
+  |---|---|---|
+  | `subject_id` tidak dikirim atau `0`/negatif | `SUBJECT_REQUIRED` | 400 |
+  | `subject_id` dikirim, tetapi ID-nya tidak ada | `SUBJECT_NOT_FOUND` | 404 |
+
+  Keduanya berarti mapel tujuan tidak bisa dipakai, tetapi penyebabnya berbeda: yang satu isian kurang, yang lain data hilang.
+
+  **Cara mendapatkan ID yang benar:** `2.4.1` lalu catat `id`. ID seed `1` adalah `Pemrograman Web`.
+
+  Data **tidak berubah** saat gagal — mapel guru tetap yang lama dan semua kelas tetap menempel.
