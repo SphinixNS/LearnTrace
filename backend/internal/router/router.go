@@ -23,6 +23,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	var activeCheckers []func(userID int64) (bool, string, error)
 	var adminClassHandler *handler.AdminClassHandler
 	var adminDashboardHandler *handler.AdminDashboardHandler
+	var teacherHandler *handler.TeacherHandler
 	if db != nil {
 		userRepo := repository.NewUserRepository(db)
 		authService := service.NewAuthService(userRepo, cfg.JWTSecret, 24*time.Hour)
@@ -45,9 +46,14 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		adminDashboardRepo := repository.NewAdminDashboardRepository(db)
 		adminDashboardService := service.NewAdminDashboardService(adminDashboardRepo)
 		adminDashboardHandler = handler.NewAdminDashboardHandler(adminDashboardService)
+
+		// BE-07: dashboard dan kelas milik guru yang sedang login.
+		teacherRepo := repository.NewTeacherRepository(db)
+		teacherService := service.NewTeacherService(teacherRepo)
+		teacherHandler = handler.NewTeacherHandler(teacherService)
 	}
 
-	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, adminDashboardHandler, activeCheckers...)
+	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, adminDashboardHandler, teacherHandler, activeCheckers...)
 }
 
 // NewWithHandler membuat instance router Gin dengan authHandler yang di-inject langsung (berguna untuk testing).
@@ -65,10 +71,10 @@ func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, admin
 
 // NewWithHandlersAndClass also registers BE-03 class routes when adminClassHandler is provided.
 func NewWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
-	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, nil, activeCheckers...)
+	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, nil, nil, activeCheckers...)
 }
 
-func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, adminDashboardHandler *handler.AdminDashboardHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
+func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, adminDashboardHandler *handler.AdminDashboardHandler, teacherHandler *handler.TeacherHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
 	r := gin.Default()
 
 	// Pasang middleware CORS secara global
@@ -143,6 +149,16 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			dashboard := api.Group("/admin")
 			dashboard.Use(requireAuth, middleware.RequireRoles("admin"))
 			dashboard.GET("/dashboard", adminDashboardHandler.Get)
+		}
+
+		// BE-07: dashboard dan kelas guru. Alamatnya tanpa prefix /protected
+		// sesuai kontrak task, dan hanya bisa diakses peran guru.
+		if teacherHandler != nil {
+			teacher := api.Group("/teacher")
+			teacher.Use(requireAuth, middleware.RequireRoles("teacher"))
+			teacher.GET("/dashboard", teacherHandler.Dashboard)
+			teacher.GET("/classes", teacherHandler.ListClasses)
+			teacher.GET("/classes/:id", teacherHandler.GetClassByID)
 		}
 
 		// Grup rute terproteksi (memerlukan token JWT)
