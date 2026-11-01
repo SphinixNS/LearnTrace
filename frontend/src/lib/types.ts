@@ -42,6 +42,7 @@ export type AdminUserRole = 'teacher' | 'student'
 
 export type AdminUserListItem = {
   id: number
+  student_id: number | null
   name: string
   email: string
   role: AdminUserRole
