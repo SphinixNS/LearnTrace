@@ -1,0 +1,62 @@
+info:
+  name: 7. Gagal - Handover Dobel
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users/2/subject-change"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "subject_id": 2,
+        "confirm_detach": true,
+        "handovers": [
+          {
+            "class_subject_id": 1,
+            "replacement_teacher_id": 2
+          },
+          {
+            "class_subject_id": 1,
+            "replacement_teacher_id": 2
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan satu kelas yang dikirim dua kali.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** `ClassSubject` ID `1` ada dan dimiliki guru ID `2`; mapel ID `2` sudah ada; dan guru pengganti dengan **ID profil Teacher `2`** sudah dibuat lewat `2.2.6` dengan mapel **lama** (mapel `1`). Tanpa guru pengganti yang sah, respons yang muncul lebih dulu adalah `REPLACEMENT_TEACHER_INVALID`, bukan duplikat.
+
+  **Hasil yang diharapkan — 400 Bad Request:**
+
+  ```json
+  {
+    "success": false,
+    "message": "satu kelas hanya boleh muncul sekali di handovers",
+    "data": null,
+    "error": "VALIDATION_ERROR"
+  }
+  ```
+
+  **Kenapa ditolak:** dua handover untuk kelas yang sama akan saling menimpa, dan hasil akhirnya bergantung pada urutan proses — perilaku yang tidak bisa diprediksi. Backend menolak sejak awal.
+
+  Perhatikan: kodenya `VALIDATION_ERROR`, bukan kode khusus. Kesalahan bentuk permintaan seperti ini dikelompokkan sebagai validasi, berbeda dari konflik data (`409`).
+
+  **Urutan pemeriksaan:** untuk setiap handover, backend memeriksa apakah kelasnya milik guru ini, lalu apakah `class_subject_id` sudah muncul sebelumnya, baru kemudian kesahan guru pengganti. Karena handover pertama pada contoh ini sudah sah (`replacement_teacher_id: 2`), entri kedua langsung tertangkap sebagai duplikat sebelum ada data yang ditulis.
+
+  Data **tidak berubah** saat gagal.

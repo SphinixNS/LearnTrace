@@ -1,0 +1,62 @@
+info:
+  name: 11. Update User Masih Ditolak
+  type: http
+  seq: 11
+
+http:
+  method: PUT
+  url: "{{BaseUrl}}/api/v1/admin/users/2"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Guru Contoh",
+        "email": "guru@learntrace.test",
+        "subject_id": 2
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan bahwa jalur pintas mengganti mapel lewat `PUT /admin/users/:id` tetap ditolak selama guru masih mengajar kelas.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** guru ID `2` masih punya `ClassSubject` dengan mapel lama, dan mapel ID `2` sudah ada.
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "guru masih mengajar kelas dengan mapel lama; gunakan alur ganti mapel (GET/POST /api/v1/admin/users/:id/subject-change)",
+    "data": null,
+    "error": "TEACHER_SUBJECT_IN_USE"
+  }
+  ```
+
+  Request ini sama isinya dengan `2.2.12`; di sini disertakan sebagai penutup alur: setelah semua kelas diamankan lewat `2.6.2`, request yang sama akan **berhasil**.
+
+  **Kapan berhasil:**
+
+  - guru sudah tidak punya `ClassSubject` sama sekali (semua kelas dilepas atau diserahterimakan), atau
+  - guru memang belum pernah mengajar kelas.
+
+  **Kapan tetap ditolak:** masih ada satu saja `ClassSubject` yang menunjuk ke `teacher_id` + `subject_id` lama.
+
+  **Kesimpulan alur:**
+
+  1. Baca pratinjau (`2.6.1`).
+  2. Amankan kelas: `confirm_detach` dan/atau `handovers` (`2.6.2`).
+  3. Setelah sukses, perubahan mapel sudah selesai — **tidak perlu** memanggil `PUT /admin/users/:id` lagi untuk mapel.
+
+  Data **tidak berubah** saat request ini gagal.

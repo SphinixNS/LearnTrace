@@ -1,0 +1,128 @@
+opencollection: 1.0.0
+
+info:
+  name: LearnTrace API
+
+config:
+  proxy:
+    inherit: true
+    config:
+      protocol: http
+      hostname: ""
+      port: ""
+      auth:
+        username: ""
+        password: ""
+      bypassProxy: ""
+
+docs:
+  content: |-
+    # LearnTrace API
+
+    Koleksi ini berisi **seluruh route yang benar-benar ada di backend** (35 route), disusun menurut peran pengguna dan fiturnya. Setiap folder menjelaskan aturan bisnis, bentuk respons, dan semua kondisi gagal yang mungkin terjadi.
+
+    ## Struktur koleksi
+
+    | Folder | Isi |
+    |---|---|
+    | **0. Mulai di Sini** | Cek server, login tiga peran, contoh login gagal, uji 404. |
+    | **1. Autentikasi & Sesi** | `GET /auth/me` untuk tiap peran, ganti password beserta semua kegagalannya, token lama yang ditolak. |
+    | **2. Admin** | Semua endpoint `/admin/...`, dikelompokkan per fitur: Dashboard, Pengguna, Kelas, Mapel, Penautan Kelas-Mapel, Ganti Mapel Guru. |
+    | **3. Guru** | Endpoint guru yang sudah tersedia (saat ini baru dashboard placeholder). |
+    | **4. Siswa** | Endpoint siswa yang sudah tersedia (saat ini baru dashboard placeholder). |
+
+    Kondisi gagal tidak lagi diletakkan di folder terpisah. Setiap kondisi berada di **folder fitur yang bersangkutan** — misalnya penolakan input pengguna ada di `2. Admin/2.2 Pengguna`, penolakan akses admin ada di `2. Admin/2.1 Dashboard`.
+
+    ## Cara menjalankan (sekali saja)
+
+    1. Nyalakan MySQL, lalu dari folder `backend`:
+
+       ```
+       go run ./cmd/migrate seed
+       go run ./cmd/server
+       ```
+
+    2. Buka Bruno, pilih koleksi **LearnTrace API**, lalu pilih environment **Local** (pojok kanan atas).
+    3. Periksa `BaseUrl` di environment. Nilainya `http://localhost:8080`. Kalau `APP_PORT` di `backend/.env` berbeda, ubah **hanya di environment**.
+    4. Jalankan `0.3 Login Admin`. Salin `data.token` dari tab Response.
+    5. Buka **Environment → Local**, tempel token tadi ke variabel `adminToken`.
+    6. Ulangi untuk `0.4 Login Guru` → `guruToken` dan `0.5 Login Siswa` → `siswaToken`.
+
+    Setelah langkah ini, **semua request langsung bisa dijalankan** tanpa mengedit file apa pun. Kalau token kedaluwarsa (berlaku 24 jam) atau sesi dicabut, login ulang lalu perbarui nilainya di environment.
+
+    ## Variabel environment
+
+    | Variabel | Dipakai untuk | Contoh nilai |
+    |---|---|---|
+    | `BaseUrl` | alamat backend | `http://localhost:8080` |
+    | `adminToken` | header `Authorization` semua request admin | token dari `0.3 Login Admin` |
+    | `guruToken` | header `Authorization` request guru | token dari `0.4 Login Guru` |
+    | `siswaToken` | header `Authorization` request siswa | token dari `0.5 Login Siswa` |
+
+    Nilai awal token sengaja diisi teks `TEMPEL_TOKEN_...` agar permintaan yang belum disiapkan menjawab `401 INVALID_TOKEN`, bukan diam-diam memakai akun lain.
+
+    ## Akun demo dari seeder
+
+    | Peran | Email | Password | Token yang diisi |
+    |---|---|---|---|
+    | Admin | `admin@learntrace.test` | `Admin123!` | `adminToken` |
+    | Guru | `guru@learntrace.test` | `Guru123!` | `guruToken` |
+    | Siswa | `siswa@learntrace.test` | `Siswa123!` | `siswaToken` |
+
+    Ketiga akun dibuat dengan `must_change_password = true`. Frontend akan meminta ganti password setelah login pertama; lewat API hal ini hanya ditandai di field `must_change_password`.
+
+    ## ID data demo
+
+    Folder penjelasan memakai ID hasil `go run ./cmd/migrate fresh` pada database kosong. ID di database lain bisa berbeda; cek dulu lewat request daftar yang sesuai.
+
+    | Data | ID | Ditemukan lewat |
+    |---|---|---|
+    | User admin | 1 | tidak pernah tampil di endpoint admin |
+    | User guru | 2 | `2.2.2 Daftar Pengguna` (`role=teacher`) |
+    | User siswa | 3 | `2.2.2 Daftar Pengguna` (`role=student`) |
+    | Profil siswa (`student_id`) | 1 | field `student_id` pada daftar pengguna |
+    | Kelas `XII RPL 1` | 1 | `2.3.1 Daftar Kelas` |
+    | Mapel `Pemrograman Web` | 1 | `2.4.1 Daftar Mapel` |
+    | Penautan kelas-mapel | 1 | `2.5.2 Daftar Penautan` |
+
+    > Perhatikan: `student_id` pada endpoint kelas adalah **ID profil Student**, bukan ID User. Angka keduanya kebetulan berbeda pada data seed.
+
+    ## Bentuk respons
+
+    Semua respons memakai bentuk yang sama:
+
+    ```json
+    {
+      "success": true,
+      "message": "pesan untuk manusia",
+      "data": {},
+      "error": null
+    }
+    ```
+
+    Saat gagal, `success` bernilai `false`, `data` bernilai `null`, dan `error` berisi kode mesin (misalnya `VALIDATION_ERROR`). Kode HTTP mengikuti arti kesalahan: `400` isian salah, `401` belum/tidak terautentikasi, `403` peran tidak diizinkan atau akun nonaktif, `404` data tidak ada, `409` bentrok dengan data lain.
+
+    ## Kode kesalahan yang berlaku di semua request ber-token
+
+    | HTTP | Kode | Arti |
+    |---|---|---|
+    | 401 | `MISSING_TOKEN` | Header `Authorization` tidak dikirim. |
+    | 401 | `INVALID_TOKEN_FORMAT` | Format bukan `Bearer <token>` (spasi hilang, atau token kosong karena variabel belum diisi). |
+    | 401 | `INVALID_TOKEN` | Token tidak sah atau bukan terbitan backend ini. |
+    | 401 | `TOKEN_EXPIRED` | Token lewat 24 jam. Login ulang. |
+    | 401 | `SESSION_REVOKED` | Password akun berubah/direset setelah token diterbitkan. Login ulang. |
+    | 403 | `ACCOUNT_INACTIVE` | Akun dinonaktifkan admin. |
+    | 403 | `FORBIDDEN` | Token sah, tetapi perannya tidak diizinkan untuk route ini. |
+    | 500 | `INTERNAL_SERVER_ERROR` | Kesalahan server/database. |
+
+    ## Route yang belum tersedia
+
+    Endpoint guru dan siswa untuk tugas, pengerjaan, aktivitas, monitoring, replay, penilaian, ekspor CSV, dan mapel/jadwal **belum dibuat** (BE-07 dan seterusnya). Folder **3. Guru** dan **4. Siswa** hanya memuat dashboard placeholder dari fondasi awal; keduanya akan diganti saat task backend terkait selesai.
+  type: text/markdown
+bundled: false
+
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git

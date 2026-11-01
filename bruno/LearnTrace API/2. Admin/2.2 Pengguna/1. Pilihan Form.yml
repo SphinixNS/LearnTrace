@@ -1,0 +1,52 @@
+info:
+  name: 1. Pilihan Form
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/user-options"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengambil isi dropdown **kelas** dan **mapel** pada form tambah/ubah pengguna.
+
+  **Token:** `{{adminToken}}`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Pilihan form pengguna berhasil diambil",
+    "data": {
+      "classes": [
+        { "id": 1, "name": "XII RPL 1" }
+      ],
+      "subjects": [
+        { "id": 1, "name": "Pemrograman Web" }
+      ]
+    }
+  }
+  ```
+
+  Daftar tidak dipaginasi dan tidak difilter — dipakai untuk mengisi `<select>`, sehingga semua kelas dan mapel dikirim sekaligus.
+
+  **Yang perlu diingat:**
+
+  - `classes[]` dipakai sebagai `class_id` untuk akun **siswa**.
+  - `subjects[]` dipakai sebagai `subject_id` untuk akun **guru**.
+  - Kalau daftar mapel kosong, buat dulu lewat `2.4.2`. Tanpa mapel, akun guru tidak bisa dibuat (`SUBJECT_REQUIRED`).
+  - Kalau daftar kelas kosong, buat dulu lewat `2.3.2`. Tanpa kelas, akun siswa tidak bisa dibuat (`CLASS_REQUIRED`).
+
+  Respons selalu memakai array (`[]`), bukan `null`, ketika datanya kosong. Backend juga tidak menyertakan akun admin di data mana pun pada folder ini.

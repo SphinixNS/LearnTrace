@@ -1,0 +1,69 @@
+info:
+  name: 5. Gagal - Guru Pengganti Tidak Sah
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users/2/subject-change"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "subject_id": 2,
+        "confirm_detach": true,
+        "handovers": [
+          {
+            "class_subject_id": 1,
+            "replacement_teacher_id": 99999
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan guru pengganti yang tidak sah.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** guru ID `2` punya `ClassSubject` ID `1` (kondisi seed), dan mapel ID `2` sudah ada.
+
+  **Hasil yang diharapkan — 400 Bad Request:**
+
+  ```json
+  {
+    "success": false,
+    "message": "guru pengganti harus aktif, bukan guru saat ini, dan memegang mapel lama",
+    "data": null,
+    "error": "REPLACEMENT_TEACHER_INVALID"
+  }
+  ```
+
+  **Empat syarat yang harus dipenuhi `replacement_teacher_id`:**
+
+  | Syarat | Alasan |
+  |---|---|
+  | ID adalah guru yang ada | harus punya baris `Teacher` |
+  | akunnya aktif (`is_active = true`) | guru nonaktif tidak bisa mengajar |
+  | bukan guru yang sedang diganti | tidak ada gunanya memindahkan ke diri sendiri |
+  | memegang **mapel lama** | `ClassSubject` tetap memakai `subject_id` lama |
+
+  **Catatan penting:** `replacement_teacher_id` adalah ID **profil Teacher**, bukan ID User. Mengirim ID User sering berakhir di sini, atau bahkan `CLASS_SUBJECT_NOT_FOUND` kalau angkanya kebetulan tidak cocok dengan kelas mana pun.
+
+  **Cara menyiapkan guru pengganti yang sah:**
+
+  1. `2.2.6` buat guru baru dengan `subject_id` = mapel **lama** guru yang diganti.
+  2. `2.5.1` ambil `id` guru baru itu.
+  3. Pakai angka tersebut sebagai `replacement_teacher_id`.
+
+  Data **tidak berubah** saat gagal.

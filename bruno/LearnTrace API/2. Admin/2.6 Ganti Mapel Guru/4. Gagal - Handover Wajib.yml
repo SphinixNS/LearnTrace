@@ -1,0 +1,72 @@
+info:
+  name: 4. Gagal - Handover Wajib
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users/2/subject-change"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "subject_id": 2,
+        "confirm_detach": true,
+        "handovers": []
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan bahwa kelas yang sudah punya tugas wajib diserahterimakan.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** minimal satu `ClassSubject` guru ID `2` memiliki `assignment_count` > 0.
+
+  Fitur pembuatan tugas belum ada (BE-08). Untuk menyiapkan kondisi ini di database **lokal**:
+
+  ```sql
+  INSERT INTO Assignment (class_subject_id, created_by, title, due_at, status, created_at, updated_at)
+  VALUES (1, 1, 'Tugas Lama', DATE_ADD(NOW(), INTERVAL 7 DAY), 'published', NOW(), NOW());
+  ```
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "kelas yang sudah punya tugas harus diserahterimakan ke guru pengganti",
+    "data": null,
+    "error": "SUBJECT_CHANGE_HANDOVER_REQUIRED"
+  }
+  ```
+
+  **Artinya:** `confirm_detach` **tidak cukup** untuk kelas bertugas. Kelas seperti itu tidak boleh dilepas, karena tugas dan riwayat pengerjaan siswa akan kehilangan pemilik.
+
+  **Perbaikannya:**
+
+  1. Siapkan guru pengganti aktif yang memegang **mapel lama** (`2.2.6` dengan `subject_id` mapel lama).
+  2. Ambil `teacher_id` pengganti dari `2.5.1`.
+  3. Kirim ulang dengan:
+
+  ```json
+  {
+    "subject_id": 2,
+    "confirm_detach": true,
+    "handovers": [
+      { "class_subject_id": 1, "replacement_teacher_id": 2 }
+    ]
+  }
+  ```
+
+  Data **tidak berubah** saat request ini gagal — termasuk handover yang valid di daftar lain, karena operasinya all-or-nothing.

@@ -1,0 +1,55 @@
+info:
+  name: 2. Admin
+  type: folder
+  seq: 3
+
+request:
+  auth: inherit
+
+docs: |-
+  # 2. Admin
+
+  Semua endpoint di folder ini hanya bisa dibuka akun dengan `role: admin`. Token siswa/guru yang valid tetap dijawab `403 FORBIDDEN`.
+
+  ## Pengelompokan per fitur
+
+  | Folder | Halaman di frontend | Endpoint |
+  |---|---|---|
+  | **2.1 Dashboard** | Dashboard Admin | `GET /admin/dashboard` |
+  | **2.2 Pengguna** | Pengguna | `user-options`, `GET/POST /admin/users`, `GET/PUT /admin/users/:id`, `PATCH .../status`, `POST .../reset-password` |
+  | **2.3 Kelas** | Kelas + Detail Kelas | `GET/POST /admin/classes`, `GET/PUT/DELETE /admin/classes/:id`, tambah/keluarkan siswa |
+  | **2.4 Mapel** | Mapel | `GET/POST /admin/subjects`, `GET/PUT/DELETE /admin/subjects/:id` |
+  | **2.5 Penautan Kelas-Mapel** | Detail Kelas → Tautkan mapel | `GET /admin/teachers/options`, `GET/POST /admin/class-subjects`, `DELETE /admin/class-subjects/:id` |
+  | **2.6 Ganti Mapel Guru** | Pengguna → Ganti mapel | `GET/POST /admin/users/:id/subject-change` |
+
+  Kondisi gagal selalu berada di folder fiturnya. Contoh: `CLASS_NAME_ALREADY_USED` ada di `2.3 Kelas`, bukan di folder "uji error" terpisah.
+
+  ## Aturan umum yang berlaku di semua folder admin
+
+  1. **Akun admin tidak dikelola lewat API.** Endpoint pengguna hanya untuk guru dan siswa. ID akun admin dijawab `404 USER_NOT_FOUND`, bukan `403`.
+  2. **Tidak ada hapus akun.** Akun hanya dinonaktifkan (`is_active = false`) supaya nilai dan riwayat pengerjaan tetap ada.
+  3. **Password tidak pernah dikirim balik.** Respons hanya berisi data profil; `password_hash` tidak pernah ikut. Satu-satunya password yang tampil adalah `temporary_password` hasil reset, dan hanya sekali.
+  4. **Email disimpan huruf kecil.** `Budi@Example.com` dan `budi@example.com` dianggap sama, sehingga bentrok dijawab `EMAIL_ALREADY_USED`.
+  5. **Peran tidak bisa diubah** lewat `PUT /admin/users/:id`. Field `role` di body diabaikan; peran diambil dari data lama.
+  6. **Paginasi selalu dinormalisasi.** `page < 1` menjadi 1, `limit < 1` memakai default, `limit` di atas 100 dipotong menjadi 100. Parameter yang bukan angka dijawab `400 VALIDATION_ERROR`.
+
+  ## Batas dan default paginasi per endpoint
+
+  | Endpoint | Default `limit` | Maksimum |
+  |---|---|---|
+  | `GET /admin/users` | 20 | 100 |
+  | `GET /admin/classes` | 10 | 100 |
+  | `GET /admin/subjects` | 20 | 100 |
+  | `GET /admin/class-subjects` | 20 | 100 |
+
+  ## Alur demo yang disarankan
+
+  1. `2.1.1` melihat angka awal (semua masih dari seed).
+  2. `2.3.2` buat kelas uji, lalu `2.4.2` buat mapel uji.
+  3. `2.2.6` buat guru baru dengan mapel uji, lalu `2.5.3` tautkan guru + mapel ke kelas uji.
+  4. `2.2.7` buat siswa baru di kelas uji.
+  5. `2.2.13` nonaktifkan siswa, cek login-nya ditolak, lalu aktifkan kembali.
+  6. `2.1.1` cek angkanya bertambah.
+  7. Bersihkan: `2.5.6` lepas penautan, `2.3.11` keluarkan siswa, `2.3.7` hapus kelas, `2.4.6` hapus mapel.
+
+  Langkah bersih-bersih mengikuti batasan hapus: kelas tidak bisa dihapus kalau masih berisi siswa atau punya penautan/tugas; mapel tidak bisa dihapus kalau masih dipegang guru atau ditautkan ke kelas.

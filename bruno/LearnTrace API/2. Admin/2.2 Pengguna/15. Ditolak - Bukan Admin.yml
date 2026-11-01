@@ -1,0 +1,42 @@
+info:
+  name: 15. Ditolak - Bukan Admin
+  type: http
+  seq: 15
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/users"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuktikan endpoint pengguna tertutup untuk peran selain admin.
+
+  **Token:** `{{guruToken}}` (sengaja, bukan admin).
+
+  **Hasil yang diharapkan — 403 Forbidden:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Akses ditolak: Anda tidak memiliki izin untuk mengakses rute ini",
+    "data": null,
+    "error": "FORBIDDEN"
+  }
+  ```
+
+  **Pemeriksaan berlapis:** setiap request admin melewati dua middleware berurutan.
+
+  1. `Authenticate` — memastikan token sah, akun aktif, dan sesi belum dicabut (`401`/`403 ACCOUNT_INACTIVE`).
+  2. `RequireRoles("admin")` — memastikan peran sesuai (`403 FORBIDDEN`).
+
+  Karena pemeriksaan peran berjalan untuk seluruh grup `/api/v1/admin`, satu contoh ini mewakili semua endpoint di folder **2. Admin**. Semua data pengguna, kelas, mapel, penautan, dan dashboard memakai pemeriksaan yang sama.

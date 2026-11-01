@@ -1,0 +1,55 @@
+info:
+  name: 8. Tambah - Email Sudah Dipakai
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Siswa Duplikat",
+        "email": "siswa@learntrace.test",
+        "password": "Rahasia123",
+        "role": "student",
+        "class_id": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan email ganda.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** akun `siswa@learntrace.test` sudah ada dari seeder.
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "email sudah dipakai akun lain",
+    "data": null,
+    "error": "EMAIL_ALREADY_USED"
+  }
+  ```
+
+  **Email dibandingkan tanpa membedakan huruf besar/kecil.** Backend mengubah email menjadi huruf kecil sebelum menyimpan dan memeriksa, jadi `Siswa@LearnTrace.test` juga dijawab `EMAIL_ALREADY_USED`. Spasi di awal/akhir email dibuang lebih dulu.
+
+  **Penyebab lain yang mirip:** unique index di database juga menolak duplikat. Kalau dua request dengan email sama datang bersamaan, salah satunya tetap mendapat `EMAIL_ALREADY_USED` — bukan error 500.
+
+  **Yang tidak terjadi saat gagal:** tidak ada baris `User`, `Student`, atau `ClassStudent` yang dibuat. Pemeriksaan email berjalan sebelum penulisan.
+
+  Kode yang sama dipakai `2.2.11 Ubah Pengguna` ketika email baru sudah dipakai akun lain. Saat mengubah akun, email milik akun itu sendiri tetap dianggap sah (tidak bentrok dengan dirinya).

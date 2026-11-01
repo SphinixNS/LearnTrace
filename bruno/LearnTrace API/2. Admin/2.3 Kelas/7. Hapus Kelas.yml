@@ -1,0 +1,54 @@
+info:
+  name: 7. Hapus Kelas
+  type: http
+  seq: 7
+
+http:
+  method: DELETE
+  url: "{{BaseUrl}}/api/v1/admin/classes/99999"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menghapus kelas yang sudah kosong.
+
+  **Token:** `{{adminToken}}`.
+
+  **URL:** request ini sengaja memakai `99999` agar tidak menghapus data nyata sebelum Anda siap. Ganti dengan ID kelas uji (dari `2.3.2`) yang **tidak** berisi siswa dan tidak punya penautan mapel.
+
+  **Prasyarat agar berhasil:**
+
+  - tidak ada baris `ClassStudent` untuk kelas itu → keluarkan dulu lewat `2.3.11`;
+  - tidak ada baris `ClassSubject` → lepas dulu lewat `2.5.6`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Kelas berhasil dihapus",
+    "data": null
+  }
+  ```
+
+  Hapus kelas bersifat **permanen** (hard delete; tidak ada soft delete). Data yang sudah dihapus tidak bisa dipulihkan lewat API.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID path bukan angka |
+  | 404 | `CLASS_NOT_FOUND` | ID tidak ada |
+  | 409 | `CLASS_NOT_EMPTY` | kelas masih punya siswa atau penautan mapel (termasuk tugas) |
+  | 401/403 | token | bukan admin |
+
+  Respons `409 CLASS_NOT_EMPTY` memakai pesan "Kelas tidak dapat dihapus karena masih memiliki siswa atau tugas". Pesan itu menyebut "tugas" karena penautan mapel yang sudah punya tugas juga membuat kelas tidak boleh dihapus — tugas tersebut akan kehilangan pemilik.

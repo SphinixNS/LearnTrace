@@ -1,7 +1,0 @@
-info:
-  name: 3. Butuh Token (isi header Authorization)
-  type: folder
-  seq: 3
-
-request:
-  auth: inherit

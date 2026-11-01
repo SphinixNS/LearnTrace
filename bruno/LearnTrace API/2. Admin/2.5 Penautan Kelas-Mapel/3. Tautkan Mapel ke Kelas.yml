@@ -1,0 +1,79 @@
+info:
+  name: 3. Tautkan Mapel ke Kelas
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/class-subjects"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "class_id": 1,
+        "subject_id": 1,
+        "teacher_id": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menautkan mapel dan guru pengampunya ke sebuah kelas.
+
+  **Token:** `{{adminToken}}`.
+
+  **Body:**
+
+  | Field | Sumber | Keterangan |
+  |---|---|---|
+  | `class_id` | `2.3.1` | ID kelas |
+  | `subject_id` | `2.4.1` | ID mapel |
+  | `teacher_id` | `2.5.1` | ID **profil Teacher**, bukan ID User |
+
+  **Hasil yang diharapkan — 201 Created:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Penautan mata pelajaran ke kelas berhasil dibuat",
+    "data": {
+      "id": 2,
+      "class_id": 1,
+      "class_name": "XII RPL 1",
+      "subject_id": 1,
+      "subject_name": "Pemrograman Web",
+      "teacher_id": 1,
+      "teacher_name": "Guru Contoh",
+      "created_at": "2026-11-01T10:00:00Z",
+      "updated_at": "2026-11-01T10:00:00Z"
+    }
+  }
+  ```
+
+  Perhatikan: data seed sudah punya penautan `class_id: 1, subject_id: 1`. Menjalankan request default ini akan dijawab `409 CLASS_SUBJECT_ALREADY_EXISTS`. Untuk mencoba sukses, gunakan kelas atau mapel lain (misalnya kelas/mapel uji dari `2.3.2`/`2.4.2`).
+
+  **Aturan yang dijaga:**
+
+  1. Guru harus memegang mapel itu → `400 TEACHER_SUBJECT_MISMATCH`.
+  2. Satu mapel hanya sekali per kelas → `409 CLASS_SUBJECT_ALREADY_EXISTS`.
+  3. Satu guru hanya satu mapel (dijaga saat akun dibuat/diubah, bukan di sini).
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | salah satu ID kosong/0, atau body bukan JSON |
+  | 400 | `TEACHER_SUBJECT_MISMATCH` | guru bukan pemegang mapel tersebut |
+  | 404 | `CLASS_NOT_FOUND` | kelas tidak ada |
+  | 404 | `SUBJECT_NOT_FOUND` | mapel tidak ada |
+  | 404 | `TEACHER_NOT_FOUND` | guru tidak ada / bukan guru |
+  | 409 | `CLASS_SUBJECT_ALREADY_EXISTS` | mapel sudah ditautkan ke kelas ini |

@@ -1,0 +1,42 @@
+info:
+  name: 3. Guru
+  type: folder
+  seq: 4
+
+request:
+  auth: inherit
+
+docs: |-
+  # 3. Guru
+
+  ## Status: endpoint fitur guru belum dibuat
+
+  Task backend guru (**BE-07** kelas & dashboard guru, lalu BE-08 sampai BE-18) **belum dikerjakan**. Saat ini backend hanya punya satu route guru warisan fondasi:
+
+  | Method | Alamat | Isi |
+  |---|---|---|
+  | GET | `/api/v1/protected/teacher/dashboard` | placeholder, hanya membalas `role: teacher` |
+
+  Route itu **bukan** dashboard guru sebenarnya. Bentuk respons yang diwajibkan task (`class_count`, `assignment_count`, `submitted_count`, `graded_count`, `pending_review_count`, `nearest_deadlines[]`) belum ada.
+
+  ## Yang sudah siap di frontend tetapi belum punya API
+
+  | Halaman | Endpoint yang ditunggu | Folder masa depan |
+  |---|---|---|
+  | Dashboard Guru | `GET /api/v1/teacher/dashboard` | 3.1 |
+  | Kelas | `GET /api/v1/teacher/classes` | 3.2 |
+  | Detail Kelas | `GET /api/v1/teacher/classes/:id` | 3.2 |
+  | Tugas | `GET/POST /api/v1/teacher/assignments` | 3.3 |
+  | Detail/ubah/terbit/tutup tugas | `/api/v1/teacher/assignments/:id` + `/publish` + `/close` | 3.3 |
+  | Monitoring | `GET /api/v1/teacher/assignments/:id/submissions` | 3.4 |
+  | Tinjau jawaban, replay, linimasa | `/api/v1/teacher/submissions/:id` + `/replay` + `/timeline` | 3.4 |
+  | Penilaian | `PUT /api/v1/teacher/submissions/:id/grade`, `POST .../auto-grade` | 3.5 |
+  | Ekspor CSV | `GET /api/v1/teacher/assignments/:id/export.csv` | 3.5 |
+
+  Karena itu halaman kelas dan dashboard guru di frontend saat ini akan gagal memuat data meski login guru berhasil. Ini kondisi yang memang belum selesai, bukan bug konfigurasi Bruno.
+
+  ## Catatan penting
+
+  - Token guru tetap berguna sekarang untuk menguji `1.2 Profil Saya - Guru` dan untuk membuktikan penolakan pada route admin (`2.2.15`).
+  - Admin **tidak boleh** membuka halaman guru. Penolakannya bisa dicoba lewat `3.2`.
+  - Folder ini akan diisi request baru ketika BE-07 selesai; template folder dan variabel `guruToken` sudah disiapkan agar penambahannya tidak perlu mengubah environment.

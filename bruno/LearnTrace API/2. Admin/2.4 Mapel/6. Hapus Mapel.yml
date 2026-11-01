@@ -1,0 +1,60 @@
+info:
+  name: 6. Hapus Mapel
+  type: http
+  seq: 6
+
+http:
+  method: DELETE
+  url: "{{BaseUrl}}/api/v1/admin/subjects/99999"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menghapus mata pelajaran yang sudah tidak dipakai.
+
+  **Token:** `{{adminToken}}`.
+
+  **URL:** request ini sengaja memakai `99999` agar tidak menghapus data nyata sebelum Anda siap. Ganti dengan ID mapel uji dari `2.4.2`.
+
+  **Prasyarat agar berhasil:**
+
+  - tidak ada guru yang memegang mapel ini (`TeacherSubject`);
+  - tidak ada kelas yang memakai mapel ini (`ClassSubject`).
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Mata pelajaran berhasil dihapus",
+    "data": null
+  }
+  ```
+
+  Hapus mapel bersifat **permanen**.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID path bukan angka atau ≤ 0 |
+  | 404 | `SUBJECT_NOT_FOUND` | mapel tidak ada |
+  | 409 | `SUBJECT_IN_USE` | mapel masih dipegang guru atau ditautkan ke kelas |
+  | 401/403 | token | bukan admin |
+
+  **Cara membersihkan mapel yang masih dipakai:**
+
+  1. `2.5.6` lepas setiap penautan kelas untuk mapel itu (gagal dengan `CLASS_SUBJECT_IN_USE` kalau penautannya sudah punya tugas).
+  2. Pindahkan guru pemegang mapel: kalau guru belum punya kelas, cukup `2.2.11`; kalau sudah punya kelas, pakai `2.6`.
+  3. Baru `2.4.6`.
+
+  Kalau penautan sudah punya tugas, mapel itu **tidak boleh** dihapus pada P0. Biarkan saja; hapus hanya mapel uji yang belum dipakai.

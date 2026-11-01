@@ -1,0 +1,64 @@
+info:
+  name: 2.4 Mapel
+  type: folder
+  seq: 4
+
+request:
+  auth: inherit
+
+docs: |-
+  # 2.4 Mapel
+
+  Halaman **Mapel** di frontend memakai lima endpoint.
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | GET | `/api/v1/admin/subjects` | daftar mapel + jumlah guru & kelas |
+  | 2 | POST | `/api/v1/admin/subjects` | buat mapel |
+  | 3 | GET | `/api/v1/admin/subjects/:id` | detail mapel + daftar guru pengampu |
+  | 4 | PUT | `/api/v1/admin/subjects/:id` | ubah nama mapel |
+  | 5 | DELETE | `/api/v1/admin/subjects/:id` | hapus mapel yang tidak dipakai |
+
+  ## Bentuk data
+
+  Satu baris daftar:
+
+  ```json
+  {
+    "id": 1,
+    "name": "Pemrograman Web",
+    "teacher_count": 1,
+    "class_count": 1,
+    "created_at": "2026-10-31T10:00:00Z",
+    "updated_at": "2026-10-31T10:00:00Z"
+  }
+  ```
+
+  Detail menambahkan `teachers[]` berisi `id` (**ID profil Teacher**), `name`, dan `class_count` (jumlah kelas yang diajar guru itu untuk mapel ini).
+
+  ## Daftar dan filter
+
+  Parameter: `search` (potongan nama, case-insensitive), `page` (≥ 1), `limit` (1–100, default 20). Nilai `page`/`limit` yang bukan angka positif dijawab `400 VALIDATION_ERROR`.
+
+  ## Membuat dan mengubah
+
+  Body: `{"name": "Nama Mapel"}`. Nama di-trim, wajib, maksimal 120 karakter.
+
+  | Kondisi | HTTP | Kode |
+  |---|---|---|
+  | nama kosong | 400 | `VALIDATION_ERROR` |
+  | nama lebih dari 120 karakter | 400 | `VALIDATION_ERROR` |
+  | nama sudah dipakai (case-insensitive) | 409 | `SUBJECT_NAME_ALREADY_USED` |
+  | ID tidak ada | 404 | `SUBJECT_NOT_FOUND` |
+
+  ## Menghapus mapel
+
+  Mapel tidak boleh dihapus selama masih **dipegang guru** (`TeacherSubject`) atau **ditautkan ke kelas** (`ClassSubject`). Jawabannya `409 SUBJECT_IN_USE`.
+
+  Untuk menghapus mapel uji, lepas dulu semua penautannya (`2.5.6`), lalu pindahkan guru pemegang mapel itu ke mapel lain lewat `2.6` (kalau guru sudah punya kelas) atau `2.2.11` (kalau belum punya kelas).
+
+  ## Hubungan dengan folder lain
+
+  - Mapel dibuat di sini, lalu **dipegang guru** saat akun guru dibuat/diubah (`2.2.6`, `2.2.11`).
+  - Mapel baru muncul di kelas setelah **ditautkan** lewat `2.5.3`.
+  - Satu guru hanya boleh memegang satu mapel, dan satu kelas hanya boleh punya satu guru per mapel.

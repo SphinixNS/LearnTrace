@@ -1,0 +1,52 @@
+info:
+  name: 10. Tambah - Role Admin Ditolak
+  type: http
+  seq: 10
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Admin Baru",
+        "email": "admin.baru@learntrace.test",
+        "password": "Rahasia123",
+        "role": "admin"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuktikan bahwa akun admin tidak bisa dibuat lewat API.
+
+  **Token:** `{{adminToken}}`.
+
+  **Hasil yang diharapkan — 400 Bad Request:**
+
+  ```json
+  {
+    "success": false,
+    "message": "role hanya boleh teacher atau student",
+    "data": null,
+    "error": "ROLE_NOT_ALLOWED"
+  }
+  ```
+
+  **Alasan aturan ini:** akun admin hanya disiapkan lewat seeder. Tidak ada halaman maupun endpoint untuk membuat admin baru, sehingga tidak ada jalan bagi operator biasa menaikkan hak aksesnya sendiri.
+
+  **Urutan pemeriksaan role:** field kosong → `VALIDATION_ERROR` (role wajib diisi); nilai selain `teacher`/`student` (termasuk `admin`, `superadmin`, `ADMIN` setelah diubah ke huruf kecil) → `ROLE_NOT_ALLOWED`.
+
+  **Yang tidak terjadi:** tidak ada baris `User`, `Admin`, atau profil apa pun yang dibuat.
+
+  **Catatan untuk pengujian:** kalau suatu saat Anda benar-benar perlu admin tambahan di lingkungan lokal, buat langsung lewat SQL (`User` + `Admin` dengan password bcrypt) — jangan menambah endpoint untuk itu. Untuk produksi, akun admin dikelola di luar aplikasi.

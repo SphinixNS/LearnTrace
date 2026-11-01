@@ -1,0 +1,54 @@
+info:
+  name: 7. Hapus - Masih Dipakai
+  type: http
+  seq: 7
+
+http:
+  method: DELETE
+  url: "{{BaseUrl}}/api/v1/admin/subjects/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan menghapus mapel yang masih dipakai.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** mapel `1` (`Pemrograman Web`) dipegang guru dan ditautkan ke kelas — kondisi seed.
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "mata pelajaran masih digunakan oleh guru atau kelas",
+    "data": null,
+    "error": "SUBJECT_IN_USE"
+  }
+  ```
+
+  **Dua hal yang membuat mapel dianggap "dipakai":**
+
+  | Kondisi | Dicek dari |
+  |---|---|
+  | ada guru yang memegangnya | `TeacherSubject(teacher_id, subject_id)` |
+  | ada kelas yang memakainya | `ClassSubject(class_id, subject_id, teacher_id)` |
+
+  Keduanya harus kosong. Pesan respons menyebut keduanya karena dari sisi pengguna tidak penting mana yang menghalangi.
+
+  **Urutan pembersihan:**
+
+  1. `2.5.6` lepas penautan kelas (kalau penautannya punya tugas, langkah ini ditolak `CLASS_SUBJECT_IN_USE` — berarti mapel memang tidak boleh dihapus).
+  2. Pindahkan guru yang memegang mapel lewat `2.2.11` (tanpa kelas) atau `2.6` (dengan kelas).
+  3. `2.4.6` hapus mapel.
+
+  Data **tidak berubah** saat request ini gagal. Mapel tetap ada lengkap dengan guru dan penautannya.

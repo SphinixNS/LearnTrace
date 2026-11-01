@@ -1,0 +1,44 @@
+info:
+  name: 4. Profil - Tanpa Token
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/auth/me"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan ketika header `Authorization` tidak dikirim sama sekali.
+
+  **Token:** tidak ada (memang sengaja).
+
+  **Hasil yang diharapkan — 401 Unauthorized:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Akses ditolak: token autentikasi tidak ditemukan",
+    "data": null,
+    "error": "MISSING_TOKEN"
+  }
+  ```
+
+  **Bedanya dengan `1.5`:**
+
+  | Kondisi header | Kode |
+  |---|---|
+  | header tidak dikirim | `MISSING_TOKEN` |
+  | header ada, tetapi bukan `Bearer <token>` | `INVALID_TOKEN_FORMAT` |
+  | header benar, token tidak sah | `INVALID_TOKEN` |
+  | header benar, token kedaluwarsa | `TOKEN_EXPIRED` |
+  | header benar, password sudah berubah | `SESSION_REVOKED` |
+
+  `INVALID_TOKEN_FORMAT` sering muncul tanpa disadari ketika variabel token di environment masih berisi teks `TEMPEL_TOKEN_ADMIN`. Header menjadi `Bearer <teks>`, yang oleh backend dianggap format sah tetapi tidak bisa diverifikasi — jadi hasilnya `INVALID_TOKEN`, bukan `MISSING_TOKEN`. Pastikan variabel sudah berisi token asli.

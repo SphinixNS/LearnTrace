@@ -1,0 +1,42 @@
+info:
+  name: 1. Cek Server
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/ping"
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memastikan backend hidup dan `BaseUrl` di environment benar.
+
+  **Token:** tidak butuh.
+
+  **Cara pakai:** pilih environment **Local**, lalu klik **Send**.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "pong",
+    "data": { "status": "ok" }
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | Gejala | Arti |
+  |---|---|
+  | tidak ada respons / `ECONNREFUSED` | backend belum jalan atau `BaseUrl` salah port |
+  | `404 ROUTE_NOT_FOUND` | `BaseUrl` mengandung path tambahan, misalnya `http://localhost:8080/api/v1` |
+
+  `BaseUrl` seharusnya hanya `http://localhost:8080` tanpa `/api/v1`; setiap request sudah menambahkan path-nya sendiri.

@@ -1,0 +1,74 @@
+info:
+  name: 3. Login Admin
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "admin@learntrace.test",
+        "password": "Admin123!"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mendapatkan token untuk semua request admin.
+
+  **Token:** tidak butuh.
+
+  **Cara pakai:**
+
+  1. Klik **Send**.
+  2. Di tab Response, salin seluruh nilai `data.token` (teks panjang).
+  3. Buka **Environment → Local**, tempel ke variabel `adminToken`.
+  4. Jangan menambahkan `Bearer `; header request sudah menulis `Authorization: Bearer {{adminToken}}`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Login berhasil",
+    "data": {
+      "token": "eyJhbGciOiJIUzI1NiIs...",
+      "must_change_password": true,
+      "user": {
+        "id": 1,
+        "email": "admin@learntrace.test",
+        "role": "admin",
+        "name": "Administrator"
+      }
+    }
+  }
+  ```
+
+  **Keterangan field:**
+
+  | Field | Arti |
+  |---|---|
+  | `token` | JWT berlaku 24 jam, berisi sidik jari password |
+  | `must_change_password` | `true` untuk akun seed dan akun baru |
+  | `user.id` | ID akun (`User.id`), bukan ID profil |
+  | `user.name` | nama dari tabel profil sesuai peran |
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `error` berisi pesan binding | body bukan JSON, `email`/`password` kosong, atau format email salah |
+  | 401 | `INVALID_CREDENTIALS` | email tidak terdaftar atau password salah |
+  | 403 | `ACCOUNT_INACTIVE` | akun dinonaktifkan admin |
+  | 500 | `INTERNAL_SERVER_ERROR` | database bermasalah |
+
+  Kalau database belum di-seed, akun ini tidak ada. Jalankan `go run ./cmd/migrate seed` dari folder `backend`.

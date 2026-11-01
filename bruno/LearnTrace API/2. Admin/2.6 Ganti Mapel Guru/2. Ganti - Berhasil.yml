@@ -1,0 +1,58 @@
+info:
+  name: 2. Ganti - Berhasil
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users/2/subject-change"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "subject_id": 2,
+        "confirm_detach": true,
+        "handovers": []
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengganti mapel guru setelah semua kelas lama diamankan.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:**
+
+  1. Mapel ID `2` sudah ada (buat lewat `2.4.2`; sesuaikan angkanya).
+  2. `2.6.1` sudah dijalankan dan semua kelas berstatus `detach` (belum punya tugas).
+
+  Body default cocok untuk kondisi seed: semua kelas kosong, sehingga cukup `confirm_detach: true` tanpa handover.
+
+  **Hasil yang diharapkan — 200 OK:** data guru setelah mapelnya berganti, bentuknya sama dengan `2.2.4`.
+
+  **Apa yang berubah:**
+
+  | Data | Perubahan |
+  |---|---|
+  | `TeacherSubject.subject_id` | menjadi mapel baru |
+  | `ClassSubject` dengan `assignment_count = 0` | barisnya **dihapus** (kelas dilepas) |
+  | `ClassSubject` dengan tugas | `teacher_id` diganti ke guru pengganti, `id` dan `subject_id` tetap |
+  | `Assignment` | tidak berubah, tetap menunjuk `ClassSubject` yang sama |
+
+  Setelah sukses, guru tidak lagi melihat kelas lama di `classes[]` pada `1.2`, dan mapel barunya muncul di `subject_name`.
+
+  **Kalau ada kelas bertugas:** jalankan `2.6.4` untuk melihat penolakan `SUBJECT_CHANGE_HANDOVER_REQUIRED`, lalu kirim `handovers` yang lengkap.
+
+  **Kalau ada kelas kosong tetapi `confirm_detach` tidak dikirim:** `409 SUBJECT_CHANGE_CONFIRMATION_REQUIRED` (`2.6.3`).
+
+  **Peringatan:** request ini mengubah data nyata. Jalankan paling akhir setelah semua contoh penolakan dicoba, dan siapkan ulang data bila ingin mengulang.

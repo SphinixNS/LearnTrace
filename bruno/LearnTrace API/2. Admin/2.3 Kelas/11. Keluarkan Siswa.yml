@@ -1,0 +1,59 @@
+info:
+  name: 11. Keluarkan Siswa
+  type: http
+  seq: 11
+
+http:
+  method: DELETE
+  url: "{{BaseUrl}}/api/v1/admin/classes/1/students/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengeluarkan siswa dari sebuah kelas.
+
+  **Token:** `{{adminToken}}`.
+
+  **URL:** `/admin/classes/:classId/students/:studentId`
+
+  | Bagian | Arti |
+  |---|---|
+  | `classId` | ID kelas |
+  | `studentId` | **ID profil Student**, bukan ID User |
+
+  Default `1/1` adalah kelas `XII RPL 1` dan `Siswa Contoh` dari seed. Menjalankannya mengeluarkan siswa seed dari kelasnya; untuk latihan lebih aman pakai siswa uji hasil `2.2.7`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Siswa berhasil dikeluarkan dari kelas",
+    "data": {
+      "class_id": 1,
+      "student_id": 1
+    }
+  }
+  ```
+
+  **Akibatnya:** siswa menjadi **tanpa kelas**. `GET /auth/me` menampilkan `class_id: null`, dan `2.1.1` memunculkan peringatan `STUDENTS_WITHOUT_CLASS`. Masukkan kembali lewat `2.3.9` untuk menghilangkan peringatan itu.
+
+  Siswa tidak dihapus dan akunnya tetap aktif; hanya keanggotaan kelas yang dihapus.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID kelas atau siswa bukan angka |
+  | 404 | `CLASS_NOT_FOUND` | kelas tidak ada |
+  | 404 | `STUDENT_NOT_FOUND` | siswa tidak ada |
+  | 404 | `STUDENT_NOT_IN_THIS_CLASS` | siswa ada, tetapi bukan anggota kelas ini (contoh di `2.3.12`) |

@@ -1,0 +1,74 @@
+info:
+  name: 1. Pratinjau
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/users/2/subject-change"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** melihat kelas mana yang memakai mapel guru ini sebelum mapelnya diganti.
+
+  **Token:** `{{adminToken}}`.
+
+  **URL:** `/api/v1/admin/users/2/subject-change` — `2` adalah **ID User** guru (bukan ID Teacher).
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Pratinjau ganti mapel berhasil diambil",
+    "data": {
+      "teacher_id": 1,
+      "teacher_name": "Guru Contoh",
+      "current_subject": { "id": 1, "name": "Pemrograman Web" },
+      "affected_classes": [
+        {
+          "class_subject_id": 1,
+          "class_id": 1,
+          "class_name": "XII RPL 1",
+          "assignment_count": 0,
+          "action": "detach",
+          "replacement_teachers": []
+        }
+      ],
+      "can_change": true
+    }
+  }
+  ```
+
+  **Cara membaca hasilnya:**
+
+  | Field | Arti |
+  |---|---|
+  | `teacher_id` | ID profil Teacher guru ini |
+  | `current_subject` | mapel yang sekarang dipegang |
+  | `affected_classes[].action` | `detach` = belum ada tugas, boleh dilepas; `handover` = sudah ada tugas, wajib guru pengganti |
+  | `affected_classes[].replacement_teachers` | guru aktif lain yang memegang mapel lama |
+  | `can_change` | `false` bila ada kelas bertugas tanpa guru pengganti sama sekali |
+
+  Pada data seed, `assignment_count` bernilai `0` karena fitur tugas belum dibuat, sehingga semua kelas berstatus `detach` dan `replacement_teachers` kosong (tidak ada guru lain yang memegang mapel `1`). Untuk menguji `handover`, tambahkan guru pengganti lewat `2.2.6` dengan mapel yang sama, lalu (di database lokal) tambahkan satu baris `Assignment`.
+
+  **Langkah berikutnya:** pilih tindakan tiap kelas, lalu kirim `2.6.2`.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID path bukan angka |
+  | 404 | `USER_NOT_FOUND` | ID User tidak ada |
+  | 404 | `TEACHER_NOT_FOUND` | ID itu bukan guru (admin/siswa) |
+  | 404 | `TEACHER_SUBJECT_NOT_FOUND` | guru belum punya baris `TeacherSubject` |

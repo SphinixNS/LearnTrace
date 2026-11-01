@@ -1,0 +1,87 @@
+info:
+  name: 6. Tambah Guru
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Guru Baru",
+        "email": "guru.baru@learntrace.test",
+        "password": "Rahasia123",
+        "role": "teacher",
+        "subject_id": 1
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuat akun guru beserta profil dan penautan mapelnya.
+
+  **Token:** `{{adminToken}}`.
+
+  **Body:**
+
+  | Field | Wajib | Aturan |
+  |---|---|---|
+  | `name` | ya | di-trim, maksimal 120 karakter |
+  | `email` | ya | format email sah, maksimal 180 karakter, disimpan huruf kecil |
+  | `password` | ya | 8–72 byte, tidak di-trim |
+  | `role` | ya | `"teacher"` |
+  | `subject_id` | ya untuk guru | ID mapel dari `2.2.1`; harus ada |
+  | `class_id` | tidak | diabaikan untuk guru |
+
+  **Hasil yang diharapkan — 201 Created:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Pengguna berhasil dibuat",
+    "data": {
+      "id": 4,
+      "student_id": null,
+      "name": "Guru Baru",
+      "email": "guru.baru@learntrace.test",
+      "role": "teacher",
+      "is_active": true,
+      "must_change_password": true,
+      "class_id": null,
+      "class_name": null,
+      "subject_id": 1,
+      "subject_name": "Pemrograman Web"
+    }
+  }
+  ```
+
+  **Yang dibuat backend dalam satu transaksi:**
+
+  1. baris `User` (`role=teacher`, `is_active=true`, `must_change_password=true`, password di-hash bcrypt);
+  2. baris profil `Teacher` dengan `name` yang sama;
+  3. baris `TeacherSubject(teacher_id, subject_id)`.
+
+  Guru baru **belum mengajar kelas mana pun**. Supaya muncul di daftar kelasnya, tautkan lewat `2.5.3` memakai `teacher_id` = ID profil Teacher (lihat `2.5.1`, bukan `id` dari respons ini).
+
+  **Email harus unik.** Menjalankan request ini dua kali dengan email yang sama menghasilkan `409 EMAIL_ALREADY_USED`. Ganti email atau hapus dulu akun lama (tidak ada endpoint hapus; nonaktifkan lewat `2.2.13`).
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | nama/email/password/role kosong atau format salah |
+  | 400 | `SUBJECT_REQUIRED` | `subject_id` tidak dikirim atau `0` |
+  | 400 | `ROLE_NOT_ALLOWED` | `role` bukan `teacher`/`student` |
+  | 409 | `EMAIL_ALREADY_USED` | email sudah dipakai |
+  | 400 | `VALIDATION_ERROR` | `subject_id` dikirim tetapi mapelnya tidak ada |

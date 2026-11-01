@@ -1,0 +1,51 @@
+info:
+  name: 12. Keluarkan - Bukan Anggota
+  type: http
+  seq: 12
+
+http:
+  method: DELETE
+  url: "{{BaseUrl}}/api/v1/admin/classes/1/students/2"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan jawaban ketika siswa tidak terdaftar di kelas yang disebut.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** siswa `student_id: 2` **tidak** berada di kelas `1`. Kondisi itu terpenuhi setelah Anda menjalankan `2.3.9`, yang memindahkan siswa tersebut ke kelas `2`.
+
+  Kalau `2.3.9` belum dijalankan, siswa `2` masih di kelas `1` dan request ini justru **berhasil** mengeluarkannya — periksa dulu lewat `2.3.4`.
+
+  **Hasil yang diharapkan — 404 Not Found:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Siswa tidak terdaftar di kelas ini",
+    "data": null,
+    "error": "STUDENT_NOT_IN_THIS_CLASS"
+  }
+  ```
+
+  **Tiga kode 404 yang mirip di folder ini:**
+
+  | Kode | Arti |
+  |---|---|
+  | `CLASS_NOT_FOUND` | ID kelas tidak ada |
+  | `STUDENT_NOT_FOUND` | ID siswa tidak ada sama sekali (atau Anda mengirim ID User, bukan ID profil) |
+  | `STUDENT_NOT_IN_THIS_CLASS` | siswa ada, kelas ada, tetapi keduanya tidak terhubung |
+
+  Ketiga kondisi memakai HTTP `404` karena semuanya berarti "relasi yang diminta tidak ada". Frontend memakai `error` (bukan status) untuk memilih pesan yang ditampilkan.
+
+  **Data tidak berubah** saat gagal; siswa tetap berada di kelasnya yang sekarang.
