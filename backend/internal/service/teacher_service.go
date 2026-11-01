@@ -35,8 +35,8 @@ type TeacherDashboardResponse struct {
 	NearestDeadlines   []TeacherDeadlineItem `json:"nearest_deadlines"`
 }
 
-// TeacherClassListItem adalah satu baris daftar kelas guru. Satu kelas bisa
-// muncul beberapa kali jika guru mengajar lebih dari satu mapel di kelas itu.
+// TeacherClassListItem adalah satu baris daftar kelas guru. Mapel ikut
+// ditampilkan karena mapel yang sama bisa diajar guru berbeda di kelas lain.
 type TeacherClassListItem struct {
 	ID              int64  `json:"id"`
 	Name            string `json:"name"`

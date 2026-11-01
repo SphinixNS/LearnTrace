@@ -19,9 +19,10 @@ var (
 	ErrTeacherNotInClass = errors.New("guru tidak mengajar kelas ini")
 )
 
-// TeacherClassSummary adalah satu baris daftar kelas milik guru. Satu kelas
-// bisa muncul lebih dari sekali jika guru mengajar beberapa mapel di kelas itu,
-// karena mapel ikut ditampilkan.
+// TeacherClassSummary adalah satu baris daftar kelas milik guru. Saat ini satu
+// guru hanya memegang satu mapel (unique index pada TeacherSubject.teacher_id),
+// jadi satu kelas muncul sekali. Bentuk ini tetap mendukung beberapa baris per
+// kelas kalau aturan tersebut dilonggarkan nanti.
 type TeacherClassSummary struct {
 	ClassID         int64
 	ClassName       string
