@@ -1,0 +1,61 @@
+info:
+  name: 9.1 Dashboard Guru
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: http://localhost:8080/api/v1/teacher/dashboard
+  headers:
+    - name: Authorization
+      value: Bearer TEMPEL_TOKEN_DISINI
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengambil angka ringkas untuk dashboard guru.
+
+  **Cara pakai:** jalankan `2.2 Login Guru`, salin `data.token`, ganti `TEMPEL_TOKEN_DISINI`, lalu **Send**.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Ringkasan dashboard guru berhasil diambil",
+    "data": {
+      "class_count": 2,
+      "assignment_count": 5,
+      "submitted_count": 12,
+      "graded_count": 9,
+      "pending_review_count": 3,
+      "nearest_deadlines": [
+        {
+          "assignment_id": 21,
+          "title": "Kuis Aljabar",
+          "class_name": "XI RPL 1",
+          "due_at": "2026-11-05T23:59:00+07:00"
+        }
+      ]
+    }
+  }
+  ```
+
+  **Keterangan:**
+  - `class_count`: jumlah kelas unik yang diajar.
+  - `assignment_count`: seluruh tugas pada mapel yang diajar.
+  - `submitted_count`: tugas yang sudah dikumpulkan siswa (termasuk yang sudah dinilai).
+  - `graded_count`: tugas yang sudah dinilai.
+  - `pending_review_count`: tugas yang menunggu penilaian.
+  - `nearest_deadlines`: maksimal 5 tugas **terbit** dengan `due_at` belum lewat, urut terdekat.
+
+  **Kalau gagal:**
+  - 401 `MISSING_TOKEN` / `INVALID_TOKEN` / `TOKEN_EXPIRED`.
+  - 403 `FORBIDDEN`: token bukan milik guru.
+  - 403 `ACCOUNT_INACTIVE`: akun dinonaktifkan.
