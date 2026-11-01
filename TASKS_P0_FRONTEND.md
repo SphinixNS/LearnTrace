@@ -292,6 +292,13 @@
 - Guru yang salah tidak muncul sebagai pilihan.
 - `npm run build` dan `npm run lint` lulus.
 
+**Catatan implementasi (FE-07):**
+- Tidak ada perubahan bentuk API. Halaman memakai kesembilan alamat di atas sesuai panduan §3.
+- Konfirmasi pemindahan memakai `class_id`/`class_name` dari daftar siswa; bila data itu sudah tidak cocok, balasan `STUDENT_ALREADY_HAS_CLASS` tetap memunculkan konfirmasi yang sama sebelum mengirim `move: true`.
+- Pilihan guru disaring di layar dari `subject_id` pada `/admin/teachers/options`, dan server tetap menolak dengan `TEACHER_SUBJECT_MISMATCH` sebagai pengaman.
+- Impor CSV keanggotaan dihapus dari halaman ini karena di luar P0 (§2.2); halaman tidak lagi memakai `frontend/src/app/data.ts`.
+- `GET /admin/subjects`, `GET /admin/teachers/options`, dan `/admin/class-subjects` kini terdaftar di router produksi (sebelumnya handler BE-04 belum dipasang pada `router.New`).
+
 ---
 
 ### FE-08 — Halaman Mapel dan Dashboard Admin

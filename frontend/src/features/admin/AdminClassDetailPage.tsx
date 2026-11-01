@@ -1,6 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
-import { downloadCsv } from '../../app/data'
 import { paths } from '../../app/paths'
 import { useGo } from '../../app/useGo'
 import { Badge } from '../../components/app/Badge'
@@ -29,7 +28,6 @@ type ModalKind =
   | 'student'
   | 'subject'
   | 'rename'
-  | 'csv'
   | 'detach'
   | 'remove-student'
   | 'delete-class'
@@ -112,7 +110,7 @@ function AddStudentModal({
   classId: number
   classRoomName: string
   onClose: () => void
-  onSaved: (studentName: string) => void
+  onSaved: (studentName: string, moved: boolean) => void
 }) {
   const students = useResource<Paginated<AdminUserListItem>>(
     `${endpoints.admin.users}?role=student&status=active&limit=100`,
@@ -142,7 +140,7 @@ function AddStudentModal({
         student_id: selectedStudent.id,
         move,
       })
-      onSaved(selectedStudent.name)
+      onSaved(selectedStudent.name, move)
     } catch (requestError) {
       if (
         !move &&
@@ -160,6 +158,19 @@ function AddStudentModal({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+
+    if (!selectedStudent) {
+      setError('Pilih siswa terlebih dahulu.')
+      return
+    }
+
+    // Siswa sudah punya kelas lain: minta konfirmasi dulu, baru kirim move: true.
+    if (selectedStudent.class_id && selectedStudent.class_id !== classId) {
+      setError('')
+      setConflict(selectedStudent)
+      return
+    }
+
     void save(false)
   }
 
@@ -167,7 +178,9 @@ function AddStudentModal({
     <Modal onClose={submitting ? undefined : onClose} variant="compact">
       <header className="mb-[18px] flex items-start justify-between">
         <h2 className="m-0 font-heading text-[18px]">
-          {conflict ? 'Pindahkan siswa?' : 'Tambah Siswa'}
+          {conflict
+            ? `Pindahkan dari ${conflict.class_name ?? 'kelas lain'} ke kelas ini?`
+            : 'Tambah Siswa'}
         </h2>
         <button
           className="border-0 bg-transparent disabled:cursor-not-allowed disabled:opacity-45"
@@ -883,7 +896,10 @@ export function AdminClassDetailPage() {
 
       <button
         className="relative z-[2] ml-auto -mt-[50px] mb-[13px] flex items-center gap-[5px] rounded-[7px] border border-line bg-surface p-[8px_10px] text-[8px] font-bold text-brand"
-        onClick={resource.retry}
+        onClick={() => {
+          resource.retry()
+          classSubjects.retry()
+        }}
         type="button"
       >
         <Icon name="arrow" size={14} /> Muat ulang tabel
@@ -901,9 +917,6 @@ export function AdminClassDetailPage() {
               </h2>
             </div>
             <div className="flex gap-2 max-[760px]:flex-wrap">
-              <Button variant="secondary" onClick={() => setModal('csv')}>
-                Impor CSV
-              </Button>
               <Button onClick={() => setModal('student')}>
                 <Icon name="plus" size={15} /> Tambah Siswa
               </Button>
@@ -1038,10 +1051,14 @@ export function AdminClassDetailPage() {
           classId={classroom.id}
           classRoomName={classroom.name}
           onClose={() => setModal(null)}
-          onSaved={(studentName) => {
+          onSaved={(studentName, moved) => {
             setModal(null)
             resource.retry()
-            setNotice(`${studentName} berhasil dimasukkan ke kelas ini.`)
+            setNotice(
+              moved
+                ? `${studentName} berhasil dipindahkan ke kelas ini.`
+                : `${studentName} berhasil dimasukkan ke kelas ini.`,
+            )
           }}
         />
       )}
@@ -1071,43 +1088,6 @@ export function AdminClassDetailPage() {
             setNotice(`Nama kelas berhasil diubah menjadi ${name}.`)
           }}
         />
-      )}
-
-      {modal === 'csv' && (
-        <Modal variant="admin">
-          <header className="mb-[18px] flex items-start justify-between">
-            <h2 className="m-0 font-heading text-[18px]">
-              Impor keanggotaan kelas
-            </h2>
-            <button
-              className="border-0 bg-transparent"
-              onClick={() => setModal(null)}
-              type="button"
-            >
-              <Icon name="close" />
-            </button>
-          </header>
-          <Button
-            variant="secondary"
-            onClick={() =>
-              downloadCsv('templat-keanggotaan-kelas.csv', 'nama,email,kelas\n')
-            }
-          >
-            Unduh templat
-          </Button>
-          <label className="mt-3 flex min-h-[95px] flex-col items-center justify-center rounded-lg border border-dashed border-[#b5c5bd] p-3 text-brand">
-            <Icon name="plus" size={20} />
-            <b className="mt-[5px] text-[9px]">Pilih CSV siswa</b>
-            <span className="text-[7px] text-muted">Kolom: nama, email, kelas</span>
-            <input accept=".csv" className="hidden" type="file" />
-          </label>
-          <div className="mt-5 flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setModal(null)}>
-              Batal
-            </Button>
-            <Button onClick={() => setModal(null)}>Impor</Button>
-          </div>
-        </Modal>
       )}
 
       {modal === 'detach' && activeLink ? (

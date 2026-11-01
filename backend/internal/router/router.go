@@ -35,6 +35,11 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		adminClassRepo := repository.NewAdminClassRepository(db)
 		adminClassService := service.NewAdminClassService(adminClassRepo)
 		adminClassHandler = handler.NewAdminClassHandler(adminClassService)
+
+		// BE-04: daftar/kelola mapel, pilihan guru, dan penautan mapel-guru ke kelas.
+		adminSubjectRepo := repository.NewAdminSubjectRepository(db)
+		adminSubjectService := service.NewAdminSubjectService(adminSubjectRepo)
+		adminSubjectHandler = handler.NewAdminSubjectHandler(adminSubjectService)
 	}
 
 	return NewWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, activeCheckers...)
