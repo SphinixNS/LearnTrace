@@ -226,19 +226,38 @@ export type StudentResult = {
   answers: StudentResultAnswer[]
 }
 
-export type TeacherClassDetail = {
+export type TeacherClassSubject = {
+  class_subject_id: number
+  subject_id: number
+  subject_name: string
+}
+
+export type TeacherClassAssignment = {
+  id: number
+  title: string
+  status: AssignmentStatus
+  due_at: ApiDate
+}
+
+export type TeacherClassListItem = {
   id: number
   name: string
+  subject_id: number
   subject_name: string
   student_count: number
   assignment_count: number
+}
+
+export type TeacherClassListResponse = {
+  items: TeacherClassListItem[]
+}
+
+export type TeacherClassDetail = {
+  id: number
+  name: string
+  subjects: TeacherClassSubject[]
   students: ClassMember[]
-  assignments: Array<{
-    id: number
-    title: string
-    status: AssignmentStatus
-    due_at: ApiDate
-  }>
+  assignments: TeacherClassAssignment[]
 }
 
 export type AdminClassSubject = {
@@ -488,11 +507,10 @@ export type AdminRecentUser = {
 }
 
 export type TeacherDashboardDeadline = {
-  id: number
+  assignment_id: number
   title: string
   class_name: string
   due_at: ApiDate
-  pending_submissions: number
 }
 
 export type TeacherDashboardData = {

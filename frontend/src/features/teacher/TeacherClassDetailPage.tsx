@@ -8,8 +8,71 @@ import { BackLink } from '../../components/app/links'
 import { Page, PageHeader } from '../../components/app/Page'
 import { EmptyState, ResourceState } from '../../components/app/states'
 import { endpoints } from '../../lib/endpoints'
-import type { TeacherClassDetail } from '../../lib/types'
+import type {
+  AssignmentStatus,
+  TeacherClassAssignment,
+  TeacherClassDetail,
+} from '../../lib/types'
 import { useResource } from '../../lib/useResource'
+
+function formatDate(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
+}
+
+function statusLabel(status: AssignmentStatus) {
+  if (status === 'published') return 'Terbit'
+  if (status === 'closed') return 'Ditutup'
+  return 'Draf'
+}
+
+function statusTone(status: AssignmentStatus) {
+  if (status === 'published') return 'blue' as const
+  if (status === 'closed') return 'neutral' as const
+  return 'amber' as const
+}
+
+function AssignmentTable({
+  assignments,
+}: {
+  assignments: TeacherClassAssignment[]
+}) {
+  return (
+    <div className="overflow-x-auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Judul tugas</th>
+            <th>Status</th>
+            <th>Tenggat</th>
+          </tr>
+        </thead>
+        <tbody>
+          {assignments.map((assignment) => (
+            <tr key={assignment.id}>
+              <td>
+                <b className="text-[10px]">{assignment.title}</b>
+              </td>
+              <td>
+                <Badge tone={statusTone(assignment.status)}>
+                  {statusLabel(assignment.status)}
+                </Badge>
+              </td>
+              <td>{formatDate(assignment.due_at)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
 
 export function TeacherClassDetailPage() {
   const { classId } = useParams()
@@ -24,6 +87,9 @@ export function TeacherClassDetailPage() {
   }
 
   const classroom = resource.data
+  const subjectNames = classroom.subjects
+    .map((subject) => subject.subject_name)
+    .join(' · ')
 
   return (
     <Page>
@@ -32,13 +98,14 @@ export function TeacherClassDetailPage() {
       </BackLink>
 
       <PageHeader
-        copy={`${classroom.subject_name} · ${classroom.student_count} siswa`}
+        copy={`${subjectNames || 'Kelas'} · ${classroom.students.length} siswa`}
         eyebrow="KELAS YANG DIAJAR"
         title={classroom.name}
       />
 
       <div className="my-[13px] mb-[17px] flex items-center gap-[7px] rounded-lg border border-[#d5e2db] bg-[#edf4f0] p-[10px_12px] text-[9px] text-[#557165]">
         <Icon name="info" size={16} /> Kelas dan anggota dikelola oleh Admin.
+        Halaman ini hanya untuk melihat data.
       </div>
 
       <section className="overflow-hidden rounded-[11px] border border-line bg-surface">
@@ -92,6 +159,28 @@ export function TeacherClassDetailPage() {
               </tbody>
             </table>
           </div>
+        )}
+      </section>
+
+      <section className="mt-[17px] overflow-hidden rounded-[11px] border border-line bg-surface">
+        <div className="flex items-center justify-between p-5">
+          <div>
+            <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
+              DAFTAR TUGAS
+            </span>
+            <h2 className="m-0 font-heading text-[17px]">
+              {classroom.assignments.length} tugas di kelas ini
+            </h2>
+          </div>
+        </div>
+        {classroom.assignments.length === 0 ? (
+          <EmptyState
+            description="Tugas yang Anda buat untuk kelas ini akan tampil di sini."
+            icon="task"
+            title="Belum ada tugas di kelas ini"
+          />
+        ) : (
+          <AssignmentTable assignments={classroom.assignments} />
         )}
       </section>
     </Page>

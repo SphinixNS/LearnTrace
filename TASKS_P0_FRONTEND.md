@@ -370,6 +370,12 @@
 - Daftar siswa dan tugas tampil dari API.
 - `npm run build` dan `npm run lint` lulus.
 
+**Catatan implementasi (FE-09):**
+- Dashboard memakai `GET /teacher/dashboard`, halaman kelas memakai `GET /teacher/classes`, dan detail kelas memakai `GET /teacher/classes/:id`; ketiganya tidak lagi memakai data contoh dari `frontend/src/app/data.ts`.
+- Bentuk detail kelas mengikuti respons BE-07: `subjects[]`, `students[]`, dan `assignments[]`. Jumlah siswa/tugas dihitung dari panjang array karena detail kelas tidak mengirim `subject_name`, `student_count`, atau `assignment_count`.
+- `nearest_deadlines[]` memakai field `assignment_id`, `title`, `class_name`, dan `due_at` sesuai BE-07.
+- Balasan 403 ditampilkan sebagai keadaan gagal dengan tombol coba lagi; 404 memakai halaman tidak ditemukan. Tidak ada tombol tambah/ubah/hapus di halaman kelas guru.
+
 ---
 
 ### FE-10 — Daftar dan Detail Tugas Guru
