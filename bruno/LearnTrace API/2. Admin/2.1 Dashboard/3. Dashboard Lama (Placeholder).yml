@@ -1,0 +1,45 @@
+info:
+  name: 3. Dashboard Lama (Placeholder)
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/protected/admin/dashboard"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** hanya catatan sejarah. Route ini **placeholder** dari fondasi awal, bukan dashboard admin sebenarnya.
+
+  **Token:** `{{adminToken}}`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Selamat datang di dashboard Admin",
+    "data": { "role": "admin" }
+  }
+  ```
+
+  **Jangan tertukar:**
+
+  | Route | Isi |
+  |---|---|
+  | `/api/v1/admin/dashboard` (`2.1.1`) | dashboard sebenarnya: angka, `warnings[]`, `recent_users[]` |
+  | `/api/v1/protected/admin/dashboard` (request ini) | pesan selamat datang, tanpa data apa pun |
+
+  Route placeholder ini tidak dipanggil frontend dan tidak termasuk dalam daftar endpoint task. Kalau nanti dihapus dari router, request ini akan menjawab `404 ROUTE_NOT_FOUND` — itu bukan regresi.
+
+  Route placeholder serupa: `/api/v1/protected/profile` (`1.11`), `/api/v1/protected/teacher/dashboard` (`3.1`), `/api/v1/protected/student/dashboard` (`4.1`).

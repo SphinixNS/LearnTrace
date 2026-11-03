@@ -1,0 +1,62 @@
+info:
+  name: 2. Profil Saya - Guru
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/auth/me"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengambil data diri guru beserta mapel dan kelas yang diajar. Endpoint ini satu-satunya sumber data guru yang berfungsi saat ini (BE-07 belum dibuat).
+
+  **Token:** `{{guruToken}}` (hasil `0.4 Login Guru`).
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Data diri berhasil diambil",
+    "data": {
+      "id": 2,
+      "name": "Guru Contoh",
+      "email": "guru@learntrace.test",
+      "role": "teacher",
+      "is_active": true,
+      "must_change_password": true,
+      "class_id": null,
+      "class_name": null,
+      "subject_id": 1,
+      "subject_name": "Pemrograman Web",
+      "classes": [
+        { "id": 1, "name": "XII RPL 1" }
+      ]
+    }
+  }
+  ```
+
+  **Keterangan field:**
+
+  | Field | Arti |
+  |---|---|
+  | `subject_id`, `subject_name` | mapel yang dipegang guru ini (dari `TeacherSubject`) |
+  | `classes[]` | kelas yang diajar (dari `ClassSubject`), urut nama, satu entri per kelas |
+  | `class_id`, `class_name` | selalu `null` untuk guru |
+
+  Guru yang belum punya mapel mendapat `subject_id: null` dan `subject_name: null`. Guru yang belum ditautkan ke kelas mana pun mendapat `classes: []`. Kombinasi itu memunculkan peringatan `TEACHERS_WITHOUT_SUBJECT` di dashboard admin bila mapelnya kosong.
+
+  `classes[]` berguna untuk memastikan penautan lewat `2.5.3` berhasil: setelah menautkan, jalankan request ini lagi dan kelas baru akan muncul.
+
+  **Kalau gagal:** sama seperti `1.1` — `401` untuk token bermasalah, `403 ACCOUNT_INACTIVE` untuk akun nonaktif.

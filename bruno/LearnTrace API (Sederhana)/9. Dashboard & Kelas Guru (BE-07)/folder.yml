@@ -1,0 +1,47 @@
+info:
+  name: 9. Dashboard & Kelas Guru (BE-07)
+  type: folder
+  seq: 9
+
+request:
+  auth: inherit
+
+docs: |-
+  # 9. Dashboard & Kelas Guru (BE-07)
+
+  Folder ini berisi request untuk fitur **BE-07**: ringkasan dashboard guru dan daftar kelas yang diajar.
+
+  Semua endpoint memerlukan hak akses **Guru** (`role: teacher`).
+
+  ---
+
+  ## Urutan Pemakaian
+
+  1. Jalankan `2.2 Login Guru` di folder **2. Login (tanpa token)**, lalu salin `data.token`.
+  2. Buka request di folder ini, ganti `TEMPEL_TOKEN_DISINI` dengan token guru.
+  3. Klik **Send**.
+
+  ---
+
+  ## Daftar Request
+
+  | No | Nama Request | Method | Endpoint |
+  |---|---|---|---|
+  | 9.1 | `9.1 Dashboard Guru` | GET | `/api/v1/teacher/dashboard` |
+  | 9.2 | `9.2 Daftar Kelas Guru` | GET | `/api/v1/teacher/classes` |
+  | 9.3 | `9.3 Detail Kelas Guru` | GET | `/api/v1/teacher/classes/:id` |
+
+  ---
+
+  ## Aturan
+
+  1. Guru hanya melihat kelas yang terhubung ke dirinya lewat `ClassSubject`.
+  2. Data siswa hanya `id`, `name`, `email`, `is_active`. Tidak ada nilai atau aktivitas.
+  3. `nearest_deadlines[]` maksimal 5 tugas terbit yang tenggatnya belum lewat.
+
+  ## Kode Kesalahan
+
+  - `CLASS_NOT_FOUND` (404): ID kelas tidak ada.
+  - `FORBIDDEN` (403): Kelas ada, tetapi bukan kelas yang diajar guru tersebut.
+  - `MISSING_TOKEN` / `INVALID_TOKEN` / `TOKEN_EXPIRED` (401): Token tidak ada atau tidak sah.
+  - `ACCOUNT_INACTIVE` (403): Akun guru dinonaktifkan.

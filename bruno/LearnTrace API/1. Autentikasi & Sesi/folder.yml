@@ -1,0 +1,68 @@
+info:
+  name: 1. Autentikasi & Sesi
+  type: folder
+  seq: 2
+
+request:
+  auth: inherit
+
+docs: |-
+  # 1. Autentikasi & Sesi
+
+  Folder ini memuat dua endpoint yang dipakai **semua peran**: `GET /api/v1/auth/me` dan `POST /api/v1/auth/change-password`. Semua kondisi gagal dari kedua endpoint ada di sini, bukan di folder terpisah.
+
+  ## Endpoint
+
+  | No | Method | Alamat | Akses | Isi |
+  |---|---|---|---|---|
+  | 1 | GET | `/api/v1/auth/me` | semua yang login | data diri sesuai peran |
+  | 2 | POST | `/api/v1/auth/change-password` | semua yang login | ubah password sendiri |
+
+  ## `GET /auth/me` per peran
+
+  | Field | Admin | Guru | Siswa |
+  |---|---|---|---|
+  | `id`, `name`, `email`, `role`, `is_active`, `must_change_password` | selalu ada | selalu ada | selalu ada |
+  | `subject_id`, `subject_name` | `null` | mapel yang dipegang (atau `null`) | `null` |
+  | `classes[]` | `[]` | kelas yang diajar, urut nama | `[]` |
+  | `class_id`, `class_name` | `null` | `null` | kelas siswa (atau `null`) |
+
+  `classes[]` pada guru **berisi satu entri per kelas**, bukan per penautan. Kalau guru mengajar dua mapel di kelas yang sama (tidak mungkin di P0 karena satu guru satu mapel), kelas itu tetap muncul sekali. Data ini dipakai frontend untuk menu kelas guru.
+
+  Field profil diambil dari tabel `Admin`/`Teacher`/`Student`. Kalau baris profilnya hilang, `name` jatuh ke alamat email.
+
+  ## Aturan password
+
+  | Aturan | Kode kalau dilanggar |
+  |---|---|
+  | Konfirmasi harus sama dengan password baru | `PASSWORD_MISMATCH` |
+  | Minimal 8 karakter | `PASSWORD_TOO_SHORT` |
+  | Maksimal 72 byte (batas bcrypt) | `PASSWORD_TOO_LONG` |
+  | Password lama harus benar | `INVALID_OLD_PASSWORD` |
+
+  Password baru **boleh sama** dengan password lama; backend tidak melarangnya. Spasi di awal/akhir password dihitung sebagai bagian password.
+
+  ## Sesudah ganti password
+
+  `POST /auth/change-password` menjawab `200` dan mengubah `must_change_password` menjadi `false`. Token yang dipakai untuk request itu **langsung tidak berlaku** karena sidik jari password di token tidak cocok lagi dengan hash yang baru.
+
+  Urutan yang benar:
+
+  1. `1.6 Ganti Password - Berhasil` dengan token lama.
+  2. `1.10 Token Lama Ditolak` memakai token lama yang sama → `401 SESSION_REVOKED`.
+  3. Login ulang lewat `0.3`/`0.4`/`0.5` dengan password baru, perbarui environment.
+
+  > Jangan menjalankan `1.6` dengan akun demo sebelum yakin. Setelah berhasil, password seed berubah dan semua contoh lain yang memakai akun itu perlu login ulang. Untuk latihan, buat akun guru/siswa baru lewat `2.2.6`/`2.2.7`.
+
+  ## Kalau token tidak dikenali
+
+  | HTTP | Kode | Arti |
+  |---|---|---|
+  | 401 | `MISSING_TOKEN` | header `Authorization` tidak ada |
+  | 401 | `INVALID_TOKEN_FORMAT` | bukan `Bearer <token>`, atau variabel token masih berisi `TEMPEL_TOKEN_...` |
+  | 401 | `INVALID_TOKEN` | token palsu / bukan terbitan backend ini |
+  | 401 | `TOKEN_EXPIRED` | lewat 24 jam, login ulang |
+  | 401 | `SESSION_REVOKED` | password berubah setelah token terbit |
+  | 403 | `ACCOUNT_INACTIVE` | akun dinonaktifkan admin |
+
+  Request `1.4` dan `1.5` memakai rute yang sama dengan token berbeda untuk memperlihatkan dua kode pertama/ketiga di atas.

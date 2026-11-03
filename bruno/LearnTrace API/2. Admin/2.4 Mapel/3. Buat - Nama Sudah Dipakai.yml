@@ -1,0 +1,51 @@
+info:
+  name: 3. Buat - Nama Sudah Dipakai
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/subjects"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Pemrograman Web"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan nama mapel yang sudah ada.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** mapel `Pemrograman Web` sudah ada dari seeder.
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "nama mata pelajaran sudah digunakan",
+    "data": null,
+    "error": "SUBJECT_NAME_ALREADY_USED"
+  }
+  ```
+
+  **Perbandingan nama:** setelah trim dan tanpa membedakan huruf besar/kecil. `pemrograman web` juga ditolak.
+
+  **Kenapa `409`:** isian sah, hanya bentrok dengan data yang ada. Kode ini berbeda dari `VALIDATION_ERROR` (isian tidak sah) supaya frontend bisa menampilkan pesan tepat di field nama.
+
+  Kode yang sama dipakai `2.4.5 Ubah Mapel` ketika nama baru sudah dipakai mapel lain; menyimpan nama yang sama dengan mapel itu sendiri tetap diterima.
+
+  **Data tidak berubah saat gagal.**

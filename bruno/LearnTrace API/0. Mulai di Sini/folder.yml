@@ -1,0 +1,51 @@
+info:
+  name: 0. Mulai di Sini
+  type: folder
+  seq: 1
+
+request:
+  auth: inherit
+
+docs: |-
+  # 0. Mulai di Sini
+
+  Folder ini dipakai **sekali di awal** untuk memastikan backend hidup dan mengisi token ke environment. Setelah selesai, Anda tidak perlu membuka folder ini lagi kecuali token kedaluwarsa (24 jam) atau sesi dicabut.
+
+  ## Urutan yang benar
+
+  1. `0.1 Cek Server` — memastikan backend menjawab. Tidak butuh token.
+  2. `0.3 Login Admin` — salin `data.token` ke variabel `adminToken` di environment **Local**.
+  3. `0.4 Login Guru` — salin `data.token` ke variabel `guruToken`.
+  4. `0.5 Login Siswa` — salin `data.token` ke variabel `siswaToken`.
+  5. Baru masuk ke folder **1. Autentikasi & Sesi** dan **2. Admin**.
+
+  Cara menempel token: buka ikon **Environment** (pojok kanan atas Bruno) → pilih **Local** → tempel token pada baris `adminToken`, `guruToken`, atau `siswaToken`. **Jangan** menambahkan kata `Bearer`; header setiap request sudah berbentuk:
+
+  ```
+  Authorization: Bearer {{adminToken}}
+  ```
+
+  ## Kenapa ada request login gagal?
+
+  `0.6` dan `0.7` memperlihatkan dua kegagalan yang sering membingungkan:
+
+  - **Password salah** → `401 INVALID_CREDENTIALS`. Pesannya sengaja tidak membedakan "email tidak ada" dan "password salah".
+  - **Akun nonaktif** → `403 ACCOUNT_INACTIVE`. Password benar pun tetap ditolak. Akun nonaktif juga tidak bisa memakai token lama, karena statusnya diperiksa di setiap permintaan.
+
+  Untuk mencoba `0.7`, nonaktifkan akun siswa dulu lewat `2.2.13 Ubah Status`, jalankan `0.7`, lalu aktifkan kembali. Mengaktifkan/menonaktifkan memakai `PATCH` dengan body `{"is_active": true|false}`.
+
+  ## Token dan sesi
+
+  - Token JWT berlaku 24 jam.
+  - Token menyimpan sidik jari password. Begitu password diubah pemilik akun atau direset admin, **semua token lama langsung ditolak** dengan `401 SESSION_REVOKED` — walaupun belum kedaluwarsa.
+  - Logout tidak punya endpoint server. Menghapus token di klien sudah cukup; token tetap sah sampai kedaluwarsa atau password berubah.
+
+  ## Kalau `0.1` gagal
+
+  | Gejala | Penyebab | Solusi |
+  |---|---|---|
+  | Koneksi ditolak (`ECONNREFUSED`) | Backend belum jalan | `cd backend && go run ./cmd/server` |
+  | Server berhenti dengan `Gagal koneksi ke database` | MySQL mati atau `.env` salah | Nyalakan MySQL, periksa `DB_*` di `backend/.env` |
+  | `404 ROUTE_NOT_FOUND` | `BaseUrl` salah atau ada `/api/v1` ganda | Periksa `BaseUrl` di environment; nilainya cukup `http://localhost:8080` |
+
+  Request `0.8 Rute Tidak Ada` memakai rute yang memang tidak terdaftar. Jalankan sekali untuk melihat bentuk 404 yang seragam; jangan dianggap bug.

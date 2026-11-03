@@ -1,0 +1,46 @@
+info:
+  name: 5. Profil - Token Palsu
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/auth/me"
+  headers:
+    - name: Authorization
+      value: Bearer token-palsu-tidak-valid
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan untuk token yang bentuknya benar tetapi tidak sah.
+
+  **Token:** sengaja teks palsu `token-palsu-tidak-valid`.
+
+  **Hasil yang diharapkan — 401 Unauthorized:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Akses ditolak: token autentikasi tidak valid",
+    "data": null,
+    "error": "INVALID_TOKEN"
+  }
+  ```
+
+  Token JWT berisi tiga bagian dipisah titik (`header.payload.signature`). Backend memeriksa tanda tangannya dengan `JWT_SECRET` di `backend/.env`. Teks bebas seperti contoh ini gagal pada tahap parsing, sehingga tidak pernah sampai ke pemeriksaan akun.
+
+  **Penyebab umum `INVALID_TOKEN` di dunia nyata:**
+
+  - token disalin tidak lengkap (terpotong saat copy);
+  - backend dijalankan ulang dengan `JWT_SECRET` berbeda;
+  - token berasal dari database/lingkungan lain;
+  - ada spasi atau baris baru di tengah token.
+
+  Perhatikan juga: token yang **sah tetapi ditujukan ke peran lain** tidak menghasilkan `INVALID_TOKEN`. Token guru ke route admin dijawab `403 FORBIDDEN` (contoh di `2.2.15`).

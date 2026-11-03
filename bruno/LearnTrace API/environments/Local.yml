@@ -1,0 +1,14 @@
+name: Local
+variables:
+  - name: BaseUrl
+    value: http://localhost:8080
+    description: Alamat backend lokal. Ubah di sini kalau APP_PORT di backend/.env bukan 8080.
+  - name: adminToken
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoxLCJlbWFpbCI6ImFkbWluQGxlYXJudHJhY2UudGVzdCIsInJvbGUiOiJhZG1pbiIsInNlc3Npb25fa2V5IjoiOTFkZDY4NmQ2ZDNmOTEyYWEzNDAxY2RiNjA1MGY0OGU4OWZlZGRmNjA1YjgwMTEwZWZlMWM0OTdlMDJlMjhiYiIsInN1YiI6ImFkbWluQGxlYXJudHJhY2UudGVzdCIsImV4cCI6MTc5MzcwOTc5NCwiaWF0IjoxNzkzNjIzMzk0fQ.ACjsWzizJq6b-do4HHuibnSQjXRvOn_SF4umvmfe0Js
+    description: Tempel data.token hasil 0.2 Login Admin. Jangan tambahkan kata Bearer; header sudah menyiapkannya.
+  - name: guruToken
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ1c2VyX2lkIjoyLCJlbWFpbCI6Imd1cnVAbGVhcm50cmFjZS50ZXN0Iiwicm9sZSI6InRlYWNoZXIiLCJzZXNzaW9uX2tleSI6ImY2ZjMxNWJmMTQzYTM4N2IzYThlOWQ4ZmNhNjA0NjM5MDM5OTQxNTMxYTliMWE4NmI2NDVlOTY3ZjliOTFlYjIiLCJzdWIiOiJndXJ1QGxlYXJudHJhY2UudGVzdCIsImV4cCI6MTc5MzYyMTM3NSwiaWF0IjoxNzkzNTM0OTc1fQ.dn5JZk0tkmqN9QYRr00_hKXVsOVrSX8K5wnJFS8lrxg
+    description: Tempel data.token hasil 0.3 Login Guru.
+  - name: siswaToken
+    value: TEMPEL_TOKEN_SISWA
+    description: Tempel data.token hasil 0.4 Login Siswa.

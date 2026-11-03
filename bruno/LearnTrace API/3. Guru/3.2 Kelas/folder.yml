@@ -1,0 +1,112 @@
+info:
+  name: 3.2 Kelas
+  type: folder
+  seq: 2
+
+request:
+  auth: inherit
+
+docs: |-
+  # 3.2 Kelas Guru
+
+  Halaman **Kelas** dan **Detail Kelas** di frontend guru memakai dua endpoint berikut.
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | GET | `/api/v1/teacher/classes` | daftar kelas yang diajar guru |
+  | 2 | GET | `/api/v1/teacher/classes/:id` | detail kelas: siswa, mapel, tugas |
+
+  ## Daftar kelas
+
+  `items[]` berisi:
+
+  ```json
+  {
+    "id": 1,
+    "name": "XII RPL 1",
+    "subject_id": 1,
+    "subject_name": "Pemrograman Web",
+    "student_count": 15,
+    "assignment_count": 3
+  }
+  ```
+
+  **Penting:** `id` di sini adalah ID kelas (`Class.id`), bukan ID `ClassSubject`. Nilai ini dipakai untuk membuka detail kelas (`GET /teacher/classes/:id`).
+
+  Satu guru bisa mengajar **beberapa kelas**, tetapi **hanya satu mapel** (aturan P0). Kalau guru mengajar dua kelas berbeda, keduanya muncul dengan `subject_id` dan `subject_name` yang sama.
+
+  Guru yang belum ditautkan ke kelas mana pun mendapat `items: []` (bukan error).
+
+  ## Detail kelas
+
+  Respons berisi tiga bagian:
+
+  ### 1. Informasi kelas
+
+  ```json
+  {
+    "id": 1,
+    "name": "XII RPL 1"
+  }
+  ```
+
+  ### 2. Mapel yang diajar guru di kelas ini
+
+  ```json
+  "subjects": [
+    {
+      "class_subject_id": 1,
+      "subject_id": 1,
+      "subject_name": "Pemrograman Web"
+    }
+  ]
+  ```
+
+  `class_subject_id` adalah ID baris `ClassSubject` (relasi antara kelas, mapel, dan guru). Saat ini satu kelas hanya bisa punya satu guru per mapel, jadi `subjects[]` biasanya berisi satu item untuk guru yang login.
+
+  ### 3. Daftar siswa
+
+  ```json
+  "students": [
+    {
+      "id": 1,
+      "name": "Siswa Contoh",
+      "email": "siswa@learntrace.test",
+      "is_active": true
+    }
+  ]
+  ```
+
+  `students[].id` adalah **ID profil Student** (`student_id`), bukan ID User. Siswa nonaktif tetap muncul di daftar dengan `is_active: false`.
+
+  ### 4. Daftar tugas
+
+  ```json
+  "assignments": [
+    {
+      "id": 1,
+      "title": "Tugas HTML Dasar",
+      "status": "published",
+      "due_at": "2026-11-10T23:59:00Z"
+    }
+  ]
+  ```
+
+  Hanya tugas **milik guru ini untuk kelas ini** yang muncul. Tugas guru lain (kalau ada) tidak ditampilkan. `status` bisa `draft`, `published`, atau `closed`.
+
+  ## Batasan akses
+
+  Guru **hanya bisa membuka kelas yang diajarnya**. Mencoba membuka kelas lain dijawab `403 FORBIDDEN` dengan pesan "Anda tidak mengajar kelas ini".
+
+  Admin yang mencoba membuka endpoint ini dengan `adminToken` dijawab `403 FORBIDDEN` dengan pesan "Akses ditolak" (beda pesan dari guru yang buka kelas salah).
+
+  ## Kondisi gagal
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID path bukan angka atau < 1 (hanya detail kelas) |
+  | 401 | `MISSING_TOKEN` / `INVALID_TOKEN` / `TOKEN_EXPIRED` / `SESSION_REVOKED` | token tidak ada atau tidak sah |
+  | 403 | `ACCOUNT_INACTIVE` | akun guru dinonaktifkan admin |
+  | 403 | `FORBIDDEN` | token admin/siswa, atau guru membuka kelas yang bukan miliknya, atau profil Teacher tidak ada |
+  | 404 | `CLASS_NOT_FOUND` | ID kelas tidak ada (hanya detail kelas) |
+  | 500 | `INTERNAL_SERVER_ERROR` | query database gagal |

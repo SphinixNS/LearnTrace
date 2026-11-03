@@ -1,0 +1,54 @@
+info:
+  name: 9. Tambah - Siswa Tanpa Kelas
+  type: http
+  seq: 9
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Siswa Tanpa Kelas",
+        "email": "siswa.tanpa.kelas@learntrace.test",
+        "password": "Rahasia123",
+        "role": "student"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan bahwa akun siswa wajib punya kelas sejak dibuat.
+
+  **Token:** `{{adminToken}}`.
+
+  **Hasil yang diharapkan — 400 Bad Request:**
+
+  ```json
+  {
+    "success": false,
+    "message": "siswa wajib memiliki kelas",
+    "data": null,
+    "error": "CLASS_REQUIRED"
+  }
+  ```
+
+  **Kenapa `class_id` wajib:** akademi memakai satu kelas per siswa sebagai dasar penentuan tugas. Siswa tanpa kelas tidak akan pernah menerima tugas, sehingga backend menolak membuatnya sejak awal daripada meninggalkan data setengah lengkap.
+
+  **Kode serupa untuk guru:** body `role=teacher` tanpa `subject_id` dijawab `400 SUBJECT_REQUIRED` dengan pesan "guru wajib memiliki mapel". Aturannya sejajar: satu guru satu mapel.
+
+  **`class_id` diisi tetapi kelasnya tidak ada:** jawabannya bukan `CLASS_REQUIRED`, melainkan `400 VALIDATION_ERROR` dengan pesan "kelas tidak ditemukan". Perbedaan ini berguna untuk membedakan "lupa mengisi" dari "salah memilih ID".
+
+  **`class_id: 0` atau angka negatif** diperlakukan seperti tidak diisi → `CLASS_REQUIRED`.
+
+  Untuk memindahkan siswa yang sudah punya kelas, jangan buat akun baru. Pakai `2.3.9` dengan `move: true`.

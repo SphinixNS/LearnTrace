@@ -1,0 +1,46 @@
+info:
+  name: 1. Dashboard Guru (Placeholder)
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/protected/teacher/dashboard"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** satu-satunya route guru yang ada saat ini. Isinya **placeholder** dari fondasi awal, bukan dashboard guru sebenarnya.
+
+  **Token:** `{{guruToken}}`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Selamat datang di dashboard Guru",
+    "data": { "role": "teacher" }
+  }
+  ```
+
+  **Endpoint sebenarnya belum dibuat.** BE-07 dan seterusnya belum dikerjakan, sehingga route berikut menjawab `404 ROUTE_NOT_FOUND`:
+
+  | Endpoint yang ditunggu | Isi yang diharapkan |
+  |---|---|
+  | `GET /api/v1/teacher/dashboard` | `class_count`, `assignment_count`, `submitted_count`, `graded_count`, `pending_review_count`, `nearest_deadlines[]` |
+  | `GET /api/v1/teacher/classes` | daftar kelas yang diajar |
+  | `GET /api/v1/teacher/classes/:id` | detail kelas + siswa + tugas |
+
+  Kode frontend sudah memanggil alamat-alamat itu (`frontend/src/lib/endpoints.ts`), jadi halaman guru akan gagal memuat data sampai backend-nya dibuat. Itu kondisi yang diketahui, bukan kesalahan konfigurasi Bruno.
+
+  **Gunanya sekarang:** memastikan `guruToken` valid dan peran guru bisa membuka route khusus guru. Untuk data guru yang nyata, pakai `1.2 Profil Saya - Guru`.

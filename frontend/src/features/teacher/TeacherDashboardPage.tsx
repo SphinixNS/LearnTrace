@@ -1,26 +1,35 @@
-import { assignmentTitle, indicatorNote } from '../../app/data'
 import { paths } from '../../app/paths'
-import type { IndicatorLevel } from '../../app/types'
 import { useGo } from '../../app/useGo'
-import { Avatar } from '../../components/app/Avatar'
-import { Badge, LevelBadge } from '../../components/app/Badge'
+import { useAuth } from '../../context/auth-context'
 import { Button } from '../../components/app/Button'
 import { Icon } from '../../components/app/Icon'
-import { IndicatorNote } from '../../components/app/IndicatorNote'
-import { Page, PageHeader } from '../../components/app/Page'
+import { Page, PageHeader, SectionHead } from '../../components/app/Page'
 import { StatCard } from '../../components/app/StatCard'
-import { TaskSymbol } from '../../components/app/TaskSymbol'
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  MiniEmpty,
+} from '../../components/app/states'
+import { endpoints } from '../../lib/endpoints'
+import type { TeacherDashboardData } from '../../lib/types'
+import { useResource } from '../../lib/useResource'
 
-const reviews: [string, string, IndicatorLevel, string, number][] = [
-  ['AP', 'Andi Pratama', 'Tinggi', '82% teks ditempel', 1],
-  ['MA', 'Maya Ananda', 'Tinggi', '93% dengan Raka Aditya', 2],
-  ['RA', 'Raka Aditya', 'Tinggi', '93% dengan Maya Ananda', 3],
-  ['DM', 'Dina Maharani', 'Sedang', '84% dengan Siti Nurhaliza', 4],
-]
+function formatDeadline(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
+}
 
 export function TeacherDashboardPage() {
   const go = useGo()
-  const assignmentId = 1
+  const { user } = useAuth()
+  const resource = useResource<TeacherDashboardData>(endpoints.teacher.dashboard)
 
   return (
     <Page>
@@ -31,141 +40,125 @@ export function TeacherDashboardPage() {
           </Button>
         }
         copy="Pantau tugas tertulis dan selesaikan penilaian dari satu tempat."
-        eyebrow="SENIN, 12 MEI"
-        title="Selamat pagi, Dr. Budi Santoso"
+        eyebrow="DASHBOARD GURU"
+        title={`Halo, ${user?.name ?? 'Guru'}`}
       />
 
-      <div className="mb-[35px] grid grid-cols-4 gap-3 max-[1080px]:grid-cols-2 max-[760px]:grid-cols-2">
-        <StatCard
-          detail="Semester ini"
-          icon="class"
-          label="Kelas Aktif"
-          tone="blue"
-          value="2"
+      {resource.status === 'loading' ? (
+        <LoadingState>Memuat ringkasan guru...</LoadingState>
+      ) : resource.status === 'error' || resource.status === 'not_found' ? (
+        <ErrorState
+          action={
+            <Button onClick={resource.retry} variant="secondary">
+              Coba lagi
+            </Button>
+          }
+          title="Dashboard gagal dimuat."
+        >
+          {resource.status === 'error'
+            ? resource.error
+            : 'Ringkasan dashboard tidak ditemukan.'}
+        </ErrorState>
+      ) : resource.status === 'empty' ? (
+        <EmptyState
+          action={
+            <Button onClick={resource.retry} variant="secondary">
+              Coba lagi
+            </Button>
+          }
+          description="Belum ada ringkasan tugas untuk ditampilkan."
+          title="Ringkasan belum tersedia"
         />
-        <StatCard
-          detail="2 berakhir minggu ini"
-          icon="task"
-          label="Tugas Aktif"
-          tone="purple"
-          value="3"
-        />
-        <StatCard
-          detail="5 masuk hari ini"
-          icon="clipboard"
-          label="Perlu Dinilai"
-          tone="amber"
-          value="12"
-        />
-        <StatCard
-          detail="Perlu pemeriksaan guru"
-          icon="eye"
-          label="Indikator Tinggi untuk Ditinjau"
-          tone="pink"
-          value="4"
-        />
-      </div>
+      ) : (
+        <>
+          <div className="mb-[35px] grid grid-cols-5 gap-3 max-[1080px]:grid-cols-3 max-[760px]:grid-cols-2">
+            <StatCard
+              detail="Kelas yang Anda ajar"
+              icon="class"
+              label="Kelas Aktif"
+              tone="blue"
+              value={String(resource.data.class_count)}
+            />
+            <StatCard
+              detail="Seluruh tugas di kelas Anda"
+              icon="task"
+              label="Tugas"
+              tone="purple"
+              value={String(resource.data.assignment_count)}
+            />
+            <StatCard
+              detail="Sudah dikumpulkan siswa"
+              icon="clipboard"
+              label="Sudah Submit"
+              tone="green"
+              value={String(resource.data.submitted_count)}
+            />
+            <StatCard
+              detail="Sudah selesai dinilai"
+              icon="check"
+              label="Sudah Dinilai"
+              tone="blue"
+              value={String(resource.data.graded_count)}
+            />
+            <StatCard
+              detail="Menunggu penilaian guru"
+              icon="eye"
+              label="Perlu Dinilai"
+              tone="amber"
+              value={String(resource.data.pending_review_count)}
+            />
+          </div>
 
-      <div className="grid grid-cols-[1.25fr_0.75fr] gap-[17px] max-[1080px]:grid-cols-1">
-        <section>
-          <div className="mb-[13px] flex items-end justify-between">
-            <div>
-              <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
-                TUGAS BERJALAN
-              </span>
-              <h2 className="m-0 font-heading text-[18px] tracking-[-0.03em]">
-                Ringkasan pengumpulan
-              </h2>
-            </div>
-            <button
-              className="flex items-center gap-1 border-0 bg-transparent text-[10px] font-bold text-brand"
-              onClick={() => go(paths.teacher.tasks)}
-              type="button"
-            >
-              Semua tugas <Icon name="arrow" size={15} />
-            </button>
-          </div>
-          <article className="rounded-[11px] border border-line bg-surface p-[21px]">
-            <div className="mb-[22px] flex items-start justify-between">
-              <TaskSymbol>AB</TaskSymbol>
-              <Badge tone="blue">Aktif</Badge>
-            </div>
-            <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
-              PEMROGRAMAN DASAR A
-            </span>
-            <h2 className="my-[6px] font-heading text-[17px]">{assignmentTitle}</h2>
-            <p className="flex items-center gap-[5px] text-[9px] text-muted">
-              <Icon name="clock" size={15} /> Deadline 14 Mei, 23:59
-            </p>
-            <div className="my-5 mb-[14px] grid grid-cols-4">
-              {[
-                ['32', 'Siswa'],
-                ['20', 'Sudah submit'],
-                ['9', 'Sedang Dikerjakan'],
-                ['3', 'Belum mulai'],
-              ].map(([value, label], index) => (
-                <div
-                  className={index === 3 ? '' : 'border-r border-line'}
-                  key={label}
-                >
-                  <strong className="block font-heading text-[18px]">{value}</strong>
-                  <span className="block text-[8px] text-muted">{label}</span>
-                </div>
-              ))}
-            </div>
-            <div className="mt-[14px] flex items-center justify-between">
-              <span className="text-[9px] text-muted">20 jawaban sudah masuk</span>
-              <Button
-                variant="secondary"
-                onClick={() => go(paths.teacher.monitoring(assignmentId))}
-              >
-                Buka Monitoring
-              </Button>
-            </div>
-          </article>
-        </section>
-
-        <section>
-          <div className="mb-[13px] flex items-end justify-between">
-            <div>
-              <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
-                PERLU DITINJAU
-              </span>
-              <h2 className="m-0 font-heading text-[18px] tracking-[-0.03em]">
-                Indikator terbaru
-              </h2>
-            </div>
-          </div>
-          <div className="rounded-[11px] border border-line bg-surface px-[18px] py-[6px]">
-            {reviews.map((student) => (
-              <article
-                className="flex items-center gap-[10px] border-b border-line py-[14px] last:border-0"
-                key={student[1]}
-              >
-                <Avatar>{student[0]}</Avatar>
-                <div className="flex-1">
-                  <b className="block text-[10px]">{student[1]}</b>
-                  <span className="mt-[3px] block text-[8px] text-muted">
-                    {student[3]}
-                  </span>
-                </div>
-                <LevelBadge level={student[2]} />
-                <button
-                  className="border-0 bg-transparent p-1 text-brand"
-                  onClick={() => go(paths.teacher.review(student[4]))}
-                  type="button"
-                >
-                  <Icon name="arrow" size={16} />
-                </button>
-              </article>
-            ))}
-            <IndicatorNote className="my-[9px] mb-3" compact>
-              <Icon name="info" size={15} />
-              <span>{indicatorNote}</span>
-            </IndicatorNote>
-          </div>
-        </section>
-      </div>
+          <section>
+            <SectionHead
+              eyebrow="TENGGAT TERDEKAT"
+              title="Tugas yang perlu diperhatikan"
+            />
+            {resource.data.nearest_deadlines.length ? (
+              <div className="overflow-hidden rounded-[11px] border border-line bg-surface">
+                {resource.data.nearest_deadlines.map((deadline) => (
+                  <article
+                    className="flex items-center gap-[13px] border-b border-line p-[14px_17px] last:border-0"
+                    key={deadline.assignment_id}
+                  >
+                    <span className="flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-[9px] bg-amber-soft text-amber">
+                      <Icon name="clock" size={19} />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <b className="block truncate font-heading text-[12px]">
+                        {deadline.title}
+                      </b>
+                      <span className="mt-[3px] block text-[9px] text-muted">
+                        {deadline.class_name}
+                      </span>
+                    </div>
+                    <time
+                      className="whitespace-nowrap text-[9px] text-muted"
+                      dateTime={deadline.due_at}
+                    >
+                      {formatDeadline(deadline.due_at)}
+                    </time>
+                    <button
+                      aria-label={`Buka ${deadline.title}`}
+                      className="border-0 bg-transparent p-1 text-brand"
+                      onClick={() =>
+                        go(paths.teacher.taskDetail(deadline.assignment_id))
+                      }
+                      type="button"
+                    >
+                      <Icon name="arrow" size={16} />
+                    </button>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <MiniEmpty icon="clock">
+                Belum ada tugas terbit dengan tenggat terdekat.
+              </MiniEmpty>
+            )}
+          </section>
+        </>
+      )}
     </Page>
   )
 }

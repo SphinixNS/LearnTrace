@@ -1,0 +1,55 @@
+info:
+  name: 8. Hapus - Kelas Masih Berisi
+  type: http
+  seq: 8
+
+http:
+  method: DELETE
+  url: "{{BaseUrl}}/api/v1/admin/classes/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan menghapus kelas yang masih dipakai.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** kelas `1` (`XII RPL 1`) masih punya siswa dan penautan mapel — kondisi seed.
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Kelas tidak dapat dihapus karena masih memiliki siswa atau tugas",
+    "data": null,
+    "error": "CLASS_NOT_EMPTY"
+  }
+  ```
+
+  **Apa saja yang membuat kelas dianggap "tidak kosong":**
+
+  | Isi kelas | Menghalangi hapus? |
+  |---|---|
+  | punya siswa (`ClassStudent`) | ya |
+  | punya penautan mapel (`ClassSubject`) | ya |
+  | penautan itu punya tugas (`Assignment`) | ya |
+
+  **Cara membersihkan dengan aman (urutan):**
+
+  1. `2.3.11` keluarkan setiap siswa; atau pindahkan lewat `2.3.9` ke kelas lain dengan `move: true`.
+  2. `2.5.6` lepas setiap penautan mapel — hanya berhasil kalau penautan belum punya tugas (`CLASS_SUBJECT_IN_USE` bila sudah).
+  3. `2.3.7` hapus kelas.
+
+  **Jangan** menjalankan urutan ini pada kelas `1` kalau data seed masih dipakai untuk contoh lain. Gunakan kelas uji dari `2.3.2`.
+
+  Data **tidak berubah** saat request ini gagal; kelas dan seluruh isinya tetap ada.

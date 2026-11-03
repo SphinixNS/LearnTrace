@@ -1,0 +1,67 @@
+info:
+  name: 6. Gagal - Kelas Bukan Milik Guru
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users/2/subject-change"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "subject_id": 2,
+        "confirm_detach": true,
+        "handovers": [
+          {
+            "class_subject_id": 99999,
+            "replacement_teacher_id": 1
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan penolakan `class_subject_id` yang bukan milik guru tersebut.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** mapel ID `2` sudah ada, dan guru ID `2` masih punya kelas (kondisi seed).
+
+  **Hasil yang diharapkan — 404 Not Found:**
+
+  ```json
+  {
+    "success": false,
+    "message": "penautan kelas tidak ditemukan atau bukan milik guru ini",
+    "data": null,
+    "error": "CLASS_SUBJECT_NOT_FOUND"
+  }
+  ```
+
+  **Dua penyebab yang memakai kode sama:**
+
+  | Situasi | Hasil |
+  |---|---|
+  | `class_subject_id` tidak ada di database | `404 CLASS_SUBJECT_NOT_FOUND` |
+  | ID ada, tetapi milik guru lain | `404 CLASS_SUBJECT_NOT_FOUND` |
+
+  Kode sengaja disamakan agar admin tidak bisa menebak penautan milik guru lain lewat percobaan. ID yang benar ada di:
+
+  - `affected_classes[].class_subject_id` pada `2.6.1`;
+  - `id` pada `2.5.2`;
+  - `class_subject_id` pada `2.3.4`.
+
+  **Jangan tertukar dengan ID kelas.** Mengirim `class_id` (misalnya `1` saat `class_subject_id` sebenarnya `7`) akan berakhir di sini atau, lebih buruk, menyerahterimakan penautan yang salah bila angkanya kebetulan cocok.
+
+  Data **tidak berubah** saat gagal.

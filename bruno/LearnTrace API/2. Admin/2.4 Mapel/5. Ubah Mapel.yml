@@ -1,0 +1,60 @@
+info:
+  name: 5. Ubah Mapel
+  type: http
+  seq: 5
+
+http:
+  method: PUT
+  url: "{{BaseUrl}}/api/v1/admin/subjects/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Pemrograman Web"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengubah nama mata pelajaran.
+
+  **Token:** `{{adminToken}}`.
+
+  Isi default memakai nama yang sama seperti sekarang, sehingga aman dijalankan berulang. Ubah nilainya untuk melihat perubahan.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Mata pelajaran berhasil diubah",
+    "data": {
+      "id": 1,
+      "name": "Pemrograman Web",
+      "teacher_count": 1,
+      "class_count": 1,
+      "created_at": "2026-10-31T10:00:00Z",
+      "updated_at": "2026-11-01T10:05:00Z"
+    }
+  }
+  ```
+
+  Mengganti nama mapel **aman** walaupun mapel itu sedang dipakai guru dan kelas: relasi memakai `id`, bukan nama. Semua penautan dan tugas tetap utuh.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | nama kosong/terlalu panjang, ID path tidak sah, body bukan JSON |
+  | 404 | `SUBJECT_NOT_FOUND` | mapel tidak ada |
+  | 409 | `SUBJECT_NAME_ALREADY_USED` | nama baru sudah dipakai mapel lain |
+  | 401/403 | token | bukan admin |

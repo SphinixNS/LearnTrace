@@ -1,0 +1,54 @@
+info:
+  name: 3. Gagal - Konfirmasi Lepas Kelas
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users/2/subject-change"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "subject_id": 2,
+        "handovers": []
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memperlihatkan bahwa pelepasan kelas harus dikonfirmasi.
+
+  **Token:** `{{adminToken}}`.
+
+  **Prasyarat:** guru ID `2` masih punya minimal satu kelas tanpa tugas (kondisi seed), dan mapel ID `2` sudah ada.
+
+  Body sengaja **tidak** mengirim `confirm_detach`, sehingga nilainya `false`.
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "kelas tanpa tugas akan dilepas; kirim confirm_detach=true untuk melanjutkan",
+    "data": null,
+    "error": "SUBJECT_CHANGE_CONFIRMATION_REQUIRED"
+  }
+  ```
+
+  **Kenapa perlu konfirmasi:** melepas kelas berarti menghapus baris `ClassSubject`, sehingga mapel lama tidak lagi terhubung ke kelas itu. Kalau suatu saat guru kembali ke mapel lama, penautannya harus dibuat ulang. Konfirmasi mencegah kehilangan relasi karena salah klik.
+
+  **Perbaikannya:** kirim ulang dengan `"confirm_detach": true` (lihat `2.6.2`).
+
+  **Kalau ada kelas bertugas tanpa handover:** kode yang muncul adalah `SUBJECT_CHANGE_HANDOVER_REQUIRED` (`2.6.4`), bukan kode ini, karena handover lebih wajib daripada konfirmasi.
+
+  Data **tidak berubah** saat request ini gagal.

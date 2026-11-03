@@ -1,0 +1,52 @@
+info:
+  name: 3. Detail - Kelas Tidak Ada
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/classes/999"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuktikan respons kalau ID kelas tidak ada.
+
+  **Token:** `{{guruToken}}`.
+
+  **URL:** `/api/v1/teacher/classes/999` — ID yang sengaja tidak ada.
+
+  **Hasil yang diharapkan — 404 NOT FOUND:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Kelas tidak ditemukan",
+    "data": null,
+    "error": "CLASS_NOT_FOUND"
+  }
+  ```
+
+  Respons `404` diberikan kalau:
+  - ID kelas benar-benar tidak ada di database, atau
+  - Kelas ada tetapi guru tidak mengajar kelas itu (dijawab `403 FORBIDDEN` dengan pesan berbeda)
+
+  **Perbedaan dengan error lain:**
+
+  | Kondisi | HTTP | Kode | Pesan |
+  |---|---|---|---|
+  | Kelas tidak ada | 404 | `CLASS_NOT_FOUND` | "Kelas tidak ditemukan" |
+  | Guru tidak mengajar kelas ini | 403 | `FORBIDDEN` | "Anda tidak mengajar kelas ini" |
+  | ID path bukan angka (`/classes/abc`) | 400 | `VALIDATION_ERROR` | "ID kelas tidak valid" |
+  | Token admin dipakai | 403 | `FORBIDDEN` | "Akses ditolak" |
+
+  Request ini berguna untuk memverifikasi bahwa backend memeriksa keberadaan kelas sebelum memeriksa akses guru.

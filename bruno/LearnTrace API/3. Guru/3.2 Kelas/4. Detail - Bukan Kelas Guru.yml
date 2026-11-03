@@ -1,0 +1,59 @@
+info:
+  name: 4. Detail - Bukan Kelas Guru
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/classes/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuktikan guru tidak bisa membuka kelas yang bukan miliknya.
+
+  **Token:** `{{guruToken}}`.
+
+  **URL:** `/api/v1/teacher/classes/1` — kelas yang ada, tetapi tidak diajar guru ini.
+
+  > **Catatan:** Request ini baru akan gagal kalau database punya **dua guru** atau lebih, dan guru yang login tidak mengajar kelas ID `1`. Kalau hanya ada satu guru (dari seed), guru itu mengajar semua kelas, jadi request ini akan berhasil.
+  >
+  > Untuk menguji error ini dengan benar:
+  > 1. Buat guru kedua lewat `2.2.6 Tambah Guru` dengan mapel berbeda.
+  > 2. Login dengan guru kedua, perbarui `guruToken`.
+  > 3. Jalankan request ini dengan ID kelas milik guru pertama.
+
+  **Hasil yang diharapkan — 403 FORBIDDEN:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Anda tidak mengajar kelas ini",
+    "data": null,
+    "error": "FORBIDDEN"
+  }
+  ```
+
+  Respons ini diberikan kalau:
+  - Kelas ada di database.
+  - Guru tidak punya baris `ClassSubject` untuk kelas tersebut.
+
+  **Perbedaan dengan penolakan lain:**
+
+  | Kondisi | Pesan | HTTP | Kode |
+  |---|---|---|---|
+  | Guru tidak mengajar kelas ini | "Anda tidak mengajar kelas ini" | 403 | `FORBIDDEN` |
+  | Token admin dipakai | "Akses ditolak" | 403 | `FORBIDDEN` |
+  | Token siswa dipakai | "Akses ditolak" | 403 | `FORBIDDEN` |
+  | Kelas tidak ada | "Kelas tidak ditemukan" | 404 | `CLASS_NOT_FOUND` |
+
+  Middleware memeriksa peran dulu, lalu service memeriksa kelas, lalu repository memeriksa akses. Urutan pemeriksaan ini menjamin pesan error yang tepat.

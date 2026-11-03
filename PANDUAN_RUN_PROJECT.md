@@ -11,7 +11,7 @@ Isi project:
 
 Catatan penting sebelum mulai:
 
-- Backend dan frontend saat ini **berjalan terpisah**. Frontend masih memakai data & login tiruan (mock) di `frontend/src/app/data.ts`, belum memanggil API backend. Jadi frontend tetap bisa dibuka walau backend belum jalan, dan sebaliknya.
+- Frontend dan backend **sudah tersambung** untuk login, profil, dan seluruh halaman admin. Sebagian halaman guru/siswa masih memakai data contoh karena endpoint backend-nya belum dibuat (BE-07 dan seterusnya), sehingga halaman tersebut bisa gagal memuat data walau backend hidup.
 - Backend **butuh MySQL**. Kalau database belum siap, server langsung berhenti dengan pesan `Gagal koneksi ke database`.
 - Backend **tidak** auto-migrate saat start. Migrasi dijalankan manual lewat `cmd/migrate`.
 - File `backend/.env` **tidak ikut di-commit** (ada di `.gitignore`), jadi setiap orang wajib membuatnya sendiri dari `.env.example`.
@@ -28,7 +28,7 @@ Versi yang dipakai saat project ini dikembangkan: Go 1.27.1, Node.js 26.5.0, npm
 | Go | 1.27+ (sesuai `backend/go.mod`) | `go version` |
 | Node.js + npm | Node 20.19+ atau 22.12+ (syarat Vite 8) | `node -v` dan `npm -v` |
 | MySQL Server | 8.x | `mysql --version` |
-| Postman (opsional) | versi terbaru | untuk menguji API |
+| Bruno (opsional) | versi terbaru | untuk menguji API lewat koleksi `bruno/LearnTrace API` |
 
 Pastikan juga:
 
@@ -53,10 +53,10 @@ Struktur singkat:
 learntrace/
 ├─ backend/           # API Go (cmd/server, cmd/migrate, internal, migrations)
 ├─ frontend/          # React + Vite
-├─ postman/           # koleksi Postman untuk test API
+├─ bruno/             # koleksi Bruno untuk test API
 ├─ PANDUAN_RUN_PROJECT.md
-├─ TASKS_BACKEND.md
-└─ TASKS_FRONTEND.md
+├─ TASKS_P0_BACKEND.md
+└─ TASKS_P0_FRONTEND.md
 ```
 
 ### A.2 Siapkan database MySQL
@@ -94,7 +94,7 @@ ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
 
 Keterangan:
 
-- `APP_PORT` = port API. Kalau diganti (mis. `8081`), sesuaikan juga URL di Postman.
+- `APP_PORT` = port API. Kalau diganti (mis. `8081`), sesuaikan `BaseUrl` di environment Bruno.
 - `ALLOWED_ORIGINS` = origin frontend yang diizinkan CORS. Kalau Vite kamu jalan di port lain, tambahkan di sini.
 - `.env` **jangan** di-commit dan jangan dibagikan isinya (berisi password DB).
 - Jangan bungkus nilai dengan tanda kutip; tulis `DB_PASSWORD=rahasia`, bukan `DB_PASSWORD="rahasia"`.
@@ -137,7 +137,7 @@ Data contoh yang dibuat seed:
 | Guru | `guru@learntrace.test` | `Guru123!` |
 | Siswa | `siswa@learntrace.test` | `Siswa123!` |
 
-Akun seed punya `must_change_password = true`. Setelah login, ganti password lewat `POST /api/v1/auth/change-password` (contoh ada di koleksi Bruno folder 6).
+Akun seed punya `must_change_password = true`. Setelah login, ganti password lewat `POST /api/v1/auth/change-password` (contoh ada di koleksi Bruno folder **1. Autentikasi & Sesi**).
 
 > Perintah migrasi lain yang tersedia: `go run ./cmd/migrate rollback` (batalkan migrasi terakhir), `reset` (batalkan semua), `refresh` (reset + jalankan ulang). Cek daftar lengkap dengan `go run ./cmd/migrate --help`.
 
@@ -170,7 +170,7 @@ curl -X POST http://localhost:8080/api/v1/auth/login \
   -d '{"email":"admin@learntrace.test","password":"Admin123!"}'
 ```
 
-Respons sukses berisi `data.token` (JWT berlaku 24 jam). Simpan token ini untuk memanggil route `/api/v1/protected/...` dengan header `Authorization: Bearer <token>`.
+Respons sukses berisi `data.token` (JWT berlaku 24 jam). Simpan token ini untuk memanggil route ber-token dengan header `Authorization: Bearer <token>`.
 
 Backend **tidak** punya hot reload. Setiap kali kode Go diubah: `Ctrl+C` lalu `go run ./cmd/server` lagi.
 
@@ -186,26 +186,25 @@ npm run dev
 
 Buka `http://localhost:5173`.
 
-Login di frontend memakai akun demo (bukan akun backend). Klik kartu akun demo di halaman login atau ketik manual:
+Login di frontend memakai akun backend hasil seed (atau akun yang dibuat admin lewat halaman **Pengguna**). Tidak ada lagi akun demo di browser:
 
 | Peran | Email | Password | Catatan |
 |---|---|---|---|
-| Admin | `admin@learntrace.demo` | `Admin123` | |
-| Guru | `budi@learntrace.demo` | `Guru1234` | |
-| Guru (baru) | `rina@learntrace.demo` | `GuruBaru1` | dipaksa ganti password dulu |
-| Siswa | `andi@learntrace.demo` | `Siswa123` | dipaksa ganti password dulu |
+| Admin | `admin@learntrace.test` | `Admin123!` | |
+| Guru | `guru@learntrace.test` | `Guru123!` | |
+| Siswa | `siswa@learntrace.test` | `Siswa123!` | |
 
-Ada juga `nonaktif@learntrace.demo` untuk melihat tampilan akun dinonaktifkan.
+Frontend akan meminta ganti password setelah login pertama karena akun seed punya `must_change_password = true`. Untuk mencoba tampilan akun nonaktif, nonaktifkan akun lewat menu **Pengguna** di admin lalu login dengan akun itu — jawabannya `403 ACCOUNT_INACTIVE`.
 
-Catatan: `package-lock.json` belum ada di repository. `npm install` akan membuatnya di laptop kamu. Jangan commit file itu kecuali tim memang sepakat memakai lockfile.
+Catatan: `frontend/package-lock.json` sudah ada di repository, jadi `npm install` memakai versi dependency yang sama dengan anggota tim lain.
 
-### A.8 (Opsional) Import koleksi Postman
+### A.8 (Opsional) Import koleksi Bruno
 
-1. Postman → **Import** → pilih `postman/LearnTrace.postman_collection.json`.
-2. Jalankan request **02 – Auth → Login Admin / Login Guru / Login Siswa** lebih dulu (test script mengisi variable token otomatis).
-3. Baru jalankan folder **03 – Protected** dan **04 – Kasus negatif**.
+1. Bruno → **Import Collection** → pilih folder `bruno/LearnTrace API`.
+2. Pilih environment **Local**, lalu jalankan `0.3 Login Admin`, `0.4 Login Guru`, dan `0.5 Login Siswa`.
+3. Tempel setiap `data.token` ke variabel `adminToken`, `guruToken`, dan `siswaToken` di environment tersebut. Setelah itu semua request bisa dijalankan tanpa mengedit file.
 
-Tersedia juga panduan route lengkap di dalam deskripsi koleksi tersebut.
+Panduan urutan dan aturan tiap fitur ada di `opencollection.yml` serta `folder.yml` di setiap folder.
 
 ### Checklist "clone berhasil"
 
@@ -215,7 +214,7 @@ Tersedia juga panduan route lengkap di dalam deskripsi koleksi tersebut.
 - [ ] `GET /ping` mengembalikan `pong`
 - [ ] Login admin backend berhasil (dapat token)
 - [ ] `npm run dev` menyala di `http://localhost:5173`
-- [ ] Login akun demo frontend berhasil masuk dashboard
+- [ ] Login frontend memakai akun seed berhasil masuk dashboard
 
 ---
 
@@ -316,25 +315,51 @@ Alamat:
 
 - API: `http://localhost:8080` (health check: `/ping`)
 - Frontend: `http://localhost:5173`
-- Koleksi Postman: `postman/LearnTrace.postman_collection.json`
+- Koleksi API: `bruno/LearnTrace API` (import folder ini di Bruno)
 
 ---
 
 ## 5. Ringkasan route backend yang ada
 
-Saat ini backend baru punya route fondasi + autentikasi. Endpoint CRUD (admin/guru/siswa) belum tersedia.
+Backend saat ini punya **35 route**: 3 publik, 3 untuk semua pengguna yang login, 26 khusus admin, dan 4 route placeholder. Fitur guru dan siswa (kelas, tugas, pengerjaan, monitoring, penilaian) **belum dibuat**; rincian tiap endpoint ada di koleksi `bruno/LearnTrace API`.
 
 | Method | Path | Akses |
 |---|---|---|
 | GET | `/ping` | publik |
 | GET | `/api/v1/ping` | publik |
 | POST | `/api/v1/auth/login` | publik |
-| GET | `/api/v1/auth/me` | semua yang login (Bearer token) |
-| POST | `/api/v1/auth/change-password` | semua yang login (Bearer token) |
-| GET | `/api/v1/protected/profile` | semua yang login (Bearer token) |
-| GET | `/api/v1/protected/admin/dashboard` | role `admin` |
-| GET | `/api/v1/protected/teacher/dashboard` | role `teacher` |
-| GET | `/api/v1/protected/student/dashboard` | role `student` |
+| GET | `/api/v1/auth/me` | semua yang login |
+| POST | `/api/v1/auth/change-password` | semua yang login |
+| GET | `/api/v1/admin/dashboard` | admin |
+| GET | `/api/v1/admin/user-options` | admin |
+| GET | `/api/v1/admin/users` | admin |
+| GET | `/api/v1/admin/users/:id` | admin |
+| POST | `/api/v1/admin/users` | admin |
+| PUT | `/api/v1/admin/users/:id` | admin |
+| PATCH | `/api/v1/admin/users/:id/status` | admin |
+| POST | `/api/v1/admin/users/:id/reset-password` | admin |
+| GET | `/api/v1/admin/users/:id/subject-change` | admin |
+| POST | `/api/v1/admin/users/:id/subject-change` | admin |
+| GET | `/api/v1/admin/classes` | admin |
+| POST | `/api/v1/admin/classes` | admin |
+| GET | `/api/v1/admin/classes/:id` | admin |
+| PUT | `/api/v1/admin/classes/:id` | admin |
+| DELETE | `/api/v1/admin/classes/:id` | admin |
+| POST | `/api/v1/admin/classes/:id/students` | admin |
+| DELETE | `/api/v1/admin/classes/:id/students/:studentId` | admin |
+| GET | `/api/v1/admin/subjects` | admin |
+| POST | `/api/v1/admin/subjects` | admin |
+| GET | `/api/v1/admin/subjects/:id` | admin |
+| PUT | `/api/v1/admin/subjects/:id` | admin |
+| DELETE | `/api/v1/admin/subjects/:id` | admin |
+| GET | `/api/v1/admin/teachers/options` | admin |
+| GET | `/api/v1/admin/class-subjects` | admin |
+| POST | `/api/v1/admin/class-subjects` | admin |
+| DELETE | `/api/v1/admin/class-subjects/:id` | admin |
+| GET | `/api/v1/protected/admin/dashboard` | admin (placeholder) |
+| GET | `/api/v1/protected/teacher/dashboard` | guru (placeholder) |
+| GET | `/api/v1/protected/student/dashboard` | siswa (placeholder) |
+| GET | `/api/v1/protected/profile` | semua yang login (placeholder) |
 
 Format respons seragam: `{ "success": bool, "message": string, "data": ..., "error": ... }`.
 Path yang tidak terdaftar mengembalikan `404` dengan `error: "ROUTE_NOT_FOUND"`.
@@ -348,13 +373,13 @@ Path yang tidak terdaftar mengembalikan `404` dengan `error: "ROUTE_NOT_FOUND"`.
 | `Gagal koneksi ke database: Access denied for user ...` | `DB_USER`/`DB_PASSWORD` di `backend/.env` salah. Perbaiki lalu jalankan ulang server. |
 | `Unknown database 'db_learntrace'` | Database belum dibuat. Jalankan perintah `CREATE DATABASE` di langkah A.2. |
 | `Gagal koneksi ... connection refused` | Service MySQL belum jalan, atau `DB_HOST`/`DB_PORT` salah. |
-| Server berhenti: `listen tcp :8080: bind: address already in use` | Port dipakai proses lain. Hentikan proses itu, atau ubah `APP_PORT` di `.env` (dan URL Postman). Windows: `netstat -ano \| findstr :8080` lalu `taskkill /PID <PID> /F`. |
+| Server berhenti: `listen tcp :8080: bind: address already in use` | Port dipakai proses lain. Hentikan proses itu, atau ubah `APP_PORT` di `.env` (dan `BaseUrl` di environment Bruno). Windows: `netstat -ano \| findstr :8080` lalu `taskkill /PID <PID> /F`. |
 | `npm run dev` gagal: port 5173 dipakai | Hentikan proses lain, atau jalankan `npm run dev -- --port 5174` dan tambahkan `http://localhost:5174` ke `ALLOWED_ORIGINS`. |
 | `npm install` gagal terkait versi Node | Node terlalu lama untuk Vite 8. Upgrade ke Node 20.19+ / 22.12+. |
 | Login backend selalu `401 INVALID_CREDENTIALS` | Database belum di-seed, atau password salah. Jalankan `go run ./cmd/migrate seed` lalu pakai akun `@learntrace.test`. |
-| Login di frontend tidak bisa pakai akun `@learntrace.test` | Normal: frontend masih mock. Pakai akun `@learntrace.demo`, atau uji API lewat Postman. |
+| Login di frontend gagal padahal akun seed benar | Pastikan backend hidup dan frontend memanggil `BaseUrl` yang benar. Akun `@learntrace.demo` sudah tidak dipakai; gunakan akun `@learntrace.test`. |
 | Browser error CORS saat frontend memanggil API | Tambahkan origin frontend ke `ALLOWED_ORIGINS` di `backend/.env`, lalu restart backend. |
-| `404 ROUTE_NOT_FOUND` di Postman | Path salah, atau endpoint memang belum diimplementasikan. Cek tabel route di bagian 5. |
+| `404 ROUTE_NOT_FOUND` di Bruno | Path salah, `BaseUrl` mengandung `/api/v1` ganda, atau endpoint memang belum diimplementasikan. Cek tabel route di bagian 5. |
 | `401 MISSING_TOKEN` / `INVALID_TOKEN_FORMAT` | Header harus `Authorization: Bearer <token>` (pakai spasi, bukan titik dua). |
 | `401 SESSION_REVOKED` | Password akun sudah direset/diubah setelah token diterbitkan. Login ulang lalu salin token baru. |
 | `403 FORBIDDEN` | Token valid tapi role tidak diizinkan untuk route tersebut. |
