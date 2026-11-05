@@ -53,6 +53,43 @@ func (m *mockTeacherRepository) GetDashboard(teacherID int64, now time.Time) (*r
 	return &repository.TeacherDashboardSnapshot{}, nil
 }
 
+// BE-08 stubs - just return nil/false to satisfy interface
+func (m *mockTeacherRepository) ListAssignments(teacherID int64, statusFilter *string, classIDFilter *int64, page, limit int) ([]repository.AssignmentListItem, int64, error) {
+	return []repository.AssignmentListItem{}, 0, nil
+}
+
+func (m *mockTeacherRepository) FindAssignmentByID(assignmentID int64) (*repository.AssignmentDetail, error) {
+	return nil, nil
+}
+
+func (m *mockTeacherRepository) CheckAssignmentOwnership(assignmentID, teacherID int64) (bool, error) {
+	return false, nil
+}
+
+func (m *mockTeacherRepository) CheckClassSubjectTeacher(classSubjectID, teacherID int64) (bool, error) {
+	return false, nil
+}
+
+func (m *mockTeacherRepository) CreateAssignment(assignment *model.Assignment, questions []model.Question) error {
+	return nil
+}
+
+func (m *mockTeacherRepository) UpdateAssignment(assignment *model.Assignment, questions []model.Question) error {
+	return nil
+}
+
+func (m *mockTeacherRepository) DeleteAssignment(assignmentID int64) error {
+	return nil
+}
+
+func (m *mockTeacherRepository) HasSubmissions(assignmentID int64) (bool, error) {
+	return false, nil
+}
+
+func (m *mockTeacherRepository) GetAssignmentDefaults() (pasteHigh, pasteMedium float64, timeLimitMinutes *int) {
+	return 70.0, 30.0, nil
+}
+
 func (m *mockTeacherRepository) ListClasses(teacherID int64) ([]repository.TeacherClassSummary, error) {
 	m.classesTeacherID = teacherID
 	if m.classesErr != nil {

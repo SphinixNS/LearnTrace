@@ -1,9 +1,12 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
+	"backend/internal/dto"
+	"backend/internal/model"
 	"backend/internal/repository"
 )
 
@@ -15,6 +18,16 @@ var (
 	// ErrTeacherNotInClass dikembalikan saat guru membuka kelas yang bukan
 	// diajarnya.
 	ErrTeacherNotInClass = errors.New("anda tidak mengajar kelas ini")
+
+	// BE-08 errors
+	ErrClassNotTaughtByYou   = errors.New("anda tidak mengajar kelas tersebut")
+	ErrAssignmentNotEditable = errors.New("tugas sudah terbit dan tidak bisa diubah")
+	ErrInvalidQuestionType   = errors.New("jenis soal tidak valid")
+	ErrLanguageRequired      = errors.New("soal code/query harus memilih bahasa")
+	ErrAnswerKeyRequired     = errors.New("soal short harus memiliki answer_key")
+	ErrInvalidWeight         = errors.New("bobot soal harus lebih besar dari 0")
+	ErrDuplicateOrderNo      = errors.New("nomor urut soal tidak boleh duplikat")
+	ErrPasteThresholdInvalid = errors.New("paste_high harus lebih besar dari paste_medium")
 )
 
 // TeacherDeadlineItem adalah satu baris nearest_deadlines di dashboard guru.
@@ -83,12 +96,20 @@ type TeacherClassDetailResponse struct {
 	Assignments []TeacherClassAssignmentItem `json:"assignments"`
 }
 
-// TeacherService melayani kebutuhan BE-07. Semua metode menerima ID akun User
+// TeacherService melayani kebutuhan BE-07 dan BE-08. Semua metode menerima ID akun User
 // dari token, lalu memetakannya ke profil Teacher.
 type TeacherService interface {
 	GetDashboard(userID int64) (*TeacherDashboardResponse, error)
 	ListClasses(userID int64) (*TeacherClassListResponse, error)
 	GetClassDetail(userID, classID int64) (*TeacherClassDetailResponse, error)
+
+	// BE-08: Assignment CRUD
+	ListAssignments(userID int64, statusFilter *string, classIDFilter *int64, page, limit int) (*AssignmentListResponse, error)
+	GetAssignmentDetail(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error)
+	GetAssignmentDefaults() *dto.AssignmentDefaultsResponse
+	CreateAssignment(userID int64, req *dto.CreateAssignmentRequest) (*dto.AssignmentDetailResponse, error)
+	UpdateAssignment(userID, assignmentID int64, req *dto.UpdateAssignmentRequest) (*dto.AssignmentDetailResponse, error)
+	DeleteAssignment(userID, assignmentID int64) error
 }
 
 type teacherService struct {
@@ -219,4 +240,376 @@ func (s *teacherService) GetClassDetail(userID, classID int64) (*TeacherClassDet
 		})
 	}
 	return result, nil
+}
+
+// AssignmentListResponse adalah respons daftar tugas dengan pagination.
+type AssignmentListResponse struct {
+	Items []dto.AssignmentListItem `json:"items"`
+	Total int64                    `json:"total"`
+	Page  int                      `json:"page"`
+	Limit int                      `json:"limit"`
+}
+
+// ListAssignments mengembalikan daftar tugas guru dengan filter dan pagination.
+func (s *teacherService) ListAssignments(userID int64, statusFilter *string, classIDFilter *int64, page, limit int) (*AssignmentListResponse, error) {
+	teacher, err := s.repo.FindTeacherByUserID(userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrTeacherProfileNotFound) {
+			return nil, ErrTeacherProfileNotFound
+		}
+		return nil, err
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if limit < 1 || limit > 100 {
+		limit = 20
+	}
+
+	items, total, err := s.repo.ListAssignments(teacher.ID, statusFilter, classIDFilter, page, limit)
+	if err != nil {
+		return nil, err
+	}
+
+	dtoItems := make([]dto.AssignmentListItem, len(items))
+	for i, item := range items {
+		dtoItems[i] = dto.AssignmentListItem{
+			ID:              item.ID,
+			Title:           item.Title,
+			ClassID:         item.ClassID,
+			ClassName:       item.ClassName,
+			SubjectName:     item.SubjectName,
+			Status:          item.Status,
+			DueAt:           item.DueAt,
+			QuestionCount:   item.QuestionCount,
+			SubmissionCount: item.SubmissionCount,
+			GradedCount:     item.GradedCount,
+		}
+	}
+
+	return &AssignmentListResponse{
+		Items: dtoItems,
+		Total: total,
+		Page:  page,
+		Limit: limit,
+	}, nil
+}
+
+// GetAssignmentDetail mengembalikan detail tugas lengkap.
+func (s *teacherService) GetAssignmentDetail(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error) {
+	teacher, err := s.repo.FindTeacherByUserID(userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrTeacherProfileNotFound) {
+			return nil, ErrTeacherProfileNotFound
+		}
+		return nil, err
+	}
+
+	// Cek ownership
+	isOwner, err := s.repo.CheckAssignmentOwnership(assignmentID, teacher.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !isOwner {
+		return nil, ErrClassNotFound
+	}
+
+	detail, err := s.repo.FindAssignmentByID(assignmentID)
+	if err != nil {
+		return nil, err
+	}
+
+	questions := make([]dto.QuestionResponse, len(detail.Questions))
+	for i, q := range detail.Questions {
+		var altKeywords []string
+		if q.AltKeywords != nil {
+			_ = json.Unmarshal(q.AltKeywords, &altKeywords)
+		}
+
+		questions[i] = dto.QuestionResponse{
+			ID:          q.ID,
+			OrderNo:     q.OrderNo,
+			Type:        q.Type,
+			Prompt:      q.Prompt,
+			Language:    q.Language,
+			Weight:      q.Weight,
+			AnswerKey:   q.AnswerKey,
+			AltKeywords: altKeywords,
+		}
+	}
+
+	submissions := make([]dto.SubmissionSummary, len(detail.Submissions))
+	for i, sub := range detail.Submissions {
+		submissions[i] = dto.SubmissionSummary{
+			StudentID:   sub.StudentID,
+			StudentName: sub.StudentName,
+			Status:      sub.Status,
+			SubmittedAt: sub.SubmittedAt,
+			TotalScore:  sub.TotalScore,
+		}
+	}
+
+	return &dto.AssignmentDetailResponse{
+		ID:                 detail.Assignment.ID,
+		ClassID:            detail.Assignment.ClassSubjectID,
+		ClassName:          detail.ClassName,
+		SubjectName:        detail.SubjectName,
+		Title:              detail.Assignment.Title,
+		Instructions:       detail.Assignment.Instructions,
+		DueAt:              detail.Assignment.DueAt,
+		TimeLimitMinutes:   detail.Assignment.TimeLimitMinutes,
+		Status:             detail.Assignment.Status,
+		PasteHigh:          detail.Assignment.PasteHigh,
+		PasteMedium:        detail.Assignment.PasteMedium,
+		Questions:          questions,
+		Submissions:        submissions,
+		AIReferenceEnabled: detail.Assignment.AIReferenceEnabled,
+		PublishedAt:        detail.Assignment.PublishedAt,
+		CreatedAt:          detail.Assignment.CreatedAt,
+		UpdatedAt:          detail.Assignment.UpdatedAt,
+	}, nil
+}
+
+// GetAssignmentDefaults mengembalikan nilai default untuk tugas baru.
+func (s *teacherService) GetAssignmentDefaults() *dto.AssignmentDefaultsResponse {
+	pasteHigh, pasteMedium, timeLimitMinutes := s.repo.GetAssignmentDefaults()
+	return &dto.AssignmentDefaultsResponse{
+		PasteHigh:        pasteHigh,
+		PasteMedium:      pasteMedium,
+		TimeLimitMinutes: timeLimitMinutes,
+	}
+}
+
+// CreateAssignment membuat tugas baru dengan validasi lengkap.
+func (s *teacherService) CreateAssignment(userID int64, req *dto.CreateAssignmentRequest) (*dto.AssignmentDetailResponse, error) {
+	teacher, err := s.repo.FindTeacherByUserID(userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrTeacherProfileNotFound) {
+			return nil, ErrTeacherProfileNotFound
+		}
+		return nil, err
+	}
+
+	// Validasi paste thresholds
+	if req.PasteHigh <= req.PasteMedium {
+		return nil, ErrPasteThresholdInvalid
+	}
+
+	// Validasi questions
+	if err := validateQuestions(req.Questions); err != nil {
+		return nil, err
+	}
+
+	// Cek apakah guru mengajar ClassSubject ini
+	isTaught, err := s.repo.CheckClassSubjectTeacher(req.ClassID, teacher.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !isTaught {
+		return nil, ErrClassNotTaughtByYou
+	}
+
+	// Buat assignment model
+	assignment := &model.Assignment{
+		ClassSubjectID:   req.ClassID,
+		CreatedBy:        teacher.ID,
+		Title:            req.Title,
+		Instructions:     req.Instructions,
+		DueAt:            req.DueAt,
+		TimeLimitMinutes: req.TimeLimitMinutes,
+		Status:           "draft",
+		PasteHigh:        req.PasteHigh,
+		PasteMedium:      req.PasteMedium,
+	}
+
+	// Buat questions
+	questions := make([]model.Question, len(req.Questions))
+	for i, q := range req.Questions {
+		var altKeywords []byte
+		if len(q.AltKeywords) > 0 {
+			altKeywords, _ = json.Marshal(q.AltKeywords)
+		}
+
+		questions[i] = model.Question{
+			OrderNo:     q.OrderNo,
+			Type:        q.Type,
+			Prompt:      q.Prompt,
+			Language:    q.Language,
+			Weight:      q.Weight,
+			AnswerKey:   q.AnswerKey,
+			AltKeywords: altKeywords,
+		}
+	}
+
+	// Simpan ke database
+	if err := s.repo.CreateAssignment(assignment, questions); err != nil {
+		return nil, err
+	}
+
+	// Return detail
+	return s.GetAssignmentDetail(userID, assignment.ID)
+}
+
+// UpdateAssignment mengubah tugas dengan validasi lengkap.
+func (s *teacherService) UpdateAssignment(userID, assignmentID int64, req *dto.UpdateAssignmentRequest) (*dto.AssignmentDetailResponse, error) {
+	teacher, err := s.repo.FindTeacherByUserID(userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrTeacherProfileNotFound) {
+			return nil, ErrTeacherProfileNotFound
+		}
+		return nil, err
+	}
+
+	// Cek ownership
+	isOwner, err := s.repo.CheckAssignmentOwnership(assignmentID, teacher.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !isOwner {
+		return nil, ErrClassNotFound
+	}
+
+	// Ambil assignment yang ada
+	detail, err := s.repo.FindAssignmentByID(assignmentID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Cek apakah masih bisa diedit
+	if detail.Assignment.Status != "draft" {
+		// Jika sudah published/closed, cek apakah ada submissions
+		hasSubmissions, err := s.repo.HasSubmissions(assignmentID)
+		if err != nil {
+			return nil, err
+		}
+		if hasSubmissions {
+			return nil, ErrAssignmentNotEditable
+		}
+	}
+
+	// Validasi paste thresholds
+	if req.PasteHigh <= req.PasteMedium {
+		return nil, ErrPasteThresholdInvalid
+	}
+
+	// Validasi questions
+	if err := validateQuestions(req.Questions); err != nil {
+		return nil, err
+	}
+
+	// Cek apakah guru mengajar ClassSubject baru
+	isTaught, err := s.repo.CheckClassSubjectTeacher(req.ClassID, teacher.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !isTaught {
+		return nil, ErrClassNotTaughtByYou
+	}
+
+	// Update assignment
+	assignment := &detail.Assignment
+	assignment.ClassSubjectID = req.ClassID
+	assignment.Title = req.Title
+	assignment.Instructions = req.Instructions
+	assignment.DueAt = req.DueAt
+	assignment.TimeLimitMinutes = req.TimeLimitMinutes
+	assignment.PasteHigh = req.PasteHigh
+	assignment.PasteMedium = req.PasteMedium
+
+	// Buat questions baru
+	questions := make([]model.Question, len(req.Questions))
+	for i, q := range req.Questions {
+		var altKeywords []byte
+		if len(q.AltKeywords) > 0 {
+			altKeywords, _ = json.Marshal(q.AltKeywords)
+		}
+
+		questions[i] = model.Question{
+			OrderNo:     q.OrderNo,
+			Type:        q.Type,
+			Prompt:      q.Prompt,
+			Language:    q.Language,
+			Weight:      q.Weight,
+			AnswerKey:   q.AnswerKey,
+			AltKeywords: altKeywords,
+		}
+	}
+
+	// Update di database
+	if err := s.repo.UpdateAssignment(assignment, questions); err != nil {
+		return nil, err
+	}
+
+	// Return detail
+	return s.GetAssignmentDetail(userID, assignmentID)
+}
+
+// DeleteAssignment menghapus tugas.
+func (s *teacherService) DeleteAssignment(userID, assignmentID int64) error {
+	teacher, err := s.repo.FindTeacherByUserID(userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrTeacherProfileNotFound) {
+			return ErrTeacherProfileNotFound
+		}
+		return err
+	}
+
+	// Cek ownership
+	isOwner, err := s.repo.CheckAssignmentOwnership(assignmentID, teacher.ID)
+	if err != nil {
+		return err
+	}
+	if !isOwner {
+		return ErrClassNotFound
+	}
+
+	// Cek apakah ada submissions
+	hasSubmissions, err := s.repo.HasSubmissions(assignmentID)
+	if err != nil {
+		return err
+	}
+	if hasSubmissions {
+		return ErrAssignmentNotEditable
+	}
+
+	return s.repo.DeleteAssignment(assignmentID)
+}
+
+// validateQuestions memvalidasi semua soal sesuai requirement BE-08.
+func validateQuestions(questions []dto.QuestionRequest) error {
+	if len(questions) == 0 {
+		return errors.New("minimal harus ada satu soal")
+	}
+
+	orderMap := make(map[int]bool)
+	for _, q := range questions {
+		// Cek tipe valid
+		if q.Type != "essay" && q.Type != "code" && q.Type != "query" && q.Type != "short" {
+			return ErrInvalidQuestionType
+		}
+
+		// Cek weight
+		if q.Weight <= 0 {
+			return ErrInvalidWeight
+		}
+
+		// Cek language untuk code/query
+		if (q.Type == "code" || q.Type == "query") && (q.Language == nil || *q.Language == "") {
+			return ErrLanguageRequired
+		}
+
+		// Cek answer_key untuk short
+		if q.Type == "short" && (q.AnswerKey == nil || *q.AnswerKey == "") {
+			return ErrAnswerKeyRequired
+		}
+
+		// Cek duplicate order_no
+		if orderMap[q.OrderNo] {
+			return ErrDuplicateOrderNo
+		}
+		orderMap[q.OrderNo] = true
+	}
+
+	return nil
 }

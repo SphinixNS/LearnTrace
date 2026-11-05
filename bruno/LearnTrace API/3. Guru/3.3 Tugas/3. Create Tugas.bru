@@ -1,0 +1,116 @@
+meta {
+  name: 3. Create Tugas
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{base_url}}/api/v1/teacher/assignments
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{teacher_token}}
+}
+
+body:json {
+  {
+    "class_id": 1,
+    "title": "Tugas Array dan Linked List",
+    "instructions": "Kerjakan soal berikut dengan teliti. Jawaban harus lengkap dan jelas.",
+    "due_at": "2026-11-15T23:59:00Z",
+    "time_limit_minutes": 90,
+    "paste_high": 70.0,
+    "paste_medium": 30.0,
+    "questions": [
+      {
+        "order_no": 1,
+        "type": "essay",
+        "prompt": "Jelaskan perbedaan array dan linked list dari segi struktur data dan kompleksitas operasi.",
+        "language": null,
+        "weight": 30.0,
+        "answer_key": null,
+        "alt_keywords": []
+      },
+      {
+        "order_no": 2,
+        "type": "code",
+        "prompt": "Implementasikan fungsi untuk membalik linked list secara iteratif.",
+        "language": "python",
+        "weight": 40.0,
+        "answer_key": null,
+        "alt_keywords": []
+      },
+      {
+        "order_no": 3,
+        "type": "short",
+        "prompt": "Apa kompleksitas waktu pencarian biner pada array terurut?",
+        "language": null,
+        "weight": 15.0,
+        "answer_key": "O(log n)",
+        "alt_keywords": ["log n", "ologn", "logaritma"]
+      },
+      {
+        "order_no": 4,
+        "type": "query",
+        "prompt": "Tulis query SQL untuk mengambil 10 siswa dengan nilai tertinggi.",
+        "language": "sql",
+        "weight": 15.0,
+        "answer_key": null,
+        "alt_keywords": []
+      }
+    ]
+  }
+}
+
+docs {
+  ## POST /api/v1/teacher/assignments
+  
+  Membuat tugas baru dengan status `draft`.
+  
+  **Validasi:**
+  - `class_id` harus milik ClassSubject yang diajar guru ini
+  - Minimal 1 soal
+  - `order_no` harus unik
+  - `weight` > 0 untuk semua soal
+  - `paste_high` > `paste_medium`
+  - Soal `code`/`query` wajib punya `language`
+  - Soal `short` wajib punya `answer_key`
+  
+  **Response sukses (201):**
+  ```json
+  {
+    "status": "success",
+    "message": "Tugas berhasil dibuat",
+    "data": {
+      "id": 1,
+      "class_id": 1,
+      "class_name": "XII RPL 1",
+      "subject_name": "Pemrograman Berorientasi Objek",
+      "title": "Tugas Array dan Linked List",
+      "instructions": "...",
+      "due_at": "2026-11-15T23:59:00Z",
+      "time_limit_minutes": 90,
+      "status": "draft",
+      "paste_high": 70.0,
+      "paste_medium": 30.0,
+      "questions": [...],
+      "submissions": [],
+      "ai_reference_enabled": true,
+      "published_at": null,
+      "created_at": "2026-11-05T00:00:00Z",
+      "updated_at": "2026-11-05T00:00:00Z"
+    }
+  }
+  ```
+  
+  **Error codes:**
+  - `CLASS_NOT_TAUGHT_BY_YOU` (403) — Guru tidak mengajar ClassSubject tersebut
+  - `INVALID_QUESTION_TYPE` (400) — Jenis soal tidak valid
+  - `LANGUAGE_REQUIRED` (400) — Soal code/query tidak ada language
+  - `ANSWER_KEY_REQUIRED` (400) — Soal short tidak ada answer_key
+  - `INVALID_WEIGHT` (400) — Bobot soal <= 0
+  - `DUPLICATE_ORDER_NO` (400) — order_no duplikat
+  - `VALIDATION_ERROR` (400) — paste_high <= paste_medium atau field wajib kosong
+}
