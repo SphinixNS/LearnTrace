@@ -1,1 +1,2 @@
-error: command not found: start
+2026/11/05 07:21:26 Gagal koneksi ke database: dial tcp 127.0.0.1:3306: connectex: No connection could be made because the target machine actively refused it.
+exit status 1

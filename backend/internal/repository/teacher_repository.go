@@ -17,6 +17,9 @@ var (
 	// ErrTeacherNotInClass dikembalikan saat guru membuka kelas yang tidak
 	// terhubung ke dirinya lewat ClassSubject.
 	ErrTeacherNotInClass = errors.New("guru tidak mengajar kelas ini")
+
+	// ErrAssignmentNotFound dikembalikan saat tugas tidak ditemukan.
+	ErrAssignmentNotFound = errors.New("assignment not found")
 )
 
 // TeacherClassSummary adalah satu baris daftar kelas milik guru. Saat ini satu
@@ -87,8 +90,40 @@ type TeacherClassDetail struct {
 	Students    []TeacherClassStudent
 	Assignments []TeacherClassAssignment
 }
+// AssignmentListItem adalah satu baris daftar tugas guru.
+type AssignmentListItem struct {
+	ID              int64
+	Title           string
+	ClassID         int64
+	ClassName       string
+	SubjectName     string
+	Status          string
+	DueAt           time.Time
+	QuestionCount   int
+	SubmissionCount int
+	GradedCount     int
+}
 
-// TeacherRepository menyediakan data BE-07: dashboard dan kelas milik guru.
+// AssignmentDetail adalah detail tugas lengkap dengan soal dan submissions.
+type AssignmentDetail struct {
+	Assignment  model.Assignment
+	ClassName   string
+	SubjectName string
+	Questions   []model.Question
+	Submissions []SubmissionBrief
+}
+
+// SubmissionBrief adalah ringkasan pengerjaan.
+type SubmissionBrief struct {
+	StudentID   int64
+	StudentName string
+	Status      string
+	SubmittedAt *time.Time
+	TotalScore  *float64
+}
+
+
+// TeacherRepository menyediakan data BE-07 dan BE-08: dashboard, kelas, dan tugas guru.
 //
 // Semua metode menerima ID profil Teacher (bukan ID akun User), kecuali
 // FindTeacherByUserID yang dipakai untuk memetakan ID akun ke ID profil.
@@ -97,6 +132,16 @@ type TeacherRepository interface {
 	GetDashboard(teacherID int64, now time.Time) (*TeacherDashboardSnapshot, error)
 	ListClasses(teacherID int64) ([]TeacherClassSummary, error)
 	FindClassDetail(teacherID, classID int64) (*TeacherClassDetail, error)
+	// BE-08: Assignments CRUD
+	ListAssignments(teacherID int64, statusFilter *string, classIDFilter *int64, page, limit int) ([]AssignmentListItem, int64, error)
+	FindAssignmentByID(assignmentID int64) (*AssignmentDetail, error)
+	CheckAssignmentOwnership(assignmentID, teacherID int64) (bool, error)
+	CheckClassSubjectTeacher(classSubjectID, teacherID int64) (bool, error)
+	CreateAssignment(assignment *model.Assignment, questions []model.Question) error
+	UpdateAssignment(assignment *model.Assignment, questions []model.Question) error
+	DeleteAssignment(assignmentID int64) error
+	HasSubmissions(assignmentID int64) (bool, error)
+	GetAssignmentDefaults() (pasteHigh, pasteMedium float64, timeLimitMinutes *int)
 }
 
 type gormTeacherRepository struct {
@@ -270,4 +315,207 @@ func (r *gormTeacherRepository) FindClassDetail(teacherID, classID int64) (*Teac
 		Students:    students,
 		Assignments: assignments,
 	}, nil
+}
+
+// ListAssignments mengembalikan daftar tugas guru dengan filter opsional dan pagination.
+func (r *gormTeacherRepository) ListAssignments(teacherID int64, statusFilter *string, classIDFilter *int64, page, limit int) ([]AssignmentListItem, int64, error) {
+	offset := (page - 1) * limit
+
+	query := r.db.
+		Table("`Assignment` AS a").
+		Select(`a.id, a.title, c.id AS class_id, c.name AS class_name, s.name AS subject_name,
+			a.status, a.due_at,
+			COUNT(DISTINCT q.id) AS question_count,
+			COUNT(DISTINCT sub.id) AS submission_count,
+			COUNT(DISTINCT CASE WHEN sub.status = 'graded' THEN sub.id END) AS graded_count`).
+		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
+		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
+		Joins("JOIN `Subject` AS s ON s.id = cs.subject_id").
+		Joins("LEFT JOIN `Question` AS q ON q.assignment_id = a.id").
+		Joins("LEFT JOIN `Submission` AS sub ON sub.assignment_id = a.id").
+		Where("cs.teacher_id = ?", teacherID).
+		Group("a.id, a.title, c.id, c.name, s.name, a.status, a.due_at")
+
+	if statusFilter != nil {
+		query = query.Where("a.status = ?", *statusFilter)
+	}
+	if classIDFilter != nil {
+		query = query.Where("c.id = ?", *classIDFilter)
+	}
+
+	// Hitung total
+	var total int64
+	countQuery := r.db.
+		Table("`Assignment` AS a").
+		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
+		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
+		Where("cs.teacher_id = ?", teacherID)
+	if statusFilter != nil {
+		countQuery = countQuery.Where("a.status = ?", *statusFilter)
+	}
+	if classIDFilter != nil {
+		countQuery = countQuery.Where("c.id = ?", *classIDFilter)
+	}
+	if err := countQuery.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	var items []AssignmentListItem
+	err := query.
+		Order("a.due_at DESC, a.id DESC").
+		Offset(offset).
+		Limit(limit).
+		Scan(&items).Error
+
+	return items, total, err
+}
+
+// FindAssignmentByID mengembalikan detail tugas lengkap dengan soal dan ringkasan submissions.
+func (r *gormTeacherRepository) FindAssignmentByID(assignmentID int64) (*AssignmentDetail, error) {
+	var assignment model.Assignment
+	err := r.db.
+		Preload("Questions", func(db *gorm.DB) *gorm.DB {
+			return db.Order("`Question`.order_no ASC")
+		}).
+		First(&assignment, assignmentID).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrAssignmentNotFound
+		}
+		return nil, err
+	}
+
+	// Ambil nama kelas dan mapel
+	var classSubject struct {
+		ClassName   string
+		SubjectName string
+	}
+	err = r.db.
+		Table("`ClassSubject` AS cs").
+		Select("c.name AS class_name, s.name AS subject_name").
+		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
+		Joins("JOIN `Subject` AS s ON s.id = cs.subject_id").
+		Where("cs.id = ?", assignment.ClassSubjectID).
+		Scan(&classSubject).Error
+	if err != nil {
+		return nil, err
+	}
+
+	// Ambil ringkasan submissions
+	var submissions []SubmissionBrief
+	err = r.db.
+		Table("`Submission` AS sub").
+		Select("sub.student_id, u.name AS student_name, sub.status, sub.submitted_at, sub.total_score").
+		Joins("JOIN `Student` AS st ON st.id = sub.student_id").
+		Joins("JOIN `User` AS u ON u.id = st.user_id").
+		Where("sub.assignment_id = ?", assignmentID).
+		Order("u.name ASC").
+		Scan(&submissions).Error
+	if err != nil {
+		return nil, err
+	}
+
+	return &AssignmentDetail{
+		Assignment:  assignment,
+		ClassName:   classSubject.ClassName,
+		SubjectName: classSubject.SubjectName,
+		Questions:   assignment.Questions,
+		Submissions: submissions,
+	}, nil
+}
+
+// CheckAssignmentOwnership memeriksa apakah tugas milik guru tersebut.
+func (r *gormTeacherRepository) CheckAssignmentOwnership(assignmentID, teacherID int64) (bool, error) {
+	var count int64
+	err := r.db.
+		Table("`Assignment` AS a").
+		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
+		Where("a.id = ? AND cs.teacher_id = ?", assignmentID, teacherID).
+		Count(&count).Error
+	return count > 0, err
+}
+
+// CheckClassSubjectTeacher memeriksa apakah guru mengajar ClassSubject tersebut.
+func (r *gormTeacherRepository) CheckClassSubjectTeacher(classSubjectID, teacherID int64) (bool, error) {
+	var count int64
+	err := r.db.
+		Model(&model.ClassSubject{}).
+		Where("id = ? AND teacher_id = ?", classSubjectID, teacherID).
+		Count(&count).Error
+	return count > 0, err
+}
+
+// CreateAssignment membuat tugas baru beserta soal-soalnya dalam satu transaksi.
+func (r *gormTeacherRepository) CreateAssignment(assignment *model.Assignment, questions []model.Question) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(assignment).Error; err != nil {
+			return err
+		}
+
+		// Set assignment_id untuk semua soal
+		for i := range questions {
+			questions[i].AssignmentID = assignment.ID
+		}
+
+		if err := tx.Create(&questions).Error; err != nil {
+			return err
+		}
+
+		return nil
+	})
+}
+
+// UpdateAssignment mengupdate tugas dan mengganti semua soalnya dalam satu transaksi.
+func (r *gormTeacherRepository) UpdateAssignment(assignment *model.Assignment, questions []model.Question) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		// Update assignment
+		if err := tx.Save(assignment).Error; err != nil {
+			return err
+		}
+
+		// Hapus semua soal lama
+		if err := tx.Where("assignment_id = ?", assignment.ID).Delete(&model.Question{}).Error; err != nil {
+			return err
+		}
+
+		// Buat soal baru
+		for i := range questions {
+			questions[i].AssignmentID = assignment.ID
+		}
+
+		if err := tx.Create(&questions).Error; err != nil {
+			return err
+		}
+
+		return nil
+	})
+}
+
+// DeleteAssignment menghapus tugas dan soal-soalnya.
+func (r *gormTeacherRepository) DeleteAssignment(assignmentID int64) error {
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		// Hapus soal dulu
+		if err := tx.Where("assignment_id = ?", assignmentID).Delete(&model.Question{}).Error; err != nil {
+			return err
+		}
+
+		// Hapus tugas
+		if err := tx.Delete(&model.Assignment{}, assignmentID).Error; err != nil {
+			return err
+		}
+
+		return nil
+	})
+}
+
+// HasSubmissions memeriksa apakah tugas sudah memiliki pengerjaan.
+func (r *gormTeacherRepository) HasSubmissions(assignmentID int64) (bool, error) {
+	var count int64
+	err := r.db.Model(&model.Submission{}).Where("assignment_id = ?", assignmentID).Count(&count).Error
+	return count > 0, err
+}
+
+// GetAssignmentDefaults mengembalikan nilai default untuk pembuatan tugas.
+func (r *gormTeacherRepository) GetAssignmentDefaults() (pasteHigh, pasteMedium float64, timeLimitMinutes *int) {
+	return 70.0, 30.0, nil
 }

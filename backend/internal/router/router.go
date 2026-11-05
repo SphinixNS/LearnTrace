@@ -151,7 +151,7 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			dashboard.GET("/dashboard", adminDashboardHandler.Get)
 		}
 
-		// BE-07: dashboard dan kelas guru. Alamatnya tanpa prefix /protected
+		// BE-07 dan BE-08: dashboard, kelas, dan tugas guru. Alamatnya tanpa prefix /protected
 		// sesuai kontrak task, dan hanya bisa diakses peran guru.
 		if teacherHandler != nil {
 			teacher := api.Group("/teacher")
@@ -159,6 +159,14 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			teacher.GET("/dashboard", teacherHandler.Dashboard)
 			teacher.GET("/classes", teacherHandler.ListClasses)
 			teacher.GET("/classes/:id", teacherHandler.GetClassByID)
+
+			// BE-08: Assignment CRUD
+			teacher.GET("/assignments/defaults", teacherHandler.GetAssignmentDefaults)
+			teacher.GET("/assignments", teacherHandler.ListAssignments)
+			teacher.POST("/assignments", teacherHandler.CreateAssignment)
+			teacher.GET("/assignments/:id", teacherHandler.GetAssignmentByID)
+			teacher.PUT("/assignments/:id", teacherHandler.UpdateAssignment)
+			teacher.DELETE("/assignments/:id", teacherHandler.DeleteAssignment)
 		}
 
 		// Grup rute terproteksi (memerlukan token JWT)
