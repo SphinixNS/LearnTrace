@@ -28,6 +28,13 @@ var (
 	ErrInvalidWeight         = errors.New("bobot soal harus lebih besar dari 0")
 	ErrDuplicateOrderNo      = errors.New("nomor urut soal tidak boleh duplikat")
 	ErrPasteThresholdInvalid = errors.New("paste_high harus lebih besar dari paste_medium")
+
+	// BE-09 errors
+	ErrAssignmentNotPublishable = errors.New("tugas tidak memenuhi syarat terbit")
+	ErrNoQuestions              = errors.New("tugas belum memiliki soal")
+	ErrDeadlineInPast           = errors.New("tenggat waktu sudah lewat")
+	ErrAssignmentAlreadyPublished = errors.New("tugas sudah diterbitkan")
+	ErrAssignmentAlreadyClosed    = errors.New("tugas sudah ditutup")
 )
 
 // TeacherDeadlineItem adalah satu baris nearest_deadlines di dashboard guru.
@@ -109,6 +116,10 @@ type TeacherService interface {
 	GetAssignmentDefaults() *dto.AssignmentDefaultsResponse
 	CreateAssignment(userID int64, req *dto.CreateAssignmentRequest) (*dto.AssignmentDetailResponse, error)
 	UpdateAssignment(userID, assignmentID int64, req *dto.UpdateAssignmentRequest) (*dto.AssignmentDetailResponse, error)
+
+	// BE-09: Publish and Close
+	PublishAssignment(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error)
+	CloseAssignment(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error)
 	DeleteAssignment(userID, assignmentID int64) error
 }
 
@@ -613,3 +624,103 @@ func validateQuestions(questions []dto.QuestionRequest) error {
 
 	return nil
 }
+
+// PublishAssignment menerbitkan tugas dengan validasi lengkap.
+func (s *teacherService) PublishAssignment(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error) {
+	teacher, err := s.repo.FindTeacherByUserID(userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrTeacherProfileNotFound) {
+			return nil, ErrTeacherProfileNotFound
+		}
+		return nil, err
+	}
+
+	// Cek ownership
+	isOwner, err := s.repo.CheckAssignmentOwnership(assignmentID, teacher.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !isOwner {
+		return nil, ErrClassNotFound
+	}
+
+	// Ambil detail tugas
+	detail, err := s.repo.FindAssignmentByID(assignmentID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Validasi: harus status draft
+	if detail.Assignment.Status == "published" {
+		return nil, ErrAssignmentAlreadyPublished
+	}
+	if detail.Assignment.Status == "closed" {
+		return nil, ErrAssignmentAlreadyClosed
+	}
+
+	// Validasi: minimal 1 soal
+	questionCount, err := s.repo.CountQuestions(assignmentID)
+	if err != nil {
+		return nil, err
+	}
+	if questionCount == 0 {
+		return nil, ErrNoQuestions
+	}
+
+	// Validasi: due_at masih di masa depan
+	now := s.now()
+	if detail.Assignment.DueAt.Before(now) || detail.Assignment.DueAt.Equal(now) {
+		return nil, ErrDeadlineInPast
+	}
+
+	// Publish assignment
+	if err := s.repo.PublishAssignment(assignmentID, now); err != nil {
+		return nil, err
+	}
+
+	// Return updated detail
+	return s.GetAssignmentDetail(userID, assignmentID)
+}
+
+// CloseAssignment menutup tugas yang sudah published.
+func (s *teacherService) CloseAssignment(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error) {
+	teacher, err := s.repo.FindTeacherByUserID(userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrTeacherProfileNotFound) {
+			return nil, ErrTeacherProfileNotFound
+		}
+		return nil, err
+	}
+
+	// Cek ownership
+	isOwner, err := s.repo.CheckAssignmentOwnership(assignmentID, teacher.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !isOwner {
+		return nil, ErrClassNotFound
+	}
+
+	// Ambil detail tugas
+	detail, err := s.repo.FindAssignmentByID(assignmentID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Validasi: harus status published
+	if detail.Assignment.Status == "draft" {
+		return nil, ErrAssignmentNotPublishable
+	}
+	if detail.Assignment.Status == "closed" {
+		return nil, ErrAssignmentAlreadyClosed
+	}
+
+	// Close assignment
+	if err := s.repo.CloseAssignment(assignmentID); err != nil {
+		return nil, err
+	}
+
+	// Return updated detail
+	return s.GetAssignmentDetail(userID, assignmentID)
+}
+
