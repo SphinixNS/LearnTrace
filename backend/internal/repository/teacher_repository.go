@@ -142,6 +142,11 @@ type TeacherRepository interface {
 	DeleteAssignment(assignmentID int64) error
 	HasSubmissions(assignmentID int64) (bool, error)
 	GetAssignmentDefaults() (pasteHigh, pasteMedium float64, timeLimitMinutes *int)
+
+	// BE-09: Publish and Close
+	PublishAssignment(assignmentID int64, publishedAt time.Time) error
+	CloseAssignment(assignmentID int64) error
+	CountQuestions(assignmentID int64) (int, error)
 }
 
 type gormTeacherRepository struct {
@@ -405,11 +410,10 @@ func (r *gormTeacherRepository) FindAssignmentByID(assignmentID int64) (*Assignm
 	var submissions []SubmissionBrief
 	err = r.db.
 		Table("`Submission` AS sub").
-		Select("sub.student_id, u.name AS student_name, sub.status, sub.submitted_at, sub.total_score").
+		Select("sub.student_id, st.name AS student_name, sub.status, sub.submitted_at, sub.total_score").
 		Joins("JOIN `Student` AS st ON st.id = sub.student_id").
-		Joins("JOIN `User` AS u ON u.id = st.user_id").
 		Where("sub.assignment_id = ?", assignmentID).
-		Order("u.name ASC").
+		Order("st.name ASC").
 		Scan(&submissions).Error
 	if err != nil {
 		return nil, err
@@ -518,4 +522,30 @@ func (r *gormTeacherRepository) HasSubmissions(assignmentID int64) (bool, error)
 // GetAssignmentDefaults mengembalikan nilai default untuk pembuatan tugas.
 func (r *gormTeacherRepository) GetAssignmentDefaults() (pasteHigh, pasteMedium float64, timeLimitMinutes *int) {
 	return 70.0, 30.0, nil
+}
+
+// PublishAssignment mengubah status tugas menjadi published dan set published_at.
+func (r *gormTeacherRepository) PublishAssignment(assignmentID int64, publishedAt time.Time) error {
+	return r.db.Model(&model.Assignment{}).
+		Where("id = ?", assignmentID).
+		Updates(map[string]interface{}{
+			"status":       "published",
+			"published_at": publishedAt,
+		}).Error
+}
+
+// CloseAssignment mengubah status tugas menjadi closed.
+func (r *gormTeacherRepository) CloseAssignment(assignmentID int64) error {
+	return r.db.Model(&model.Assignment{}).
+		Where("id = ?", assignmentID).
+		Update("status", "closed").Error
+}
+
+// CountQuestions menghitung jumlah soal dalam tugas.
+func (r *gormTeacherRepository) CountQuestions(assignmentID int64) (int, error) {
+	var count int64
+	err := r.db.Model(&model.Question{}).
+		Where("assignment_id = ?", assignmentID).
+		Count(&count).Error
+	return int(count), err
 }

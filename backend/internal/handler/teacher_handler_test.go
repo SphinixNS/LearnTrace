@@ -79,6 +79,14 @@ func (m *mockTeacherServiceForHandler) DeleteAssignment(userID, assignmentID int
 	return nil
 }
 
+func (m *mockTeacherServiceForHandler) PublishAssignment(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error) {
+	return nil, nil
+}
+
+func (m *mockTeacherServiceForHandler) CloseAssignment(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error) {
+	return nil, nil
+}
+
 func (m *mockTeacherServiceForHandler) GetClassDetail(userID, classID int64) (*service.TeacherClassDetailResponse, error) {
 	m.detailUserID = userID
 	m.detailClass = classID

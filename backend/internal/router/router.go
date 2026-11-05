@@ -167,6 +167,10 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			teacher.GET("/assignments/:id", teacherHandler.GetAssignmentByID)
 			teacher.PUT("/assignments/:id", teacherHandler.UpdateAssignment)
 			teacher.DELETE("/assignments/:id", teacherHandler.DeleteAssignment)
+
+			// BE-09: Publish and Close
+			teacher.POST("/assignments/:id/publish", teacherHandler.PublishAssignment)
+			teacher.POST("/assignments/:id/close", teacherHandler.CloseAssignment)
 		}
 
 		// Grup rute terproteksi (memerlukan token JWT)

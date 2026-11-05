@@ -90,6 +90,18 @@ func (m *mockTeacherRepository) GetAssignmentDefaults() (pasteHigh, pasteMedium 
 	return 70.0, 30.0, nil
 }
 
+func (m *mockTeacherRepository) PublishAssignment(assignmentID int64, publishedAt time.Time) error {
+	return nil
+}
+
+func (m *mockTeacherRepository) CloseAssignment(assignmentID int64) error {
+	return nil
+}
+
+func (m *mockTeacherRepository) CountQuestions(assignmentID int64) (int, error) {
+	return 1, nil
+}
+
 func (m *mockTeacherRepository) ListClasses(teacherID int64) ([]repository.TeacherClassSummary, error) {
 	m.classesTeacherID = teacherID
 	if m.classesErr != nil {

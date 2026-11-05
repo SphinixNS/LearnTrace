@@ -202,6 +202,48 @@ func (h *TeacherHandler) DeleteAssignment(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Tugas berhasil dihapus", nil)
 }
 
+// PublishAssignment menangani POST /api/v1/teacher/assignments/:id/publish.
+func (h *TeacherHandler) PublishAssignment(c *gin.Context) {
+	userID, ok := currentTeacherUserID(c)
+	if !ok {
+		return
+	}
+
+	assignmentID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || assignmentID < 1 {
+		response.Error(c, http.StatusBadRequest, "ID tugas tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.teacherService.PublishAssignment(userID, assignmentID)
+	if err != nil {
+		writeTeacherError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Tugas berhasil diterbitkan", result)
+}
+
+// CloseAssignment menangani POST /api/v1/teacher/assignments/:id/close.
+func (h *TeacherHandler) CloseAssignment(c *gin.Context) {
+	userID, ok := currentTeacherUserID(c)
+	if !ok {
+		return
+	}
+
+	assignmentID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || assignmentID < 1 {
+		response.Error(c, http.StatusBadRequest, "ID tugas tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.teacherService.CloseAssignment(userID, assignmentID)
+	if err != nil {
+		writeTeacherError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Tugas berhasil ditutup", result)
+}
+
 // currentTeacherUserID mengambil ID akun dari token. Middleware sudah memastikan
 // peran guru, jadi kegagalan di sini berarti sesi tidak valid.
 func currentTeacherUserID(c *gin.Context) (int64, bool) {
@@ -241,6 +283,18 @@ func writeTeacherError(c *gin.Context, err error) {
 		response.Error(c, http.StatusBadRequest, err.Error(), "DUPLICATE_ORDER_NO")
 	case errors.Is(err, service.ErrPasteThresholdInvalid):
 		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+	
+	// BE-09 errors
+	case errors.Is(err, service.ErrAssignmentNotPublishable):
+		response.Error(c, http.StatusBadRequest, err.Error(), "ASSIGNMENT_NOT_PUBLISHABLE")
+	case errors.Is(err, service.ErrNoQuestions):
+		response.Error(c, http.StatusBadRequest, err.Error(), "NO_QUESTIONS")
+	case errors.Is(err, service.ErrDeadlineInPast):
+		response.Error(c, http.StatusBadRequest, err.Error(), "DEADLINE_IN_PAST")
+	case errors.Is(err, service.ErrAssignmentAlreadyPublished):
+		response.Error(c, http.StatusBadRequest, err.Error(), "ASSIGNMENT_ALREADY_PUBLISHED")
+	case errors.Is(err, service.ErrAssignmentAlreadyClosed):
+		response.Error(c, http.StatusBadRequest, err.Error(), "ASSIGNMENT_ALREADY_CLOSED")
 
 	default:
 		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")
