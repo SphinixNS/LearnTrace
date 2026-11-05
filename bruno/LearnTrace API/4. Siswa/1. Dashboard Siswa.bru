@@ -1,0 +1,49 @@
+meta {
+  name: Dashboard Siswa
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/student/dashboard
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{siswaToken}}
+}
+
+docs {
+  ## BE-10 — Dashboard Siswa
+  
+  Endpoint untuk melihat ringkasan tugas siswa:
+  - Jumlah tugas per status (not_started, in_progress, submitted, graded)
+  - 5 deadline terdekat
+  
+  **Prasyarat:** 
+  - Login sebagai siswa (`student@learntrace.test / Student123!`)
+  - Token disimpan di variabel `siswaToken`
+  
+  **Response sukses:**
+  ```json
+  {
+    "success": true,
+    "message": "Dashboard siswa berhasil diambil",
+    "data": {
+      "not_started_count": 3,
+      "in_progress_count": 1,
+      "submitted_count": 2,
+      "graded_count": 1,
+      "nearest_deadlines": [
+        {
+          "assignment_id": 1,
+          "title": "Tugas Database Normalisasi",
+          "subject_name": "Pemrograman Web",
+          "due_at": "2026-11-10T23:59:59Z"
+        }
+      ]
+    }
+  }
+  ```
+}

@@ -24,6 +24,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	var adminClassHandler *handler.AdminClassHandler
 	var adminDashboardHandler *handler.AdminDashboardHandler
 	var teacherHandler *handler.TeacherHandler
+	var studentHandler *handler.StudentHandler
 	if db != nil {
 		userRepo := repository.NewUserRepository(db)
 		authService := service.NewAuthService(userRepo, cfg.JWTSecret, 24*time.Hour)
@@ -51,9 +52,14 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		teacherRepo := repository.NewTeacherRepository(db)
 		teacherService := service.NewTeacherService(teacherRepo)
 		teacherHandler = handler.NewTeacherHandler(teacherService)
+
+		// BE-10: dashboard dan tugas siswa
+		studentRepo := repository.NewStudentRepository(db)
+		studentService := service.NewStudentService(studentRepo)
+		studentHandler = handler.NewStudentHandler(studentService)
 	}
 
-	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, adminDashboardHandler, teacherHandler, activeCheckers...)
+	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, adminDashboardHandler, teacherHandler, studentHandler, activeCheckers...)
 }
 
 // NewWithHandler membuat instance router Gin dengan authHandler yang di-inject langsung (berguna untuk testing).
@@ -71,10 +77,10 @@ func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, admin
 
 // NewWithHandlersAndClass also registers BE-03 class routes when adminClassHandler is provided.
 func NewWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
-	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, nil, nil, activeCheckers...)
+	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, nil, nil, nil, activeCheckers...)
 }
 
-func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, adminDashboardHandler *handler.AdminDashboardHandler, teacherHandler *handler.TeacherHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
+func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, adminDashboardHandler *handler.AdminDashboardHandler, teacherHandler *handler.TeacherHandler, studentHandler *handler.StudentHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
 	r := gin.Default()
 
 	// Pasang middleware CORS secara global
@@ -171,6 +177,15 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			// BE-09: Publish and Close
 			teacher.POST("/assignments/:id/publish", teacherHandler.PublishAssignment)
 			teacher.POST("/assignments/:id/close", teacherHandler.CloseAssignment)
+		}
+
+		// BE-10: endpoint siswa untuk melihat tugas
+		if studentHandler != nil {
+			student := api.Group("/student")
+			student.Use(requireAuth, middleware.RequireRoles("student"))
+			student.GET("/dashboard", studentHandler.GetDashboard)
+			student.GET("/assignments", studentHandler.ListAssignments)
+			student.GET("/assignments/:id", studentHandler.GetAssignmentDetail)
 		}
 
 		// Grup rute terproteksi (memerlukan token JWT)
