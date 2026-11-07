@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"time"
 
 	"backend/internal/dto"
 	"backend/internal/repository"
@@ -17,13 +18,21 @@ var (
 	ErrAssignmentNotAccessible    = errors.New("tugas bukan untuk kelas anda")
 	ErrAssignmentNotAvailable     = errors.New("tugas belum tersedia atau sudah ditutup")
 	ErrInvalidStudentStatusFilter = errors.New("status filter tidak valid")
+
+	// BE-11 errors
+	ErrConsentRequired    = errors.New("persetujuan pencatatan wajib dicentang")
+	ErrDeadlinePassed     = errors.New("tenggat tugas sudah lewat")
+	ErrAlreadySubmitted   = errors.New("tugas sudah dikumpulkan")
+	ErrSubmissionNotFound = errors.New("data pengerjaan tidak ditemukan")
 )
 
-// StudentService melayani kebutuhan BE-10: dashboard dan daftar tugas siswa.
+// StudentService melayani kebutuhan BE-10 dan BE-11: dashboard, daftar tugas,
+// detail tugas, dan memulai pengerjaan.
 type StudentService interface {
 	GetDashboard(userID int64) (*dto.StudentDashboardResponse, error)
 	ListAssignments(userID int64, statusFilter *string, subjectIDFilter *int64, page, limit int) (*dto.StudentAssignmentListResponse, error)
 	GetAssignmentDetail(userID, assignmentID int64) (*dto.StudentAssignmentDetailResponse, error)
+	StartAssignment(userID, assignmentID int64, consent bool) (*dto.StartAssignmentResponse, error)
 }
 
 type studentService struct {
@@ -212,4 +221,118 @@ func (s *studentService) GetAssignmentDetail(userID, assignmentID int64) (*dto.S
 		RecordingNotice:  recordingNotice,
 		Questions:        questions,
 	}, nil
+}
+
+func (s *studentService) StartAssignment(userID, assignmentID int64, consent bool) (*dto.StartAssignmentResponse, error) {
+	if !consent {
+		return nil, ErrConsentRequired
+	}
+
+	student, classID, err := s.repo.FindStudentByUserID(userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrStudentProfileNotFound
+		}
+		if errors.Is(err, repository.ErrStudentHasNoClass) {
+			return nil, ErrStudentHasNoClass
+		}
+		return nil, err
+	}
+
+	access, err := s.repo.GetAssignmentAccess(assignmentID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrAssignmentNotFound
+		}
+		return nil, err
+	}
+
+	if classID < 1 || access.ClassID != classID {
+		return nil, ErrAssignmentNotAccessible
+	}
+
+	// Submission yang sudah dikumpulkan tidak boleh dimulai ulang. Submission
+	// in_progress dipakai ulang tanpa memeriksa status tugas atau tenggat lagi,
+	// supaya siswa tetap bisa membuka pekerjaannya setelah waktu habis.
+	reuse := false
+	existing, err := s.repo.FindSubmissionByAssignmentStudent(assignmentID, student.ID)
+	switch {
+	case err == nil:
+		switch existing.Status {
+		case "submitted", "graded":
+			return nil, ErrAlreadySubmitted
+		case "in_progress":
+			reuse = true
+		}
+	case !errors.Is(err, gorm.ErrRecordNotFound):
+		return nil, err
+	}
+
+	now := time.Now()
+
+	if !reuse {
+		if access.Status != "published" {
+			return nil, ErrAssignmentNotAvailable
+		}
+		if !now.Before(access.DueAt) {
+			return nil, ErrDeadlinePassed
+		}
+	}
+
+	started, err := s.repo.StartSubmission(assignmentID, student.ID, now)
+	if err != nil {
+		switch {
+		case errors.Is(err, repository.ErrSubmissionAlreadySubmitted):
+			return nil, ErrAlreadySubmitted
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			return nil, ErrSubmissionNotFound
+		}
+		return nil, err
+	}
+
+	startedAt := now
+	if started.Submission.StartedAt != nil {
+		startedAt = *started.Submission.StartedAt
+	}
+	expiresAt := calculateExpiry(startedAt, access.TimeLimitMinutes, access.DueAt)
+	remainingSeconds := int64(expiresAt.Sub(now).Seconds())
+	if remainingSeconds < 0 {
+		remainingSeconds = 0
+	}
+
+	questions := make([]dto.StudentStartedQuestion, len(started.Questions))
+	for i, question := range started.Questions {
+		questions[i] = dto.StudentStartedQuestion{
+			QuestionID: question.QuestionID,
+			AnswerID:   question.AnswerID,
+			Type:       question.Type,
+			Prompt:     question.Prompt,
+			Language:   question.Language,
+			Weight:     question.Weight,
+			Content:    question.Content,
+		}
+	}
+
+	return &dto.StartAssignmentResponse{
+		SubmissionID:     started.Submission.ID,
+		Status:           started.Submission.Status,
+		StartedAt:        startedAt,
+		ExpiresAt:        expiresAt,
+		RemainingSeconds: remainingSeconds,
+		Questions:        questions,
+	}, nil
+}
+
+// calculateExpiry menghitung batas akhir pengerjaan. Kalau tugas punya batas
+// waktu, dipakai started_at + time_limit_minutes tetapi tidak boleh melewati
+// due_at. Tanpa batas waktu, due_at yang dipakai.
+func calculateExpiry(startedAt time.Time, timeLimitMinutes *int, dueAt time.Time) time.Time {
+	expiresAt := dueAt
+	if timeLimitMinutes != nil && *timeLimitMinutes > 0 {
+		limitExpiry := startedAt.Add(time.Duration(*timeLimitMinutes) * time.Minute)
+		if limitExpiry.Before(dueAt) {
+			expiresAt = limitExpiry
+		}
+	}
+	return expiresAt
 }

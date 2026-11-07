@@ -7,11 +7,16 @@ import (
 	"backend/internal/model"
 
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // ErrStudentHasNoClass dikembalikan saat profil siswa ada tetapi belum
 // terdaftar di kelas mana pun.
 var ErrStudentHasNoClass = errors.New("siswa belum terdaftar di kelas")
+
+// ErrSubmissionAlreadySubmitted dikembalikan saat pengerjaan yang sudah
+// dikumpulkan atau dinilai tidak boleh dimulai ulang.
+var ErrSubmissionAlreadySubmitted = errors.New("tugas sudah dikumpulkan")
 
 // DashboardCounts menyimpan jumlah tugas siswa per status.
 type DashboardCounts struct {
@@ -41,11 +46,32 @@ type StudentAssignmentItem struct {
 	Score         *float64
 }
 
-// AssignmentAccess adalah status tugas dan kelas pemiliknya, dipakai untuk
-// membedakan tugas tidak ada, bukan untuk kelas siswa, dan belum tersedia.
+// AssignmentAccess adalah status tugas, kelas pemiliknya, dan aturan waktunya.
+// Dipakai untuk membedakan tugas tidak ada, bukan untuk kelas siswa, dan belum
+// tersedia, sekaligus menghitung expires_at saat pengerjaan dimulai.
 type AssignmentAccess struct {
-	Status  string
-	ClassID int64
+	Status           string
+	ClassID          int64
+	DueAt            time.Time
+	TimeLimitMinutes *int
+}
+
+// StartedQuestion adalah satu soal beserta answer_id yang dipakai BE-11.
+type StartedQuestion struct {
+	QuestionID int64
+	AnswerID   int64
+	Type       string
+	Prompt     string
+	Language   *string
+	Weight     float64
+	Content    *string
+}
+
+// StartedSubmission adalah hasil memulai pengerjaan: submission beserta seluruh
+// soal dan answer yang dibuat untuknya.
+type StartedSubmission struct {
+	Submission model.Submission
+	Questions  []StartedQuestion
 }
 
 // StudentAssignmentDetail adalah detail tugas untuk siswa.
@@ -82,6 +108,14 @@ type StudentRepository interface {
 	// GetAssignmentAccess mengambil status dan kelas tugas tanpa filter status,
 	// agar service bisa membedakan not-found, forbidden, dan not-available.
 	GetAssignmentAccess(assignmentID int64) (*AssignmentAccess, error)
+
+	// FindSubmissionByAssignmentStudent mengambil submission siswa untuk satu tugas.
+	FindSubmissionByAssignmentStudent(assignmentID, studentID int64) (*model.Submission, error)
+
+	// StartSubmission membuat submission in_progress beserta satu Answer untuk
+	// setiap soal. Kalau submission in_progress sudah ada, submission itu dipakai
+	// ulang dan Answer yang belum ada dilengkapi. Idempoten.
+	StartSubmission(assignmentID, studentID int64, now time.Time) (*StartedSubmission, error)
 }
 
 type studentRepository struct {
@@ -315,7 +349,7 @@ func (r *studentRepository) FindAssignmentDetailForStudent(assignmentID, student
 func (r *studentRepository) GetAssignmentAccess(assignmentID int64) (*AssignmentAccess, error) {
 	var access AssignmentAccess
 	err := r.db.Table("Assignment").
-		Select("Assignment.status, ClassSubject.class_id").
+		Select("Assignment.status, ClassSubject.class_id, Assignment.due_at, Assignment.time_limit_minutes").
 		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
 		Where("Assignment.id = ?", assignmentID).
 		Scan(&access).Error
@@ -326,4 +360,164 @@ func (r *studentRepository) GetAssignmentAccess(assignmentID int64) (*Assignment
 		return nil, gorm.ErrRecordNotFound
 	}
 	return &access, nil
+}
+
+func (r *studentRepository) FindSubmissionByAssignmentStudent(assignmentID, studentID int64) (*model.Submission, error) {
+	var submission model.Submission
+	err := r.db.Where("assignment_id = ? AND student_id = ?", assignmentID, studentID).First(&submission).Error
+	if err != nil {
+		return nil, err
+	}
+	return &submission, nil
+}
+
+func (r *studentRepository) StartSubmission(assignmentID, studentID int64, now time.Time) (*StartedSubmission, error) {
+	var result StartedSubmission
+
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		submission, err := findOrCreateSubmission(tx, assignmentID, studentID, now)
+		if err != nil {
+			return err
+		}
+
+		var questions []model.Question
+		if err := tx.Where("assignment_id = ?", assignmentID).
+			Order("order_no ASC").
+			Find(&questions).Error; err != nil {
+			return err
+		}
+
+		var answers []model.Answer
+		if err := tx.Where("submission_id = ?", submission.ID).Find(&answers).Error; err != nil {
+			return err
+		}
+		answerByQuestion := make(map[int64]model.Answer, len(answers))
+		for _, answer := range answers {
+			answerByQuestion[answer.QuestionID] = answer
+		}
+
+		result.Questions = make([]StartedQuestion, 0, len(questions))
+		for _, question := range questions {
+			answer, exists := answerByQuestion[question.ID]
+			if !exists {
+				answer = model.Answer{
+					SubmissionID: submission.ID,
+					QuestionID:   question.ID,
+					CreatedAt:    now,
+					UpdatedAt:    now,
+				}
+				// Abaikan bentrok kalau request lain lebih dulu membuat Answer
+				// yang sama, lalu ambil baris yang sudah ada.
+				res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&answer)
+				if res.Error != nil {
+					return res.Error
+				}
+				if res.RowsAffected == 0 {
+					// Locking read agar baris yang baru dibuat transaksi lain
+					// tetap terlihat meski snapshot REPEATABLE READ sudah lama.
+					if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+						Where("submission_id = ? AND question_id = ?", submission.ID, question.ID).
+						First(&answer).Error; err != nil {
+						return err
+					}
+				}
+			}
+
+			result.Questions = append(result.Questions, StartedQuestion{
+				QuestionID: question.ID,
+				AnswerID:   answer.ID,
+				Type:       question.Type,
+				Prompt:     question.Prompt,
+				Language:   question.Language,
+				Weight:     question.Weight,
+				Content:    answer.Content,
+			})
+		}
+
+		result.Submission = *submission
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &result, nil
+}
+
+// findOrCreateSubmission mengambil submission siswa untuk satu tugas atau
+// membuatnya. Submission in_progress dipakai ulang; submission not_started
+// diubah menjadi in_progress. Submission yang sudah dikumpulkan ditolak.
+func findOrCreateSubmission(tx *gorm.DB, assignmentID, studentID int64, now time.Time) (*model.Submission, error) {
+	var submission model.Submission
+	err := tx.Where("assignment_id = ? AND student_id = ?", assignmentID, studentID).First(&submission).Error
+
+	if err == nil {
+		switch submission.Status {
+		case "in_progress":
+			// Lengkapi timestamp lama yang belum terisi tanpa menggeser waktu mulai.
+			updates := map[string]interface{}{}
+			if submission.StartedAt == nil {
+				updates["started_at"] = now
+				submission.StartedAt = &now
+			}
+			if submission.ConsentAt == nil {
+				updates["consent_at"] = now
+				submission.ConsentAt = &now
+			}
+			if len(updates) > 0 {
+				updates["updated_at"] = now
+				if err := tx.Model(&submission).Updates(updates).Error; err != nil {
+					return nil, err
+				}
+			}
+			return &submission, nil
+		case "not_started":
+			submission.Status = "in_progress"
+			submission.ConsentAt = &now
+			submission.StartedAt = &now
+			submission.UpdatedAt = now
+			if err := tx.Model(&submission).Updates(map[string]interface{}{
+				"status":     "in_progress",
+				"consent_at": now,
+				"started_at": now,
+				"updated_at": now,
+			}).Error; err != nil {
+				return nil, err
+			}
+			return &submission, nil
+		default:
+			return nil, ErrSubmissionAlreadySubmitted
+		}
+	}
+
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+
+	submission = model.Submission{
+		AssignmentID: assignmentID,
+		StudentID:    studentID,
+		Status:       "in_progress",
+		ConsentAt:    &now,
+		StartedAt:    &now,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+	res := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&submission)
+	if res.Error != nil {
+		return nil, res.Error
+	}
+	if res.RowsAffected == 0 {
+		// Request lain membuat submission yang sama lebih dulu. Locking read
+		// dipakai agar baris itu terlihat meski snapshot transaksi sudah lama.
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("assignment_id = ? AND student_id = ?", assignmentID, studentID).
+			First(&submission).Error; err != nil {
+			return nil, err
+		}
+		if submission.Status != "in_progress" {
+			return nil, ErrSubmissionAlreadySubmitted
+		}
+	}
+	return &submission, nil
 }
