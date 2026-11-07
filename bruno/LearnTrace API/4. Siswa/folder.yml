@@ -9,17 +9,19 @@ request:
 docs: |-
   # 4. Siswa
 
-  ## Status
+  ## Status implementasi
 
-  | Task | Endpoint | Status |
+  BE-10, BE-11, BE-13, dan BE-14 sudah tersedia. BE-12 (workspace dan penyimpanan jawaban) belum tersedia.
+
+  | Method | Alamat | Isi |
   |---|---|---|
   | BE-10 | `GET /api/v1/student/dashboard`, `/assignments`, `/assignments/:id` | selesai |
   | BE-11 | `POST /api/v1/student/assignments/:id/start` | selesai |
-  | BE-12 | `GET /student/submissions/:id/workspace`, `PUT /student/answers/:answerId` | belum |
-  | BE-13 | `POST /student/submissions/:id/submit`, `GET .../result` | selesai |
-  | BE-14 | `POST /student/submissions/:id/events` | implementasi tersedia |
+  | BE-12 | `GET /api/v1/student/submissions/:id/workspace`, `PUT /api/v1/student/answers/:answerId` | belum |
+  | BE-13 | `POST /api/v1/student/submissions/:id/submit`, `GET /api/v1/student/submissions/:id/result` | selesai |
+  | BE-14 | `POST /api/v1/student/submissions/:id/events` | selesai |
 
-  ## Request di folder ini
+  ## Request Bruno
 
   1. Dashboard Siswa (BE-10)
   2. Daftar Tugas Siswa (BE-10)

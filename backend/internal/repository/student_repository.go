@@ -419,7 +419,6 @@ func (r *studentRepository) GetAssignmentAccess(assignmentID int64) (*Assignment
 	}
 	return &access, nil
 }
-
 func (r *studentRepository) FindSubmissionByAssignmentStudent(assignmentID, studentID int64) (*model.Submission, error) {
 	var submission model.Submission
 	err := r.db.Where("assignment_id = ? AND student_id = ?", assignmentID, studentID).First(&submission).Error

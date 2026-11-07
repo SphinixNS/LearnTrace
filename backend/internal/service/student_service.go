@@ -253,7 +253,6 @@ func (s *studentService) GetAssignmentDetail(userID, assignmentID int64) (*dto.S
 		Questions:        questions,
 	}, nil
 }
-
 func (s *studentService) StartAssignment(userID, assignmentID int64, consent bool) (*dto.StartAssignmentResponse, error) {
 	if !consent {
 		return nil, ErrConsentRequired

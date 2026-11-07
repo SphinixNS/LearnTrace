@@ -379,7 +379,6 @@ func TestGetDashboard_StudentHasNoClass(t *testing.T) {
 		t.Errorf("Expected ErrStudentHasNoClass, got %v", err)
 	}
 }
-
 func TestStartAssignment_Success(t *testing.T) {
 	startedAt := time.Now()
 	timeLimit := 120

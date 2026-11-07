@@ -372,7 +372,6 @@ func TestStudentHandler_GetAssignmentDetail_InternalError(t *testing.T) {
 		t.Errorf("Expected status 500, got %d", w.Code)
 	}
 }
-
 func TestStudentHandler_StartAssignment_Success(t *testing.T) {
 	startedAt := time.Now()
 	expiresAt := startedAt.Add(2 * time.Hour)
