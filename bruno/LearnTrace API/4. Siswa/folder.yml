@@ -9,32 +9,33 @@ request:
 docs: |-
   # 4. Siswa
 
-  ## Status: endpoint fitur siswa belum dibuat
+  ## Status implementasi
 
-  Task backend siswa (**BE-10** sampai **BE-14**) **belum dikerjakan**. Saat ini backend hanya punya satu route siswa warisan fondasi:
+  BE-10, BE-11, BE-13, dan BE-14 sudah tersedia. BE-12 (workspace dan penyimpanan jawaban) belum tersedia.
 
   | Method | Alamat | Isi |
   |---|---|---|
-  | GET | `/api/v1/protected/student/dashboard` | placeholder, hanya membalas `role: student` |
+  | BE-10 | `GET /api/v1/student/dashboard`, `/assignments`, `/assignments/:id` | selesai |
+  | BE-11 | `POST /api/v1/student/assignments/:id/start` | selesai |
+  | BE-12 | `GET /api/v1/student/submissions/:id/workspace`, `PUT /api/v1/student/answers/:answerId` | belum |
+  | BE-13 | `POST /api/v1/student/submissions/:id/submit`, `GET /api/v1/student/submissions/:id/result` | selesai |
+  | BE-14 | `POST /api/v1/student/submissions/:id/events` | selesai |
 
-  Route itu **bukan** dashboard siswa sebenarnya. Bentuk respons yang diwajibkan task (`not_started_count`, `in_progress_count`, `submitted_count`, `graded_count`, `nearest_deadlines[]`) belum ada.
+  ## Request Bruno
 
-  ## Yang sudah siap di frontend tetapi belum punya API
+  1. Dashboard Siswa (BE-10)
+  2. Daftar Tugas Siswa (BE-10)
+  3. Detail Tugas (BE-10)
+  4. Mulai Mengerjakan Tugas (BE-11)
+  5. Kumpulkan Tugas (BE-13)
+  6. Hasil Pengerjaan (BE-13)
+  7. Catatan Aktivitas (BE-14)
 
-  | Halaman | Endpoint yang ditunggu | Folder masa depan |
-  |---|---|---|
-  | Dashboard Siswa | `GET /api/v1/student/dashboard` | 4.1 |
-  | Tugas Saya | `GET /api/v1/student/assignments` | 4.2 |
-  | Detail Tugas | `GET /api/v1/student/assignments/:id` | 4.2 |
-  | Mulai mengerjakan | `POST /api/v1/student/assignments/:id/start` | 4.3 |
-  | Workspace & autosave | `GET /api/v1/student/submissions/:id/workspace`, `PUT /api/v1/student/answers/:answerId` | 4.3 |
-  | Kirim aktivitas | `POST /api/v1/student/submissions/:id/events` | 4.4 |
-  | Kumpulkan & hasil | `POST /api/v1/student/submissions/:id/submit`, `GET .../result` | 4.5 |
+  ## Catatan
 
-  Halaman tugas siswa di frontend karena itu belum bisa memuat data nyata.
-
-  ## Catatan penting
-
-  - Token siswa berguna sekarang untuk `1.3 Profil Saya - Siswa` dan untuk membuktikan penolakan pada route admin.
-  - Akun siswa yang dinonaktifkan admin tidak bisa login (`403 ACCOUNT_INACTIVE`) dan tidak bisa memakai token lamanya.
-  - Folder ini akan diisi request baru ketika BE-10 selesai; variabel `siswaToken` sudah tersedia di environment.
+  - Token siswa diambil dari `0. Mulai di Sini / 5. Login Siswa` lalu ditempel ke variabel `siswaToken`.
+  - Siswa hanya bisa membuka tugas kelasnya sendiri.
+  - Field `answer_key` dan `alt_keywords` tidak pernah dikirim ke siswa.
+  - BE-11 membuat pengerjaan resmi beserta satu `answer_id` untuk setiap soal.
+  - BE-13 menilai otomatis soal `short` saat dikumpulkan lalu menampilkan hasilnya.
+  - BE-14 menerima catatan aktivitas berurutan dan melewati sequence yang sudah pernah tersimpan.

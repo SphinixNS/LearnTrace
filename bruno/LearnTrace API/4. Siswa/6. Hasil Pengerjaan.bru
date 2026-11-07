@@ -1,0 +1,75 @@
+meta {
+  name: Hasil Pengerjaan
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/v1/student/submissions/1/result
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{siswaToken}}
+}
+
+docs {
+  ## BE-13 — Melihat hasil pengerjaan
+
+  Endpoint untuk melihat jawaban, nilai, dan feedback. Hasil hanya tersedia
+  setelah pengerjaan berstatus `submitted` atau `graded`.
+
+  **Path Parameter:**
+  - `:id` — ID pengerjaan (`submission_id` dari BE-11)
+
+  **Response sukses:**
+  ```json
+  {
+    "success": true,
+    "message": "Hasil pengerjaan berhasil diambil",
+    "data": {
+      "submission_id": 1,
+      "status": "graded",
+      "total_score": 80.00,
+      "general_feedback": "Kerja bagus, perhatikan kembali soal nomor 2.",
+      "graded_at": "2026-11-08T09:00:00+07:00",
+      "answers": [
+        {
+          "question_id": 1,
+          "prompt": "Jelaskan pengertian normalisasi database.",
+          "type": "essay",
+          "weight": 25.00,
+          "content": "Normalisasi adalah proses...",
+          "score": 20.00,
+          "feedback": "Penjelasan cukup lengkap.",
+          "auto_graded": false
+        },
+        {
+          "question_id": 2,
+          "prompt": "Kompleksitas waktu binary search?",
+          "type": "short",
+          "weight": 15.00,
+          "content": "O(log n)",
+          "score": 15.00,
+          "feedback": null,
+          "auto_graded": true
+        }
+      ]
+    }
+  }
+  ```
+
+  **Error Responses:**
+  - `400 VALIDATION_ERROR` — ID pengerjaan bukan angka
+  - `400 NOT_SUBMITTED` — pengerjaan belum dikumpulkan
+  - `403 FORBIDDEN` — pengerjaan milik siswa lain
+  - `404 SUBMISSION_NOT_FOUND` — pengerjaan tidak ada
+
+  **Aturan:**
+  - Jawaban diurutkan sesuai `Question.order_no`.
+  - `answer_key` dan `alt_keywords` tidak pernah dikirim ke siswa.
+  - `general_feedback`, `graded_at`, `score`, dan `feedback` bernilai `null`
+    selama guru belum menilai.
+}
+}
