@@ -410,6 +410,12 @@
 - Draf bisa dihapus; tugas yang sudah dikerjakan tidak bisa dihapus.
 - `npm run build` dan `npm run lint` lulus.
 
+**Catatan implementasi (FE-10):**
+- Daftar tugas memakai `/teacher/assignments` dengan filter status/kelas dan paginasi; pilihan kelas memakai `/teacher/classes`. Detail memakai `/teacher/assignments/:id`.
+- Terbitkan, tutup, dan hapus draf hanya tersedia pada status yang sesuai, memakai konfirmasi, dan memanggil endpoint BE-09. Daftar soal yang dikunci ditampilkan sebelum menerbitkan.
+- Setelah aksi berhasil, status daftar diarahkan ke tab yang sesuai. `NO_QUESTIONS`, `DEADLINE_IN_PAST`, dan `ASSIGNMENT_HAS_SUBMISSIONS` ditampilkan dengan pesan khusus.
+- Tidak ada perubahan kontrak API. Halaman daftar/detail tidak lagi memakai data tugas dari `frontend/src/app/data.ts`; tidak membaca atau mencatat konten jawaban siswa.
+
 ---
 
 ### FE-11 — Form Membuat dan Mengubah Tugas
