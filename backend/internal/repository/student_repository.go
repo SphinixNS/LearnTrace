@@ -1,12 +1,17 @@
 package repository
 
 import (
+	"errors"
 	"time"
 
 	"backend/internal/model"
 
 	"gorm.io/gorm"
 )
+
+// ErrStudentHasNoClass dikembalikan saat profil siswa ada tetapi belum
+// terdaftar di kelas mana pun.
+var ErrStudentHasNoClass = errors.New("siswa belum terdaftar di kelas")
 
 // DashboardCounts menyimpan jumlah tugas siswa per status.
 type DashboardCounts struct {
@@ -34,6 +39,13 @@ type StudentAssignmentItem struct {
 	Status        string
 	QuestionCount int
 	Score         *float64
+}
+
+// AssignmentAccess adalah status tugas dan kelas pemiliknya, dipakai untuk
+// membedakan tugas tidak ada, bukan untuk kelas siswa, dan belum tersedia.
+type AssignmentAccess struct {
+	Status  string
+	ClassID int64
 }
 
 // StudentAssignmentDetail adalah detail tugas untuk siswa.
@@ -67,8 +79,9 @@ type StudentRepository interface {
 	// FindAssignmentDetailForStudent mengambil detail tugas untuk siswa.
 	FindAssignmentDetailForStudent(assignmentID, studentID int64) (*StudentAssignmentDetail, error)
 
-	// CheckAssignmentAccessibility memeriksa apakah tugas bisa diakses siswa (published/closed, dan untuk kelasnya).
-	CheckAssignmentAccessibility(assignmentID, studentID int64) (bool, error)
+	// GetAssignmentAccess mengambil status dan kelas tugas tanpa filter status,
+	// agar service bisa membedakan not-found, forbidden, dan not-available.
+	GetAssignmentAccess(assignmentID int64) (*AssignmentAccess, error)
 }
 
 type studentRepository struct {
@@ -91,6 +104,9 @@ func (r *studentRepository) FindStudentByUserID(userID int64) (*model.Student, i
 	var classStudent model.ClassStudent
 	err = r.db.Where("student_id = ?", student.ID).First(&classStudent).Error
 	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return &student, 0, ErrStudentHasNoClass
+		}
 		return &student, 0, err
 	}
 
@@ -106,12 +122,19 @@ func (r *studentRepository) GetDashboardCounts(studentID int64) (*DashboardCount
 		return nil, err
 	}
 
-	// Subquery untuk assignment_ids dari kelas siswa yang berstatus published/closed
+	// Subquery untuk assignment_ids dari kelas siswa yang berstatus published/closed.
 	assignmentIDs := r.db.Table("Assignment").
 		Select("id").
 		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
 		Where("ClassSubject.class_id = ?", classStudent.ClassID).
 		Where("Assignment.status IN ?", []string{"published", "closed"})
+
+	// Tugas yang masih bisa dimulai hanya yang berstatus published.
+	publishedAssignmentIDs := r.db.Table("Assignment").
+		Select("id").
+		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
+		Where("ClassSubject.class_id = ?", classStudent.ClassID).
+		Where("Assignment.status = ?", "published")
 
 	// Hitung per status submission
 	type statusCount struct {
@@ -150,7 +173,7 @@ func (r *studentRepository) GetDashboardCounts(studentID int64) (*DashboardCount
 	if err := r.db.Table("Assignment").
 		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
 		Where("ClassSubject.class_id = ?", classStudent.ClassID).
-		Where("Assignment.status IN ?", []string{"published", "closed"}).
+		Where("Assignment.status = ?", "published").
 		Count(&totalAssignments).Error; err != nil {
 		return nil, err
 	}
@@ -158,7 +181,7 @@ func (r *studentRepository) GetDashboardCounts(studentID int64) (*DashboardCount
 	var existingSubmissions int64
 	if err := r.db.Table("Submission").
 		Where("student_id = ?", studentID).
-		Where("assignment_id IN (?)", assignmentIDs).
+		Where("assignment_id IN (?)", publishedAssignmentIDs).
 		Count(&existingSubmissions).Error; err != nil {
 		return nil, err
 	}
@@ -180,9 +203,11 @@ func (r *studentRepository) GetNearestDeadlines(studentID int64, limit int) ([]N
 		Select("Assignment.id as assignment_id, Assignment.title, Subject.name as subject_name, Assignment.due_at").
 		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
 		Joins("JOIN Subject ON ClassSubject.subject_id = Subject.id").
+		Joins("LEFT JOIN Submission ON Submission.assignment_id = Assignment.id AND Submission.student_id = ?", studentID).
 		Where("ClassSubject.class_id = ?", classStudent.ClassID).
 		Where("Assignment.status = ?", "published").
 		Where("Assignment.due_at > ?", time.Now()).
+		Where("(Submission.id IS NULL OR Submission.status = ?)", "in_progress").
 		Order("Assignment.due_at ASC").
 		Limit(limit).
 		Find(&items).Error
@@ -207,7 +232,7 @@ func (r *studentRepository) ListAssignments(studentID int64, statusFilter *strin
 			Assignment.due_at,
 			COALESCE(Submission.status, 'not_started') as status,
 			(SELECT COUNT(*) FROM Question WHERE Question.assignment_id = Assignment.id) as question_count,
-			Submission.total_score as score
+			CASE WHEN Submission.status = 'graded' THEN Submission.total_score ELSE NULL END as score
 		`).
 		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
 		Joins("JOIN Subject ON ClassSubject.subject_id = Subject.id").
@@ -263,7 +288,7 @@ func (r *studentRepository) FindAssignmentDetailForStudent(assignmentID, student
 	var submissionID *int64
 	var consentAt *time.Time
 
-	if submissionErr == gorm.ErrRecordNotFound {
+	if errors.Is(submissionErr, gorm.ErrRecordNotFound) {
 		submissionStatus = "not_started"
 	} else if submissionErr != nil {
 		return nil, submissionErr
@@ -287,19 +312,18 @@ func (r *studentRepository) FindAssignmentDetailForStudent(assignmentID, student
 	}, nil
 }
 
-func (r *studentRepository) CheckAssignmentAccessibility(assignmentID, studentID int64) (bool, error) {
-	var classStudent model.ClassStudent
-	if err := r.db.Where("student_id = ?", studentID).First(&classStudent).Error; err != nil {
-		return false, err
-	}
-
-	var count int64
+func (r *studentRepository) GetAssignmentAccess(assignmentID int64) (*AssignmentAccess, error) {
+	var access AssignmentAccess
 	err := r.db.Table("Assignment").
+		Select("Assignment.status, ClassSubject.class_id").
 		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
 		Where("Assignment.id = ?", assignmentID).
-		Where("ClassSubject.class_id = ?", classStudent.ClassID).
-		Where("Assignment.status IN ?", []string{"published", "closed"}).
-		Count(&count).Error
-
-	return count > 0, err
+		Scan(&access).Error
+	if err != nil {
+		return nil, err
+	}
+	if access.Status == "" {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return &access, nil
 }

@@ -30,6 +30,9 @@ type mockTeacherServiceForHandler struct {
 	detailErr    error
 	detailUserID int64
 	detailClass  int64
+
+	assignmentDetailErr error
+	createdRequest      *dto.CreateAssignmentRequest
 }
 
 func (m *mockTeacherServiceForHandler) GetDashboard(userID int64) (*service.TeacherDashboardResponse, error) {
@@ -60,7 +63,7 @@ func (m *mockTeacherServiceForHandler) ListAssignments(userID int64, statusFilte
 }
 
 func (m *mockTeacherServiceForHandler) GetAssignmentDetail(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error) {
-	return nil, nil
+	return nil, m.assignmentDetailErr
 }
 
 func (m *mockTeacherServiceForHandler) GetAssignmentDefaults() *dto.AssignmentDefaultsResponse {
@@ -68,7 +71,8 @@ func (m *mockTeacherServiceForHandler) GetAssignmentDefaults() *dto.AssignmentDe
 }
 
 func (m *mockTeacherServiceForHandler) CreateAssignment(userID int64, req *dto.CreateAssignmentRequest) (*dto.AssignmentDetailResponse, error) {
-	return nil, nil
+	m.createdRequest = req
+	return &dto.AssignmentDetailResponse{ID: 1}, nil
 }
 
 func (m *mockTeacherServiceForHandler) UpdateAssignment(userID, assignmentID int64, req *dto.UpdateAssignmentRequest) (*dto.AssignmentDetailResponse, error) {
@@ -118,6 +122,9 @@ func setupTeacherHandlerTest(mock *mockTeacherServiceForHandler) *gin.Engine {
 	r.GET("/api/v1/teacher/dashboard", h.Dashboard)
 	r.GET("/api/v1/teacher/classes", h.ListClasses)
 	r.GET("/api/v1/teacher/classes/:id", h.GetClassByID)
+	r.GET("/api/v1/teacher/assignments", h.ListAssignments)
+	r.POST("/api/v1/teacher/assignments", h.CreateAssignment)
+	r.GET("/api/v1/teacher/assignments/:id", h.GetAssignmentByID)
 	return r
 }
 
@@ -316,6 +323,74 @@ func TestTeacherHandler_ErrorMapping(t *testing.T) {
 				t.Errorf("Kode error %q tidak ditemukan: %s", tt.wantCode, rec.Body.String())
 			}
 		})
+	}
+}
+
+func TestTeacherHandler_AssignmentErrorMapping(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantCode   string
+	}{
+		{name: "tugas tidak ada", err: service.ErrAssignmentNotFound, wantStatus: http.StatusNotFound, wantCode: "ASSIGNMENT_NOT_FOUND"},
+		{name: "tugas bukan milik guru", err: service.ErrAssignmentForbidden, wantStatus: http.StatusForbidden, wantCode: "FORBIDDEN"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := setupTeacherHandlerTest(&mockTeacherServiceForHandler{assignmentDetailErr: tt.err})
+
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/teacher/assignments/99", nil))
+
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("Ekspektasi HTTP %d, didapat %d: %s", tt.wantStatus, rec.Code, rec.Body.String())
+			}
+			if !containsCode(rec.Body.String(), tt.wantCode) {
+				t.Errorf("Kode error %q tidak ditemukan: %s", tt.wantCode, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestTeacherHandler_CreateAssignment_AllowsZeroPasteMedium(t *testing.T) {
+	mock := &mockTeacherServiceForHandler{}
+	r := setupTeacherHandlerTest(mock)
+
+	body := `{
+		"class_id": 3,
+		"title": "Kuis",
+		"due_at": "` + time.Now().Add(24*time.Hour).Format(time.RFC3339) + `",
+		"paste_high": 70,
+		"paste_medium": 0,
+		"questions": [{"order_no": 1, "type": "essay", "prompt": "Soal", "weight": 100}]
+	}`
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/teacher/assignments", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("Ekspektasi HTTP 201, didapat %d: %s", rec.Code, rec.Body.String())
+	}
+	if mock.createdRequest == nil || mock.createdRequest.PasteMedium != 0 {
+		t.Fatalf("Ekspektasi paste_medium 0 diterima, didapat: %+v", mock.createdRequest)
+	}
+}
+
+func TestTeacherHandler_ListAssignmentsInvalidClassID(t *testing.T) {
+	r := setupTeacherHandlerTest(&mockTeacherServiceForHandler{})
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/teacher/assignments?class_id=abc", nil))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("Ekspektasi HTTP 400, didapat %d: %s", rec.Code, rec.Body.String())
+	}
+	if !containsCode(rec.Body.String(), "VALIDATION_ERROR") {
+		t.Errorf("Kode VALIDATION_ERROR tidak ditemukan: %s", rec.Body.String())
 	}
 }
 

@@ -94,9 +94,11 @@ func (h *TeacherHandler) ListAssignments(c *gin.Context) {
 	var classID *int64
 	if classIDFilter != nil {
 		id, err := strconv.ParseInt(*classIDFilter, 10, 64)
-		if err == nil {
-			classID = &id
+		if err != nil || id < 1 {
+			response.Error(c, http.StatusBadRequest, "class_id tidak valid", "VALIDATION_ERROR")
+			return
 		}
+		classID = &id
 	}
 
 	result, err := h.teacherService.ListAssignments(userID, statusFilter, classID, page, limit)
@@ -265,8 +267,12 @@ func writeTeacherError(c *gin.Context, err error) {
 		response.Error(c, http.StatusNotFound, "Kelas tidak ditemukan", "CLASS_NOT_FOUND")
 	case errors.Is(err, service.ErrTeacherNotInClass):
 		response.Error(c, http.StatusForbidden, "Anda tidak mengajar kelas ini", "FORBIDDEN")
-	
+
 	// BE-08 errors
+	case errors.Is(err, service.ErrAssignmentNotFound):
+		response.Error(c, http.StatusNotFound, "Tugas tidak ditemukan", "ASSIGNMENT_NOT_FOUND")
+	case errors.Is(err, service.ErrAssignmentForbidden):
+		response.Error(c, http.StatusForbidden, "Tugas bukan milik anda", "FORBIDDEN")
 	case errors.Is(err, service.ErrClassNotTaughtByYou):
 		response.Error(c, http.StatusForbidden, err.Error(), "CLASS_NOT_TAUGHT_BY_YOU")
 	case errors.Is(err, service.ErrAssignmentNotEditable):
@@ -281,9 +287,11 @@ func writeTeacherError(c *gin.Context, err error) {
 		response.Error(c, http.StatusBadRequest, err.Error(), "INVALID_WEIGHT")
 	case errors.Is(err, service.ErrDuplicateOrderNo):
 		response.Error(c, http.StatusBadRequest, err.Error(), "DUPLICATE_ORDER_NO")
+	case errors.Is(err, service.ErrOrderNoNotSequential):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
 	case errors.Is(err, service.ErrPasteThresholdInvalid):
 		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
-	
+
 	// BE-09 errors
 	case errors.Is(err, service.ErrAssignmentNotPublishable):
 		response.Error(c, http.StatusBadRequest, err.Error(), "ASSIGNMENT_NOT_PUBLISHABLE")

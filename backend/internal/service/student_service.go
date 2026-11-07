@@ -12,6 +12,7 @@ import (
 var (
 	// BE-10 errors
 	ErrStudentProfileNotFound     = errors.New("profil siswa tidak ditemukan")
+	ErrStudentHasNoClass          = errors.New("siswa belum terdaftar di kelas")
 	ErrAssignmentNotFound         = errors.New("tugas tidak ditemukan")
 	ErrAssignmentNotAccessible    = errors.New("tugas bukan untuk kelas anda")
 	ErrAssignmentNotAvailable     = errors.New("tugas belum tersedia atau sudah ditutup")
@@ -40,6 +41,9 @@ func (s *studentService) GetDashboard(userID int64) (*dto.StudentDashboardRespon
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrStudentProfileNotFound
+		}
+		if errors.Is(err, repository.ErrStudentHasNoClass) {
+			return nil, ErrStudentHasNoClass
 		}
 		return nil, err
 	}
@@ -105,6 +109,9 @@ func (s *studentService) ListAssignments(userID int64, statusFilter *string, sub
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrStudentProfileNotFound
 		}
+		if errors.Is(err, repository.ErrStudentHasNoClass) {
+			return nil, ErrStudentHasNoClass
+		}
 		return nil, err
 	}
 
@@ -138,17 +145,19 @@ func (s *studentService) ListAssignments(userID int64, statusFilter *string, sub
 }
 
 func (s *studentService) GetAssignmentDetail(userID, assignmentID int64) (*dto.StudentAssignmentDetailResponse, error) {
-	// Ambil student dari user_id
-	student, _, err := s.repo.FindStudentByUserID(userID)
+	// Ambil student dari user_id beserta kelasnya.
+	student, classID, err := s.repo.FindStudentByUserID(userID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrStudentProfileNotFound
 		}
+		if errors.Is(err, repository.ErrStudentHasNoClass) {
+			return nil, ErrStudentHasNoClass
+		}
 		return nil, err
 	}
 
-	// Periksa aksesibilitas tugas
-	accessible, err := s.repo.CheckAssignmentAccessibility(assignmentID, student.ID)
+	access, err := s.repo.GetAssignmentAccess(assignmentID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrAssignmentNotFound
@@ -156,8 +165,13 @@ func (s *studentService) GetAssignmentDetail(userID, assignmentID int64) (*dto.S
 		return nil, err
 	}
 
-	if !accessible {
+	if classID < 1 || access.ClassID != classID {
 		return nil, ErrAssignmentNotAccessible
+	}
+
+	// Tugas draf dan yang sudah ditutup tidak bisa dibuka siswa.
+	if access.Status != "published" {
+		return nil, ErrAssignmentNotAvailable
 	}
 
 	// Ambil detail tugas
@@ -167,11 +181,6 @@ func (s *studentService) GetAssignmentDetail(userID, assignmentID int64) (*dto.S
 			return nil, ErrAssignmentNotFound
 		}
 		return nil, err
-	}
-
-	// Validasi status tugas (tidak boleh draft)
-	if detail.Status == "draft" {
-		return nil, ErrAssignmentNotAvailable
 	}
 
 	// Map questions ke DTO (TANPA answer_key dan alt_keywords)
