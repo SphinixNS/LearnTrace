@@ -1,0 +1,311 @@
+package handler
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"backend/internal/dto"
+	"backend/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+// Mock StudentService untuk testing handler
+type mockStudentService struct {
+	getDashboardFunc        func(userID int64) (*dto.StudentDashboardResponse, error)
+	listAssignmentsFunc     func(userID int64, statusFilter *string, subjectIDFilter *int64, page, limit int) (*dto.StudentAssignmentListResponse, error)
+	getAssignmentDetailFunc func(userID, assignmentID int64) (*dto.StudentAssignmentDetailResponse, error)
+}
+
+func (m *mockStudentService) GetDashboard(userID int64) (*dto.StudentDashboardResponse, error) {
+	if m.getDashboardFunc != nil {
+		return m.getDashboardFunc(userID)
+	}
+	return &dto.StudentDashboardResponse{}, nil
+}
+
+func (m *mockStudentService) ListAssignments(userID int64, statusFilter *string, subjectIDFilter *int64, page, limit int) (*dto.StudentAssignmentListResponse, error) {
+	if m.listAssignmentsFunc != nil {
+		return m.listAssignmentsFunc(userID, statusFilter, subjectIDFilter, page, limit)
+	}
+	return &dto.StudentAssignmentListResponse{}, nil
+}
+
+func (m *mockStudentService) GetAssignmentDetail(userID, assignmentID int64) (*dto.StudentAssignmentDetailResponse, error) {
+	if m.getAssignmentDetailFunc != nil {
+		return m.getAssignmentDetailFunc(userID, assignmentID)
+	}
+	return &dto.StudentAssignmentDetailResponse{}, nil
+}
+
+func setupStudentTestRouter(handler *StudentHandler) *gin.Engine {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	
+	// Mock middleware untuk set user_id
+	r.Use(func(c *gin.Context) {
+		c.Set("user_id", int64(1))
+		c.Next()
+	})
+	
+	r.GET("/dashboard", handler.GetDashboard)
+	r.GET("/assignments", handler.ListAssignments)
+	r.GET("/assignments/:id", handler.GetAssignmentDetail)
+	
+	return r
+}
+
+func TestStudentHandler_GetDashboard_Success(t *testing.T) {
+	mockSvc := &mockStudentService{
+		getDashboardFunc: func(userID int64) (*dto.StudentDashboardResponse, error) {
+			return &dto.StudentDashboardResponse{
+				NotStartedCount: 5,
+				InProgressCount: 2,
+				SubmittedCount:  3,
+				GradedCount:     1,
+				NearestDeadlines: []dto.NearestDeadline{
+					{AssignmentID: 1, Title: "Tugas 1", SubjectName: "Matematika", DueAt: time.Now()},
+				},
+			}, nil
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/dashboard", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("Expected status 200, got %d", w.Code)
+	}
+
+	var response map[string]interface{}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Failed to parse response: %v", err)
+	}
+
+	data := response["data"].(map[string]interface{})
+	if data["not_started_count"].(float64) != 5 {
+		t.Errorf("Expected not_started_count 5, got %v", data["not_started_count"])
+	}
+}
+
+func TestStudentHandler_GetDashboard_StudentNotFound(t *testing.T) {
+	mockSvc := &mockStudentService{
+		getDashboardFunc: func(userID int64) (*dto.StudentDashboardResponse, error) {
+			return nil, service.ErrStudentProfileNotFound
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/dashboard", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("Expected status 404, got %d", w.Code)
+		t.Logf("Body: %s", w.Body.String())
+	}
+
+	var response map[string]interface{}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Failed to unmarshal: %v, body: %s", err, w.Body.String())
+	}
+	
+	if response["error"] != "STUDENT_NOT_FOUND" {
+		t.Errorf("Expected error STUDENT_NOT_FOUND, got %v", response["error"])
+	}
+}
+
+func TestStudentHandler_ListAssignments_Success(t *testing.T) {
+	mockSvc := &mockStudentService{
+		listAssignmentsFunc: func(userID int64, statusFilter *string, subjectIDFilter *int64, page, limit int) (*dto.StudentAssignmentListResponse, error) {
+			score := 85.5
+			return &dto.StudentAssignmentListResponse{
+				Items: []dto.StudentAssignmentListItem{
+					{
+						ID:            1,
+						Title:         "Tugas 1",
+						SubjectName:   "Matematika",
+						ClassName:     "XII RPL 1",
+						Status:        "graded",
+						QuestionCount: 5,
+						Score:         &score,
+					},
+				},
+				Total: 1,
+				Page:  1,
+				Limit: 20,
+			}, nil
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/assignments?status=graded&page=1&limit=20", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("Expected status 200, got %d", w.Code)
+	}
+
+	var response map[string]interface{}
+	json.Unmarshal(w.Body.Bytes(), &response)
+	
+	data := response["data"].(map[string]interface{})
+	items := data["items"].([]interface{})
+	
+	if len(items) != 1 {
+		t.Errorf("Expected 1 item, got %d", len(items))
+	}
+}
+
+func TestStudentHandler_ListAssignments_InvalidStatusFilter(t *testing.T) {
+	mockSvc := &mockStudentService{
+		listAssignmentsFunc: func(userID int64, statusFilter *string, subjectIDFilter *int64, page, limit int) (*dto.StudentAssignmentListResponse, error) {
+			return nil, service.ErrInvalidStudentStatusFilter
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/assignments?status=invalid", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("Expected status 400, got %d", w.Code)
+	}
+}
+
+func TestStudentHandler_GetAssignmentDetail_Success(t *testing.T) {
+	mockSvc := &mockStudentService{
+		getAssignmentDetailFunc: func(userID, assignmentID int64) (*dto.StudentAssignmentDetailResponse, error) {
+			timeLimit := 120
+			return &dto.StudentAssignmentDetailResponse{
+				ID:               1,
+				Title:            "Tugas Test",
+				TimeLimitMinutes: &timeLimit,
+				Status:           "published",
+				SubmissionStatus: "not_started",
+				RecordingNotice:  "Aktivitas dicatat",
+				Questions: []dto.StudentQuestionResponse{
+					{ID: 1, OrderNo: 1, Type: "essay", Prompt: "Soal 1", Weight: 10.0},
+				},
+			}, nil
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/assignments/1", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Errorf("Expected status 200, got %d", w.Code)
+	}
+
+	var response map[string]interface{}
+	json.Unmarshal(w.Body.Bytes(), &response)
+	
+	data := response["data"].(map[string]interface{})
+	if data["title"] != "Tugas Test" {
+		t.Errorf("Expected title 'Tugas Test', got %v", data["title"])
+	}
+	
+	questions := data["questions"].([]interface{})
+	if len(questions) != 1 {
+		t.Errorf("Expected 1 question, got %d", len(questions))
+	}
+}
+
+func TestStudentHandler_GetAssignmentDetail_NotFound(t *testing.T) {
+	mockSvc := &mockStudentService{
+		getAssignmentDetailFunc: func(userID, assignmentID int64) (*dto.StudentAssignmentDetailResponse, error) {
+			return nil, service.ErrAssignmentNotFound
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/assignments/999", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("Expected status 404, got %d", w.Code)
+	}
+}
+
+func TestStudentHandler_GetAssignmentDetail_NotAccessible(t *testing.T) {
+	mockSvc := &mockStudentService{
+		getAssignmentDetailFunc: func(userID, assignmentID int64) (*dto.StudentAssignmentDetailResponse, error) {
+			return nil, service.ErrAssignmentNotAccessible
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/assignments/1", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusForbidden {
+		t.Errorf("Expected status 403, got %d", w.Code)
+	}
+
+	var response map[string]interface{}
+	json.Unmarshal(w.Body.Bytes(), &response)
+	
+	if response["error"] != "FORBIDDEN" {
+		t.Errorf("Expected error FORBIDDEN, got %v", response["error"])
+	}
+}
+
+func TestStudentHandler_GetAssignmentDetail_InvalidID(t *testing.T) {
+	mockSvc := &mockStudentService{}
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/assignments/invalid", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("Expected status 400, got %d", w.Code)
+	}
+}
+
+func TestStudentHandler_GetAssignmentDetail_InternalError(t *testing.T) {
+	mockSvc := &mockStudentService{
+		getAssignmentDetailFunc: func(userID, assignmentID int64) (*dto.StudentAssignmentDetailResponse, error) {
+			return nil, errors.New("database error")
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/assignments/1", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusInternalServerError {
+		t.Errorf("Expected status 500, got %d", w.Code)
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"backend/internal/dto"
 	"backend/internal/middleware"
 	"backend/internal/response"
 	"backend/internal/service"
@@ -71,6 +72,178 @@ func (h *TeacherHandler) GetClassByID(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Detail kelas berhasil diambil", result)
 }
 
+// ListAssignments menangani GET /api/v1/teacher/assignments.
+func (h *TeacherHandler) ListAssignments(c *gin.Context) {
+	userID, ok := currentTeacherUserID(c)
+	if !ok {
+		return
+	}
+
+	// Parse query params
+	var statusFilter, classIDFilter *string
+	if status := c.Query("status"); status != "" {
+		statusFilter = &status
+	}
+	if classIDStr := c.Query("class_id"); classIDStr != "" {
+		classIDFilter = &classIDStr
+	}
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+
+	var classID *int64
+	if classIDFilter != nil {
+		id, err := strconv.ParseInt(*classIDFilter, 10, 64)
+		if err == nil {
+			classID = &id
+		}
+	}
+
+	result, err := h.teacherService.ListAssignments(userID, statusFilter, classID, page, limit)
+	if err != nil {
+		writeTeacherError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Daftar tugas berhasil diambil", result)
+}
+
+// GetAssignmentDefaults menangani GET /api/v1/teacher/assignments/defaults.
+func (h *TeacherHandler) GetAssignmentDefaults(c *gin.Context) {
+	result := h.teacherService.GetAssignmentDefaults()
+	response.Success(c, http.StatusOK, "Default tugas berhasil diambil", result)
+}
+
+// GetAssignmentByID menangani GET /api/v1/teacher/assignments/:id.
+func (h *TeacherHandler) GetAssignmentByID(c *gin.Context) {
+	userID, ok := currentTeacherUserID(c)
+	if !ok {
+		return
+	}
+
+	assignmentID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || assignmentID < 1 {
+		response.Error(c, http.StatusBadRequest, "ID tugas tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.teacherService.GetAssignmentDetail(userID, assignmentID)
+	if err != nil {
+		writeTeacherError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Detail tugas berhasil diambil", result)
+}
+
+// CreateAssignment menangani POST /api/v1/teacher/assignments.
+func (h *TeacherHandler) CreateAssignment(c *gin.Context) {
+	userID, ok := currentTeacherUserID(c)
+	if !ok {
+		return
+	}
+
+	var req dto.CreateAssignmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Data tidak valid: "+err.Error(), "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.teacherService.CreateAssignment(userID, &req)
+	if err != nil {
+		writeTeacherError(c, err)
+		return
+	}
+	response.Success(c, http.StatusCreated, "Tugas berhasil dibuat", result)
+}
+
+// UpdateAssignment menangani PUT /api/v1/teacher/assignments/:id.
+func (h *TeacherHandler) UpdateAssignment(c *gin.Context) {
+	userID, ok := currentTeacherUserID(c)
+	if !ok {
+		return
+	}
+
+	assignmentID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || assignmentID < 1 {
+		response.Error(c, http.StatusBadRequest, "ID tugas tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	var req dto.UpdateAssignmentRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.Error(c, http.StatusBadRequest, "Data tidak valid: "+err.Error(), "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.teacherService.UpdateAssignment(userID, assignmentID, &req)
+	if err != nil {
+		writeTeacherError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Tugas berhasil diubah", result)
+}
+
+// DeleteAssignment menangani DELETE /api/v1/teacher/assignments/:id.
+func (h *TeacherHandler) DeleteAssignment(c *gin.Context) {
+	userID, ok := currentTeacherUserID(c)
+	if !ok {
+		return
+	}
+
+	assignmentID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || assignmentID < 1 {
+		response.Error(c, http.StatusBadRequest, "ID tugas tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	if err := h.teacherService.DeleteAssignment(userID, assignmentID); err != nil {
+		writeTeacherError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Tugas berhasil dihapus", nil)
+}
+
+// PublishAssignment menangani POST /api/v1/teacher/assignments/:id/publish.
+func (h *TeacherHandler) PublishAssignment(c *gin.Context) {
+	userID, ok := currentTeacherUserID(c)
+	if !ok {
+		return
+	}
+
+	assignmentID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || assignmentID < 1 {
+		response.Error(c, http.StatusBadRequest, "ID tugas tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.teacherService.PublishAssignment(userID, assignmentID)
+	if err != nil {
+		writeTeacherError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Tugas berhasil diterbitkan", result)
+}
+
+// CloseAssignment menangani POST /api/v1/teacher/assignments/:id/close.
+func (h *TeacherHandler) CloseAssignment(c *gin.Context) {
+	userID, ok := currentTeacherUserID(c)
+	if !ok {
+		return
+	}
+
+	assignmentID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || assignmentID < 1 {
+		response.Error(c, http.StatusBadRequest, "ID tugas tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.teacherService.CloseAssignment(userID, assignmentID)
+	if err != nil {
+		writeTeacherError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Tugas berhasil ditutup", result)
+}
+
 // currentTeacherUserID mengambil ID akun dari token. Middleware sudah memastikan
 // peran guru, jadi kegagalan di sini berarti sesi tidak valid.
 func currentTeacherUserID(c *gin.Context) (int64, bool) {
@@ -83,7 +256,7 @@ func currentTeacherUserID(c *gin.Context) (int64, bool) {
 	return id, true
 }
 
-// writeTeacherError memetakan error BE-07 ke respons HTTP.
+// writeTeacherError memetakan error BE-07 dan BE-08 ke respons HTTP.
 func writeTeacherError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, service.ErrTeacherProfileNotFound):
@@ -92,6 +265,37 @@ func writeTeacherError(c *gin.Context, err error) {
 		response.Error(c, http.StatusNotFound, "Kelas tidak ditemukan", "CLASS_NOT_FOUND")
 	case errors.Is(err, service.ErrTeacherNotInClass):
 		response.Error(c, http.StatusForbidden, "Anda tidak mengajar kelas ini", "FORBIDDEN")
+	
+	// BE-08 errors
+	case errors.Is(err, service.ErrClassNotTaughtByYou):
+		response.Error(c, http.StatusForbidden, err.Error(), "CLASS_NOT_TAUGHT_BY_YOU")
+	case errors.Is(err, service.ErrAssignmentNotEditable):
+		response.Error(c, http.StatusForbidden, err.Error(), "ASSIGNMENT_NOT_EDITABLE")
+	case errors.Is(err, service.ErrInvalidQuestionType):
+		response.Error(c, http.StatusBadRequest, err.Error(), "INVALID_QUESTION_TYPE")
+	case errors.Is(err, service.ErrLanguageRequired):
+		response.Error(c, http.StatusBadRequest, err.Error(), "LANGUAGE_REQUIRED")
+	case errors.Is(err, service.ErrAnswerKeyRequired):
+		response.Error(c, http.StatusBadRequest, err.Error(), "ANSWER_KEY_REQUIRED")
+	case errors.Is(err, service.ErrInvalidWeight):
+		response.Error(c, http.StatusBadRequest, err.Error(), "INVALID_WEIGHT")
+	case errors.Is(err, service.ErrDuplicateOrderNo):
+		response.Error(c, http.StatusBadRequest, err.Error(), "DUPLICATE_ORDER_NO")
+	case errors.Is(err, service.ErrPasteThresholdInvalid):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+	
+	// BE-09 errors
+	case errors.Is(err, service.ErrAssignmentNotPublishable):
+		response.Error(c, http.StatusBadRequest, err.Error(), "ASSIGNMENT_NOT_PUBLISHABLE")
+	case errors.Is(err, service.ErrNoQuestions):
+		response.Error(c, http.StatusBadRequest, err.Error(), "NO_QUESTIONS")
+	case errors.Is(err, service.ErrDeadlineInPast):
+		response.Error(c, http.StatusBadRequest, err.Error(), "DEADLINE_IN_PAST")
+	case errors.Is(err, service.ErrAssignmentAlreadyPublished):
+		response.Error(c, http.StatusBadRequest, err.Error(), "ASSIGNMENT_ALREADY_PUBLISHED")
+	case errors.Is(err, service.ErrAssignmentAlreadyClosed):
+		response.Error(c, http.StatusBadRequest, err.Error(), "ASSIGNMENT_ALREADY_CLOSED")
+
 	default:
 		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")
 	}

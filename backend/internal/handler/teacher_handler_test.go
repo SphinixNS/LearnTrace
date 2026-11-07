@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"backend/internal/dto"
 	"backend/internal/handler"
 	"backend/internal/middleware"
 	"backend/internal/service"
@@ -51,6 +52,39 @@ func (m *mockTeacherServiceForHandler) ListClasses(userID int64) (*service.Teach
 		return m.classes, nil
 	}
 	return &service.TeacherClassListResponse{Items: []service.TeacherClassListItem{}}, nil
+}
+
+// BE-08 stubs - just return nil/empty to satisfy interface
+func (m *mockTeacherServiceForHandler) ListAssignments(userID int64, statusFilter *string, classIDFilter *int64, page, limit int) (*service.AssignmentListResponse, error) {
+	return &service.AssignmentListResponse{Items: []dto.AssignmentListItem{}}, nil
+}
+
+func (m *mockTeacherServiceForHandler) GetAssignmentDetail(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error) {
+	return nil, nil
+}
+
+func (m *mockTeacherServiceForHandler) GetAssignmentDefaults() *dto.AssignmentDefaultsResponse {
+	return &dto.AssignmentDefaultsResponse{}
+}
+
+func (m *mockTeacherServiceForHandler) CreateAssignment(userID int64, req *dto.CreateAssignmentRequest) (*dto.AssignmentDetailResponse, error) {
+	return nil, nil
+}
+
+func (m *mockTeacherServiceForHandler) UpdateAssignment(userID, assignmentID int64, req *dto.UpdateAssignmentRequest) (*dto.AssignmentDetailResponse, error) {
+	return nil, nil
+}
+
+func (m *mockTeacherServiceForHandler) DeleteAssignment(userID, assignmentID int64) error {
+	return nil
+}
+
+func (m *mockTeacherServiceForHandler) PublishAssignment(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error) {
+	return nil, nil
+}
+
+func (m *mockTeacherServiceForHandler) CloseAssignment(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error) {
+	return nil, nil
 }
 
 func (m *mockTeacherServiceForHandler) GetClassDetail(userID, classID int64) (*service.TeacherClassDetailResponse, error) {

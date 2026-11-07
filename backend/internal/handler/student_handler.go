@@ -1,0 +1,117 @@
+package handler
+
+import (
+	"net/http"
+	"strconv"
+
+	"backend/internal/response"
+	"backend/internal/service"
+
+	"github.com/gin-gonic/gin"
+)
+
+// StudentHandler menangani endpoint BE-10 untuk siswa.
+type StudentHandler struct {
+	service service.StudentService
+}
+
+// NewStudentHandler membuat instance StudentHandler.
+func NewStudentHandler(service service.StudentService) *StudentHandler {
+	return &StudentHandler{service: service}
+}
+
+// GetDashboard menangani GET /api/v1/student/dashboard.
+func (h *StudentHandler) GetDashboard(c *gin.Context) {
+	userID, exists := c.Get("user_id")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "user_id tidak ditemukan di context", "UNAUTHORIZED")
+		return
+	}
+
+	dashboard, err := h.service.GetDashboard(userID.(int64))
+	if err != nil {
+		writeStudentError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Dashboard siswa berhasil diambil", dashboard)
+}
+
+// ListAssignments menangani GET /api/v1/student/assignments.
+func (h *StudentHandler) ListAssignments(c *gin.Context) {
+	userID, exists := c.Get("user_id")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "user_id tidak ditemukan di context", "UNAUTHORIZED")
+		return
+	}
+
+	// Parse query parameters
+	statusFilter := c.Query("status")
+	var statusPtr *string
+	if statusFilter != "" {
+		statusPtr = &statusFilter
+	}
+
+	subjectIDStr := c.Query("subject_id")
+	var subjectIDPtr *int64
+	if subjectIDStr != "" {
+		subjectID, err := strconv.ParseInt(subjectIDStr, 10, 64)
+		if err != nil {
+			response.Error(c, http.StatusBadRequest, "subject_id tidak valid", "VALIDATION_ERROR")
+			return
+		}
+		subjectIDPtr = &subjectID
+	}
+
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "20"))
+
+	result, err := h.service.ListAssignments(userID.(int64), statusPtr, subjectIDPtr, page, limit)
+	if err != nil {
+		writeStudentError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Daftar tugas berhasil diambil", result)
+}
+
+// GetAssignmentDetail menangani GET /api/v1/student/assignments/:id.
+func (h *StudentHandler) GetAssignmentDetail(c *gin.Context) {
+	userID, exists := c.Get("user_id")
+	if !exists {
+		response.Error(c, http.StatusUnauthorized, "user_id tidak ditemukan di context", "UNAUTHORIZED")
+		return
+	}
+
+	assignmentID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil {
+		response.Error(c, http.StatusBadRequest, "ID tugas tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	detail, err := h.service.GetAssignmentDetail(userID.(int64), assignmentID)
+	if err != nil {
+		writeStudentError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Detail tugas berhasil diambil", detail)
+}
+
+// writeStudentError memetakan error BE-10 ke respons HTTP.
+func writeStudentError(c *gin.Context, err error) {
+	switch err {
+	case service.ErrStudentProfileNotFound:
+		response.Error(c, http.StatusNotFound, err.Error(), "STUDENT_NOT_FOUND")
+	case service.ErrAssignmentNotFound:
+		response.Error(c, http.StatusNotFound, err.Error(), "ASSIGNMENT_NOT_FOUND")
+	case service.ErrAssignmentNotAccessible:
+		response.Error(c, http.StatusForbidden, err.Error(), "FORBIDDEN")
+	case service.ErrInvalidStudentStatusFilter:
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+	case service.ErrAssignmentNotAvailable:
+		response.Error(c, http.StatusForbidden, err.Error(), "ASSIGNMENT_NOT_AVAILABLE")
+	default:
+		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal", "INTERNAL_ERROR")
+	}
+}

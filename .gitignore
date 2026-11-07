@@ -1,0 +1,4 @@
+# Kiro/Claude agent artifacts
+.agents/
+.claude/
+skills-lock.json

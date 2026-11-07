@@ -1,0 +1,35 @@
+name: 3.3 Tugas
+type: folder
+
+docs: |
+  ## BE-08 — Membuat dan mengubah draf tugas
+  
+  Endpoint untuk CRUD tugas (assignment) oleh guru:
+  - `GET /api/v1/teacher/assignments` — Daftar tugas dengan filter status dan class_id
+  - `POST /api/v1/teacher/assignments` — Membuat tugas baru (selalu draft)
+  - `GET /api/v1/teacher/assignments/defaults` — Nilai default untuk tugas baru
+  - `GET /api/v1/teacher/assignments/:id` — Detail tugas dengan soal dan submissions
+  - `PUT /api/v1/teacher/assignments/:id` — Ubah tugas (hanya draft atau yang belum ada submission)
+  - `DELETE /api/v1/teacher/assignments/:id` — Hapus tugas (hanya draft tanpa submission)
+
+  ## Status tugas
+  - `draft` — Masih disusun, belum terlihat siswa
+  - `published` — Sudah terbit, siswa bisa mengerjakan (BE-09)
+  - `closed` — Ditutup, siswa tidak bisa mulai lagi (BE-09)
+
+  ## Jenis soal
+  - `essay` — Esai panjang
+  - `code` — Kode program (perlu `language`)
+  - `query` — Query SQL/database (perlu `language`)
+  - `short` — Jawaban singkat (perlu `answer_key`)
+
+  ## Validasi
+  - Minimal 1 soal
+  - `order_no` harus unik
+  - `weight` > 0
+  - `paste_high` > `paste_medium`
+  - Soal code/query wajib ada `language`
+  - Soal short wajib ada `answer_key`
+
+  ## Akses
+  Hanya guru yang mengajar ClassSubject tersebut yang bisa create/update/delete tugas.

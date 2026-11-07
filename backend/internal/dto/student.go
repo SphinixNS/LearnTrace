@@ -1,0 +1,65 @@
+package dto
+
+import "time"
+
+// StudentDashboardResponse adalah respons GET /api/v1/student/dashboard.
+type StudentDashboardResponse struct {
+	NotStartedCount  int                `json:"not_started_count"`
+	InProgressCount  int                `json:"in_progress_count"`
+	SubmittedCount   int                `json:"submitted_count"`
+	GradedCount      int                `json:"graded_count"`
+	NearestDeadlines []NearestDeadline  `json:"nearest_deadlines"`
+}
+
+// NearestDeadline adalah satu item deadline terdekat di dashboard siswa.
+type NearestDeadline struct {
+	AssignmentID int64     `json:"assignment_id"`
+	Title        string    `json:"title"`
+	SubjectName  string    `json:"subject_name"`
+	DueAt        time.Time `json:"due_at"`
+}
+
+// StudentAssignmentListItem adalah satu baris daftar tugas siswa.
+type StudentAssignmentListItem struct {
+	ID            int64      `json:"id"`
+	Title         string     `json:"title"`
+	SubjectName   string     `json:"subject_name"`
+	ClassName     string     `json:"class_name"`
+	DueAt         time.Time  `json:"due_at"`
+	Status        string     `json:"status"` // not_started | in_progress | submitted | graded | closed
+	QuestionCount int        `json:"question_count"`
+	Score         *float64   `json:"score,omitempty"` // hanya jika sudah dinilai
+}
+
+// StudentQuestionResponse adalah soal yang ditampilkan ke siswa (TANPA answer_key/alt_keywords).
+type StudentQuestionResponse struct {
+	ID      int64   `json:"id"`
+	OrderNo int     `json:"order_no"`
+	Type    string  `json:"type"`
+	Prompt  string  `json:"prompt"`
+	Language *string `json:"language,omitempty"`
+	Weight  float64 `json:"weight"`
+}
+
+// StudentAssignmentDetailResponse adalah detail tugas untuk siswa.
+type StudentAssignmentDetailResponse struct {
+	ID               int64                      `json:"id"`
+	Title            string                     `json:"title"`
+	Instructions     *string                    `json:"instructions,omitempty"`
+	DueAt            time.Time                  `json:"due_at"`
+	TimeLimitMinutes *int                       `json:"time_limit_minutes,omitempty"`
+	Status           string                     `json:"status"` // published | closed
+	SubmissionStatus string                     `json:"submission_status"` // not_started | in_progress | submitted | graded
+	SubmissionID     *int64                     `json:"submission_id,omitempty"`
+	ConsentAt        *time.Time                 `json:"consent_at,omitempty"`
+	RecordingNotice  string                     `json:"recording_notice"`
+	Questions        []StudentQuestionResponse  `json:"questions"`
+}
+
+// StudentAssignmentListResponse adalah wrapper untuk daftar tugas siswa dengan paginasi.
+type StudentAssignmentListResponse struct {
+	Items []StudentAssignmentListItem `json:"items"`
+	Total int64                       `json:"total"`
+	Page  int                         `json:"page"`
+	Limit int                         `json:"limit"`
+}
