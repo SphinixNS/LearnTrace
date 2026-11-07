@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { paths } from '../../app/paths'
-import { parseRecordId } from '../../app/paths'
+import { paths, parseRecordId } from '../../app/paths'
 import { useGo } from '../../app/useGo'
 import { Badge } from '../../components/app/Badge'
 import { Button } from '../../components/app/Button'
@@ -10,9 +9,12 @@ import { BackLink } from '../../components/app/links'
 import { Modal } from '../../components/app/Modal'
 import { ContentCard, Page, PageHeader } from '../../components/app/Page'
 import { EmptyState, ResourceState } from '../../components/app/states'
+import { ApiError, api, errorMessage } from '../../lib/api'
 import { endpoints } from '../../lib/endpoints'
-import type { TeacherAssignmentDetail } from '../../lib/types'
+import type { AssignmentStatus, TeacherAssignmentDetail } from '../../lib/types'
 import { useResource } from '../../lib/useResource'
+
+type TaskAction = 'publish' | 'close' | 'delete'
 
 function questionType(type: TeacherAssignmentDetail['questions'][number]['type']) {
   if (type === 'code') return 'Kode'
@@ -23,215 +25,136 @@ function questionType(type: TeacherAssignmentDetail['questions'][number]['type']
 
 function formatDate(value: string) {
   const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? 'Tidak ditentukan'
-    : new Intl.DateTimeFormat('id-ID', {
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      }).format(date)
+  return Number.isNaN(date.getTime()) ? 'Tidak ditentukan' : new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+function actionErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    switch (error.code) {
+      case 'NO_QUESTIONS': return 'Tugas belum memiliki soal. Tambahkan minimal satu soal sebelum menerbitkan.'
+      case 'DEADLINE_IN_PAST': return 'Tenggat tugas sudah lewat. Ubah tenggat sebelum menerbitkan.'
+      case 'ASSIGNMENT_HAS_SUBMISSIONS': return 'Tugas sudah memiliki pengerjaan dan tidak dapat dihapus atau diubah.'
+      case 'ASSIGNMENT_NOT_FOUND': return 'Tugas tidak ditemukan. Muat ulang halaman.'
+      case 'ASSIGNMENT_NOT_PUBLISHABLE': return 'Tugas belum memenuhi syarat untuk diterbitkan.'
+      case 'ASSIGNMENT_ALREADY_PUBLISHED': return 'Tugas sudah diterbitkan.'
+      case 'ASSIGNMENT_ALREADY_CLOSED': return 'Tugas sudah ditutup.'
+      case 'FORBIDDEN': return 'Anda tidak memiliki akses ke tugas ini.'
+      default: return error.message
+    }
+  }
+  return errorMessage(error)
+}
+
+function ConfirmAction({
+  task,
+  action,
+  onClose,
+  onDone,
+}: {
+  task: TeacherAssignmentDetail
+  action: TaskAction
+  onClose: () => void
+  onDone: (action: TaskAction) => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const run = async () => {
+    setBusy(true)
+    setError('')
+    try {
+      if (action === 'publish') await api.post(endpoints.teacher.assignmentPublish(task.id))
+      else if (action === 'close') await api.post(endpoints.teacher.assignmentClose(task.id))
+      else await api.delete(endpoints.teacher.assignment(task.id))
+      onDone(action)
+    } catch (requestError) {
+      setError(actionErrorMessage(requestError))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal onClose={busy ? undefined : onClose} variant="wide">
+      <div className="mb-4 flex h-[42px] w-[42px] items-center justify-center rounded-[9px] bg-brand-soft text-brand"><Icon name="info" /></div>
+      <h2 className="mb-[6px] mt-0 font-heading text-[18px]">{action === 'publish' ? 'Terbitkan tugas?' : action === 'close' ? 'Tutup tugas?' : 'Hapus draf?'}</h2>
+      {action === 'publish' ? (
+        <>
+          <p className="text-[10px] leading-[1.5] text-muted">Setelah diterbitkan, isi dan bobot soal akan dikunci. Periksa daftar soal berikut:</p>
+          {task.questions.length ? <ol className="my-3 max-h-[42vh] space-y-2 overflow-y-auto rounded-lg bg-[#f7f9f8] p-4 text-[10px]">
+            {task.questions.map((question) => <li className="border-b border-line pb-2 last:border-0" key={question.id}><b>{question.order_no}. {questionType(question.type)} · {question.weight} poin</b><p className="mb-0 mt-1 leading-[1.5] text-muted">{question.prompt}</p></li>)}
+          </ol> : <EmptyState title="Belum ada soal" description="Tambahkan soal sebelum menerbitkan tugas." />}
+        </>
+      ) : action === 'close' ? (
+        <p className="text-[10px] leading-[1.5] text-muted">Siswa tidak dapat memulai tugas ini setelah ditutup. Pengerjaan yang sudah berjalan tetap tersimpan.</p>
+      ) : (
+        <p className="text-[10px] leading-[1.5] text-muted">Draf <b>{task.title}</b> akan dihapus permanen.</p>
+      )}
+      {error ? <div className="mt-3 rounded-lg bg-[#fbf0f1] p-[10px] text-[9px] text-[#8b4f5c]" role="alert">{error}</div> : null}
+      <div className="mt-5 flex justify-end gap-2"><Button disabled={busy} onClick={onClose} variant="secondary">Batal</Button><Button disabled={busy || (action === 'publish' && task.questions.length === 0)} onClick={() => void run()} variant={action === 'close' || action === 'delete' ? 'danger' : 'primary'}>{busy ? 'Memproses...' : action === 'publish' ? 'Terbitkan' : action === 'close' ? 'Tutup tugas' : 'Hapus draf'}</Button></div>
+    </Modal>
+  )
 }
 
 export function TeacherAssignmentDetailPage() {
   const { assignmentId } = useParams()
   const id = parseRecordId(assignmentId)
   const go = useGo()
-  const [modal, setModal] = useState<null | 'deadline' | 'close'>(null)
-  const [toast, setToast] = useState('')
-  const resource = useResource<TeacherAssignmentDetail>(
-    id ? endpoints.teacher.assignment(id) : null,
-  )
+  const [action, setAction] = useState<TaskAction | null>(null)
+  const [statusOverride, setStatusOverride] = useState<{ id: number; status: AssignmentStatus } | null>(null)
+  const [notice, setNotice] = useState('')
+  const resource = useResource<TeacherAssignmentDetail>(id ? endpoints.teacher.assignment(id) : null)
 
-  if (resource.status !== 'ready') {
-    return <ResourceState emptyTitle="Detail tugas kosong" resource={resource} />
-  }
+  if (resource.status !== 'ready') return <ResourceState emptyTitle="Detail tugas kosong" resource={resource} />
 
   const assignment = resource.data
+  const status = statusOverride?.id === assignment.id ? statusOverride.status : assignment.status
+  const finishAction = (completed: TaskAction) => {
+    if (completed === 'delete') {
+      go(paths.teacher.tasks)
+      return
+    }
+    const nextStatus = completed === 'publish' ? 'published' : 'closed'
+    setStatusOverride({ id: assignment.id, status: nextStatus })
+    setNotice(completed === 'publish' ? 'Tugas berhasil diterbitkan.' : 'Tugas berhasil ditutup.')
+    setAction(null)
+    resource.retry()
+  }
 
   return (
     <Page>
       <BackLink onClick={() => go(paths.teacher.tasks)}>Kembali ke Tugas</BackLink>
-
-      <PageHeader
-        action={
-          <Badge
-            tone={
-              assignment.status === 'published'
-                ? 'blue'
-                : assignment.status === 'closed'
-                  ? 'neutral'
-                  : 'amber'
-            }
-          >
-            {assignment.status === 'published'
-              ? 'Aktif'
-              : assignment.status === 'closed'
-                ? 'Ditutup'
-                : 'Draf'}
-          </Badge>
-        }
-        copy={`${assignment.class_name} · ${assignment.subject_name} · ${assignment.questions.length} soal`}
-        eyebrow="DETAIL TUGAS"
-        title={assignment.title}
-      />
-
-      <div className="grid grid-cols-[1fr_350px] gap-[18px] max-[1080px]:grid-cols-1">
-        <main>
+      {notice ? <div className="mb-3 rounded-lg border border-[#c9e1d5] bg-brand-soft px-3 py-2 text-[9px] text-brand" role="status">{notice}</div> : null}
+      <PageHeader action={<Badge tone={status === 'published' ? 'blue' : status === 'closed' ? 'neutral' : 'amber'}>{status === 'published' ? 'Terbit' : status === 'closed' ? 'Ditutup' : 'Draf'}</Badge>} copy={`${assignment.class_name} · ${assignment.subject_name} · ${assignment.questions.length} soal`} eyebrow="DETAIL TUGAS" title={assignment.title} />
+      <div className="grid grid-cols-[1fr_320px] gap-[18px] max-[1080px]:grid-cols-1">
+        <main className="flex flex-col gap-4">
           <ContentCard>
-            <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
-              RINGKASAN
-            </span>
+            <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">RINGKASAN</span>
             <h2 className="mb-3 mt-1 font-heading text-[18px]">Informasi tugas</h2>
             <div className="my-[15px] grid grid-cols-3 gap-[10px] border-y border-line py-[15px]">
-              {[
-                ['Deadline', formatDate(assignment.due_at)],
-                [
-                  'Durasi',
-                  assignment.time_limit_minutes
-                    ? `${assignment.time_limit_minutes} menit`
-                    : 'Tanpa batas waktu',
-                ],
-                ['Pengumpulan', `${assignment.submissions.length} pengerjaan`],
-              ].map(([label, value]) => (
-                <span key={label}>
-                  <small className="block text-[8px] text-muted">{label}</small>
-                  <b className="mt-[3px] block text-[10px]">{value}</b>
-                </span>
-              ))}
+              {[['Status', status === 'draft' ? 'Draf' : status === 'closed' ? 'Ditutup' : 'Terbit'], ['Tenggat', formatDate(assignment.due_at)], ['Pengerjaan', `${assignment.submissions.length}`]].map(([label, value]) => <span key={label}><small className="block text-[8px] text-muted">{label}</small><b className="mt-[3px] block text-[10px]">{value}</b></span>)}
             </div>
-            <p className="mb-0 text-[12px] leading-[1.7] text-[#53625b]">
-              {assignment.instructions || 'Tidak ada instruksi tambahan.'}
-            </p>
+            <p className="mb-0 text-[12px] leading-[1.7] text-[#53625b]">{assignment.instructions || 'Tidak ada instruksi tambahan.'}</p>
           </ContentCard>
-
           <ContentCard>
-            <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
-              DAFTAR SOAL · BACA SAJA
-            </span>
-            <h2 className="mb-3 mt-1 font-heading text-[18px]">
-              {assignment.questions.length} soal · Total{' '}
-              {assignment.questions.reduce(
-                (total, question) => total + question.weight,
-                0,
-              )}{' '}
-              poin
-            </h2>
-            {assignment.questions.length ? (
-            <div>
-              {assignment.questions.map((question) => (
-                <article
-                  className="flex items-start gap-[14px] border-t border-line py-4 last:pb-0"
-                  key={question.id}
-                >
-                  <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] bg-[#f0f4f2] font-heading text-[11px] font-extrabold">
-                    {question.order_no}
-                  </span>
-                  <div className="flex-1">
-                    <div className="flex items-center justify-between gap-[10px] text-[11px] text-muted">
-                      <Badge tone="blue">{questionType(question.type)}</Badge>
-                      <b>{question.weight} poin</b>
-                    </div>
-                    <p className="mb-0 mt-2 text-[11px] leading-[1.55]">
-                      {question.prompt}
-                    </p>
-                  </div>
-                </article>
-              ))}
-            </div>
-            ) : (
-              <EmptyState
-                description="Belum ada soal yang ditambahkan ke tugas ini."
-                title="Daftar soal kosong"
-              />
-            )}
+            <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">DAFTAR SOAL {status === 'draft' ? '' : '· TERKUNCI'}</span>
+            <h2 className="mb-3 mt-1 font-heading text-[18px]">{assignment.questions.length} soal · Total {assignment.questions.reduce((total, question) => total + question.weight, 0)} poin</h2>
+            {assignment.questions.length ? <div>{assignment.questions.map((question) => <article className="flex items-start gap-[14px] border-t border-line py-4 last:pb-0" key={question.id}><span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] bg-[#f0f4f2] font-heading text-[11px] font-extrabold">{question.order_no}</span><div className="flex-1"><div className="flex items-center justify-between gap-[10px] text-[11px] text-muted"><Badge tone="blue">{questionType(question.type)}</Badge><b>{question.weight} poin</b></div><p className="mb-0 mt-2 text-[11px] leading-[1.55]">{question.prompt}</p></div></article>)}</div> : <EmptyState description="Belum ada soal yang ditambahkan ke tugas ini." title="Daftar soal kosong" />}
           </ContentCard>
         </main>
-
         <aside className="flex h-max flex-col gap-2 rounded-[11px] border border-line bg-surface p-[23px]">
-          <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
-            AKSI TUGAS
-          </span>
-          <Button
-            className="w-full"
-            onClick={() => go(paths.teacher.monitoring(assignment.id))}
-          >
-            Buka Monitoring
-          </Button>
-          <Button
-            className="w-full"
-            onClick={() => go(paths.teacher.edit(assignment.id))}
-            variant="secondary"
-          >
-            Edit
-          </Button>
-          <Button
-            className="w-full"
-            onClick={() => setModal('deadline')}
-            variant="secondary"
-          >
-            Perpanjang deadline
-          </Button>
-          <Button
-            className="w-full"
-            onClick={() => setModal('close')}
-            variant="danger"
-          >
-            Tutup tugas sekarang
-          </Button>
-          <p className="text-[8px] leading-[1.5] text-muted">
-            Soal dan bobot terkunci karena siswa sudah mulai mengerjakan.
-          </p>
+          <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">AKSI TUGAS</span>
+          <Button className="w-full" onClick={() => go(paths.teacher.monitoring(assignment.id))} variant="secondary">Buka Monitoring</Button>
+          {status === 'draft' ? <>
+            <Button className="w-full" onClick={() => go(paths.teacher.edit(assignment.id))} variant="secondary">Edit draf</Button>
+            <Button className="w-full" onClick={() => setAction('publish')}>Terbitkan tugas</Button>
+            <Button className="w-full" onClick={() => setAction('delete')} variant="danger">Hapus draf</Button>
+          </> : null}
+          {status === 'published' ? <Button className="w-full" onClick={() => setAction('close')} variant="danger">Tutup tugas</Button> : null}
+          {status === 'closed' ? <p className="text-[9px] leading-[1.5] text-muted">Tugas ini sudah ditutup. Status dan isi tugas hanya dapat dilihat.</p> : null}
+          {status === 'published' ? <p className="text-[8px] leading-[1.5] text-muted">Soal dan bobot terkunci setelah tugas diterbitkan.</p> : null}
         </aside>
       </div>
-
-      {modal && (
-        <Modal>
-          <div className="mb-4 flex h-[42px] w-[42px] items-center justify-center rounded-[9px] bg-brand-soft text-brand">
-            <Icon name="clock" />
-          </div>
-          <h2 className="mb-[6px] mt-0 font-heading text-[22px]">
-            {modal === 'deadline' ? 'Perpanjang deadline' : 'Tutup tugas sekarang?'}
-          </h2>
-          {modal === 'deadline' ? (
-            <label className="block text-[10px] font-bold">
-              Deadline baru
-              <input
-                className="mt-[6px] block w-full rounded-lg border border-line p-[11px]"
-                defaultValue="2026-05-21T23:59"
-                type="datetime-local"
-              />
-            </label>
-          ) : (
-            <p className="text-[11px] text-muted">
-              Siswa tidak dapat mulai mengerjakan setelah tugas ditutup.
-            </p>
-          )}
-          <div className="mt-5 flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setModal(null)}>
-              Batal
-            </Button>
-            <Button
-              onClick={() => {
-                setToast(
-                  modal === 'deadline'
-                    ? 'Deadline berhasil diperpanjang.'
-                    : 'Tugas berhasil ditutup.',
-                )
-                setModal(null)
-              }}
-              variant={modal === 'close' ? 'danger' : 'primary'}
-            >
-              {modal === 'deadline' ? 'Simpan deadline' : 'Tutup tugas'}
-            </Button>
-          </div>
-        </Modal>
-      )}
-
-      {toast && (
-        <div className="fixed bottom-[22px] left-1/2 z-[100] flex w-max max-w-[calc(100%-28px)] -translate-x-1/2 items-center gap-[9px] rounded-[9px] bg-dark px-[17px] py-[13px] text-[10px] text-white shadow-panel">
-          <Icon name="check" size={17} />
-          {toast}
-        </div>
-      )}
+      {action ? <ConfirmAction action={action} onClose={() => setAction(null)} onDone={finishAction} task={assignment} /> : null}
     </Page>
   )
 }
