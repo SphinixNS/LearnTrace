@@ -1,7 +1,9 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,12 +15,12 @@ import (
 
 // Mock StudentRepository untuk testing
 type mockStudentRepository struct {
-	findStudentByUserIDFunc               func(userID int64) (*model.Student, int64, error)
-	getDashboardCountsFunc                func(studentID int64) (*repository.DashboardCounts, error)
-	getNearestDeadlinesFunc               func(studentID int64, limit int) ([]repository.NearestDeadlineItem, error)
-	listAssignmentsFunc                   func(studentID int64, statusFilter *string, subjectIDFilter *int64, page, limit int) ([]repository.StudentAssignmentItem, int64, error)
-	findAssignmentDetailForStudentFunc    func(assignmentID, studentID int64) (*repository.StudentAssignmentDetail, error)
-	checkAssignmentAccessibilityFunc      func(assignmentID, studentID int64) (bool, error)
+	findStudentByUserIDFunc            func(userID int64) (*model.Student, int64, error)
+	getDashboardCountsFunc             func(studentID int64) (*repository.DashboardCounts, error)
+	getNearestDeadlinesFunc            func(studentID int64, limit int) ([]repository.NearestDeadlineItem, error)
+	listAssignmentsFunc                func(studentID int64, statusFilter *string, subjectIDFilter *int64, page, limit int) ([]repository.StudentAssignmentItem, int64, error)
+	findAssignmentDetailForStudentFunc func(assignmentID, studentID int64) (*repository.StudentAssignmentDetail, error)
+	getAssignmentAccessFunc            func(assignmentID int64) (*repository.AssignmentAccess, error)
 }
 
 func (m *mockStudentRepository) FindStudentByUserID(userID int64) (*model.Student, int64, error) {
@@ -56,11 +58,11 @@ func (m *mockStudentRepository) FindAssignmentDetailForStudent(assignmentID, stu
 	return &repository.StudentAssignmentDetail{}, nil
 }
 
-func (m *mockStudentRepository) CheckAssignmentAccessibility(assignmentID, studentID int64) (bool, error) {
-	if m.checkAssignmentAccessibilityFunc != nil {
-		return m.checkAssignmentAccessibilityFunc(assignmentID, studentID)
+func (m *mockStudentRepository) GetAssignmentAccess(assignmentID int64) (*repository.AssignmentAccess, error) {
+	if m.getAssignmentAccessFunc != nil {
+		return m.getAssignmentAccessFunc(assignmentID)
 	}
-	return true, nil
+	return &repository.AssignmentAccess{Status: "published", ClassID: 1}, nil
 }
 
 func TestGetDashboard_Success(t *testing.T) {
@@ -160,9 +162,6 @@ func TestGetAssignmentDetail_Success(t *testing.T) {
 		findStudentByUserIDFunc: func(userID int64) (*model.Student, int64, error) {
 			return &model.Student{ID: 1}, 1, nil
 		},
-		checkAssignmentAccessibilityFunc: func(assignmentID, studentID int64) (bool, error) {
-			return true, nil
-		},
 		findAssignmentDetailForStudentFunc: func(assignmentID, studentID int64) (*repository.StudentAssignmentDetail, error) {
 			return &repository.StudentAssignmentDetail{
 				ID:               1,
@@ -198,8 +197,8 @@ func TestGetAssignmentDetail_NotAccessible(t *testing.T) {
 		findStudentByUserIDFunc: func(userID int64) (*model.Student, int64, error) {
 			return &model.Student{ID: 1}, 1, nil
 		},
-		checkAssignmentAccessibilityFunc: func(assignmentID, studentID int64) (bool, error) {
-			return false, nil
+		getAssignmentAccessFunc: func(assignmentID int64) (*repository.AssignmentAccess, error) {
+			return &repository.AssignmentAccess{Status: "published", ClassID: 2}, nil
 		},
 	}
 
@@ -216,14 +215,26 @@ func TestGetAssignmentDetail_DraftNotAvailable(t *testing.T) {
 		findStudentByUserIDFunc: func(userID int64) (*model.Student, int64, error) {
 			return &model.Student{ID: 1}, 1, nil
 		},
-		checkAssignmentAccessibilityFunc: func(assignmentID, studentID int64) (bool, error) {
-			return true, nil
+		getAssignmentAccessFunc: func(assignmentID int64) (*repository.AssignmentAccess, error) {
+			return &repository.AssignmentAccess{Status: "draft", ClassID: 1}, nil
 		},
-		findAssignmentDetailForStudentFunc: func(assignmentID, studentID int64) (*repository.StudentAssignmentDetail, error) {
-			return &repository.StudentAssignmentDetail{
-				ID:     1,
-				Status: "draft",
-			}, nil
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.GetAssignmentDetail(1, 1)
+
+	if !errors.Is(err, ErrAssignmentNotAvailable) {
+		t.Errorf("Expected ErrAssignmentNotAvailable, got %v", err)
+	}
+}
+
+func TestGetAssignmentDetail_ClosedNotAvailable(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDFunc: func(userID int64) (*model.Student, int64, error) {
+			return &model.Student{ID: 1}, 1, nil
+		},
+		getAssignmentAccessFunc: func(assignmentID int64) (*repository.AssignmentAccess, error) {
+			return &repository.AssignmentAccess{Status: "closed", ClassID: 1}, nil
 		},
 	}
 
@@ -240,9 +251,6 @@ func TestGetAssignmentDetail_QuestionsDoNotContainAnswerKey(t *testing.T) {
 	mockRepo := &mockStudentRepository{
 		findStudentByUserIDFunc: func(userID int64) (*model.Student, int64, error) {
 			return &model.Student{ID: 1}, 1, nil
-		},
-		checkAssignmentAccessibilityFunc: func(assignmentID, studentID int64) (bool, error) {
-			return true, nil
 		},
 		findAssignmentDetailForStudentFunc: func(assignmentID, studentID int64) (*repository.StudentAssignmentDetail, error) {
 			return &repository.StudentAssignmentDetail{
@@ -263,11 +271,44 @@ func TestGetAssignmentDetail_QuestionsDoNotContainAnswerKey(t *testing.T) {
 		t.Fatalf("Expected no error, got %v", err)
 	}
 
-	// Pastikan DTO tidak memuat answer_key
-	for _, q := range result.Questions {
-		// StudentQuestionResponse tidak punya field AnswerKey, jadi kita cek strukturnya benar
-		if q.ID != 1 || q.OrderNo != 1 || q.Type != "short" {
-			t.Error("Question structure mismatch")
-		}
+	payload, err := json.Marshal(result)
+	if err != nil {
+		t.Fatalf("Failed to marshal response: %v", err)
+	}
+	if strings.Contains(string(payload), "jawaban rahasia") || strings.Contains(string(payload), "answer_key") {
+		t.Fatalf("Answer key leaked in response: %s", payload)
+	}
+}
+
+func TestGetAssignmentDetail_AssignmentNotFound(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDFunc: func(userID int64) (*model.Student, int64, error) {
+			return &model.Student{ID: 1}, 1, nil
+		},
+		getAssignmentAccessFunc: func(assignmentID int64) (*repository.AssignmentAccess, error) {
+			return nil, gorm.ErrRecordNotFound
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.GetAssignmentDetail(1, 99)
+
+	if !errors.Is(err, ErrAssignmentNotFound) {
+		t.Errorf("Expected ErrAssignmentNotFound, got %v", err)
+	}
+}
+
+func TestGetDashboard_StudentHasNoClass(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDFunc: func(userID int64) (*model.Student, int64, error) {
+			return &model.Student{ID: 1}, 0, repository.ErrStudentHasNoClass
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.GetDashboard(1)
+
+	if !errors.Is(err, ErrStudentHasNoClass) {
+		t.Errorf("Expected ErrStudentHasNoClass, got %v", err)
 	}
 }

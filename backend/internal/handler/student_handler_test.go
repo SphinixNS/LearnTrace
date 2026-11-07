@@ -45,17 +45,17 @@ func (m *mockStudentService) GetAssignmentDetail(userID, assignmentID int64) (*d
 func setupStudentTestRouter(handler *StudentHandler) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	
+
 	// Mock middleware untuk set user_id
 	r.Use(func(c *gin.Context) {
 		c.Set("user_id", int64(1))
 		c.Next()
 	})
-	
+
 	r.GET("/dashboard", handler.GetDashboard)
 	r.GET("/assignments", handler.ListAssignments)
 	r.GET("/assignments/:id", handler.GetAssignmentDetail)
-	
+
 	return r
 }
 
@@ -119,7 +119,7 @@ func TestStudentHandler_GetDashboard_StudentNotFound(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
 		t.Fatalf("Failed to unmarshal: %v, body: %s", err, w.Body.String())
 	}
-	
+
 	if response["error"] != "STUDENT_NOT_FOUND" {
 		t.Errorf("Expected error STUDENT_NOT_FOUND, got %v", response["error"])
 	}
@@ -161,10 +161,10 @@ func TestStudentHandler_ListAssignments_Success(t *testing.T) {
 
 	var response map[string]interface{}
 	json.Unmarshal(w.Body.Bytes(), &response)
-	
+
 	data := response["data"].(map[string]interface{})
 	items := data["items"].([]interface{})
-	
+
 	if len(items) != 1 {
 		t.Errorf("Expected 1 item, got %d", len(items))
 	}
@@ -220,12 +220,12 @@ func TestStudentHandler_GetAssignmentDetail_Success(t *testing.T) {
 
 	var response map[string]interface{}
 	json.Unmarshal(w.Body.Bytes(), &response)
-	
+
 	data := response["data"].(map[string]interface{})
 	if data["title"] != "Tugas Test" {
 		t.Errorf("Expected title 'Tugas Test', got %v", data["title"])
 	}
-	
+
 	questions := data["questions"].([]interface{})
 	if len(questions) != 1 {
 		t.Errorf("Expected 1 question, got %d", len(questions))
@@ -271,9 +271,35 @@ func TestStudentHandler_GetAssignmentDetail_NotAccessible(t *testing.T) {
 
 	var response map[string]interface{}
 	json.Unmarshal(w.Body.Bytes(), &response)
-	
+
 	if response["error"] != "FORBIDDEN" {
 		t.Errorf("Expected error FORBIDDEN, got %v", response["error"])
+	}
+}
+
+func TestStudentHandler_GetAssignmentDetail_NotAvailable(t *testing.T) {
+	mockSvc := &mockStudentService{
+		getAssignmentDetailFunc: func(userID, assignmentID int64) (*dto.StudentAssignmentDetailResponse, error) {
+			return nil, service.ErrAssignmentNotAvailable
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/assignments/1", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusForbidden {
+		t.Errorf("Expected status 403, got %d", w.Code)
+	}
+
+	var response map[string]interface{}
+	json.Unmarshal(w.Body.Bytes(), &response)
+
+	if response["error"] != "ASSIGNMENT_NOT_AVAILABLE" {
+		t.Errorf("Expected error ASSIGNMENT_NOT_AVAILABLE, got %v", response["error"])
 	}
 }
 

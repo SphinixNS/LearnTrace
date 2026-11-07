@@ -90,6 +90,7 @@ type TeacherClassDetail struct {
 	Students    []TeacherClassStudent
 	Assignments []TeacherClassAssignment
 }
+
 // AssignmentListItem adalah satu baris daftar tugas guru.
 type AssignmentListItem struct {
 	ID              int64
@@ -107,6 +108,7 @@ type AssignmentListItem struct {
 // AssignmentDetail adalah detail tugas lengkap dengan soal dan submissions.
 type AssignmentDetail struct {
 	Assignment  model.Assignment
+	ClassID     int64
 	ClassName   string
 	SubjectName string
 	Questions   []model.Question
@@ -122,7 +124,6 @@ type SubmissionBrief struct {
 	TotalScore  *float64
 }
 
-
 // TeacherRepository menyediakan data BE-07 dan BE-08: dashboard, kelas, dan tugas guru.
 //
 // Semua metode menerima ID profil Teacher (bukan ID akun User), kecuali
@@ -136,7 +137,9 @@ type TeacherRepository interface {
 	ListAssignments(teacherID int64, statusFilter *string, classIDFilter *int64, page, limit int) ([]AssignmentListItem, int64, error)
 	FindAssignmentByID(assignmentID int64) (*AssignmentDetail, error)
 	CheckAssignmentOwnership(assignmentID, teacherID int64) (bool, error)
-	CheckClassSubjectTeacher(classSubjectID, teacherID int64) (bool, error)
+	// FindClassSubjectIDForTeacher memetakan Class.id ke ClassSubject.id yang
+	// diajar guru. ErrTeacherNotInClass dikembalikan jika tidak ada pasangan.
+	FindClassSubjectIDForTeacher(classID, teacherID int64) (int64, error)
 	CreateAssignment(assignment *model.Assignment, questions []model.Question) error
 	UpdateAssignment(assignment *model.Assignment, questions []model.Question) error
 	DeleteAssignment(assignmentID int64) error
@@ -392,12 +395,13 @@ func (r *gormTeacherRepository) FindAssignmentByID(assignmentID int64) (*Assignm
 
 	// Ambil nama kelas dan mapel
 	var classSubject struct {
+		ClassID     int64
 		ClassName   string
 		SubjectName string
 	}
 	err = r.db.
 		Table("`ClassSubject` AS cs").
-		Select("c.name AS class_name, s.name AS subject_name").
+		Select("cs.class_id, c.name AS class_name, s.name AS subject_name").
 		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
 		Joins("JOIN `Subject` AS s ON s.id = cs.subject_id").
 		Where("cs.id = ?", assignment.ClassSubjectID).
@@ -421,6 +425,7 @@ func (r *gormTeacherRepository) FindAssignmentByID(assignmentID int64) (*Assignm
 
 	return &AssignmentDetail{
 		Assignment:  assignment,
+		ClassID:     classSubject.ClassID,
 		ClassName:   classSubject.ClassName,
 		SubjectName: classSubject.SubjectName,
 		Questions:   assignment.Questions,
@@ -439,14 +444,21 @@ func (r *gormTeacherRepository) CheckAssignmentOwnership(assignmentID, teacherID
 	return count > 0, err
 }
 
-// CheckClassSubjectTeacher memeriksa apakah guru mengajar ClassSubject tersebut.
-func (r *gormTeacherRepository) CheckClassSubjectTeacher(classSubjectID, teacherID int64) (bool, error) {
-	var count int64
+// FindClassSubjectIDForTeacher memetakan ID kelas ke ID ClassSubject yang diajar
+// guru. Satu guru hanya memegang satu mapel, sehingga hasilnya tunggal.
+func (r *gormTeacherRepository) FindClassSubjectIDForTeacher(classID, teacherID int64) (int64, error) {
+	var classSubject model.ClassSubject
 	err := r.db.
-		Model(&model.ClassSubject{}).
-		Where("id = ? AND teacher_id = ?", classSubjectID, teacherID).
-		Count(&count).Error
-	return count > 0, err
+		Select("id").
+		Where("class_id = ? AND teacher_id = ?", classID, teacherID).
+		First(&classSubject).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return 0, ErrTeacherNotInClass
+		}
+		return 0, err
+	}
+	return classSubject.ID, nil
 }
 
 // CreateAssignment membuat tugas baru beserta soal-soalnya dalam satu transaksi.
@@ -472,8 +484,10 @@ func (r *gormTeacherRepository) CreateAssignment(assignment *model.Assignment, q
 // UpdateAssignment mengupdate tugas dan mengganti semua soalnya dalam satu transaksi.
 func (r *gormTeacherRepository) UpdateAssignment(assignment *model.Assignment, questions []model.Question) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
-		// Update assignment
-		if err := tx.Save(assignment).Error; err != nil {
+		// Update assignment tanpa menyentuh asosiasi (Questions/Submissions).
+		if err := tx.Model(assignment).
+			Select("class_subject_id", "title", "instructions", "due_at", "time_limit_minutes", "paste_high", "paste_medium").
+			Updates(assignment).Error; err != nil {
 			return err
 		}
 

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"backend/internal/dto"
 	"backend/internal/model"
 	"backend/internal/repository"
 	"backend/internal/service"
@@ -28,6 +29,22 @@ type mockTeacherRepository struct {
 	detailErr       error
 	detailTeacherID int64
 	detailClassID   int64
+
+	assignmentDetail    *repository.AssignmentDetail
+	assignmentErr       error
+	ownerResult         bool
+	ownerErr            error
+	classSubjectID      int64
+	classSubjectErr     error
+	hasSubmissions      bool
+	hasSubmissionsErr   error
+	createdAssignment   *model.Assignment
+	createdQuestions    []model.Question
+	updatedAssignment   *model.Assignment
+	deletedAssignment   int64
+	publishedAssignment int64
+	closedAssignment    int64
+	questionCount       int
 }
 
 func (m *mockTeacherRepository) FindTeacherByUserID(userID int64) (*model.Teacher, error) {
@@ -53,37 +70,57 @@ func (m *mockTeacherRepository) GetDashboard(teacherID int64, now time.Time) (*r
 	return &repository.TeacherDashboardSnapshot{}, nil
 }
 
-// BE-08 stubs - just return nil/false to satisfy interface
+// BE-08/09 behaviors are configurable through the fields above.
 func (m *mockTeacherRepository) ListAssignments(teacherID int64, statusFilter *string, classIDFilter *int64, page, limit int) ([]repository.AssignmentListItem, int64, error) {
 	return []repository.AssignmentListItem{}, 0, nil
 }
 
 func (m *mockTeacherRepository) FindAssignmentByID(assignmentID int64) (*repository.AssignmentDetail, error) {
-	return nil, nil
+	if m.assignmentErr != nil {
+		return nil, m.assignmentErr
+	}
+	if m.assignmentDetail != nil {
+		return m.assignmentDetail, nil
+	}
+	return nil, repository.ErrAssignmentNotFound
 }
 
 func (m *mockTeacherRepository) CheckAssignmentOwnership(assignmentID, teacherID int64) (bool, error) {
-	return false, nil
+	return m.ownerResult, m.ownerErr
 }
 
-func (m *mockTeacherRepository) CheckClassSubjectTeacher(classSubjectID, teacherID int64) (bool, error) {
-	return false, nil
+func (m *mockTeacherRepository) FindClassSubjectIDForTeacher(classID, teacherID int64) (int64, error) {
+	if m.classSubjectErr != nil {
+		return 0, m.classSubjectErr
+	}
+	if m.classSubjectID != 0 {
+		return m.classSubjectID, nil
+	}
+	return 99, nil
 }
 
 func (m *mockTeacherRepository) CreateAssignment(assignment *model.Assignment, questions []model.Question) error {
+	if assignment.ID == 0 {
+		assignment.ID = 1
+	}
+	m.createdAssignment = assignment
+	m.createdQuestions = questions
 	return nil
 }
 
 func (m *mockTeacherRepository) UpdateAssignment(assignment *model.Assignment, questions []model.Question) error {
+	m.updatedAssignment = assignment
+	m.createdQuestions = questions
 	return nil
 }
 
 func (m *mockTeacherRepository) DeleteAssignment(assignmentID int64) error {
+	m.deletedAssignment = assignmentID
 	return nil
 }
 
 func (m *mockTeacherRepository) HasSubmissions(assignmentID int64) (bool, error) {
-	return false, nil
+	return m.hasSubmissions, m.hasSubmissionsErr
 }
 
 func (m *mockTeacherRepository) GetAssignmentDefaults() (pasteHigh, pasteMedium float64, timeLimitMinutes *int) {
@@ -91,14 +128,19 @@ func (m *mockTeacherRepository) GetAssignmentDefaults() (pasteHigh, pasteMedium 
 }
 
 func (m *mockTeacherRepository) PublishAssignment(assignmentID int64, publishedAt time.Time) error {
+	m.publishedAssignment = assignmentID
 	return nil
 }
 
 func (m *mockTeacherRepository) CloseAssignment(assignmentID int64) error {
+	m.closedAssignment = assignmentID
 	return nil
 }
 
 func (m *mockTeacherRepository) CountQuestions(assignmentID int64) (int, error) {
+	if m.questionCount != 0 {
+		return m.questionCount, nil
+	}
 	return 1, nil
 }
 
@@ -351,5 +393,192 @@ func TestTeacherService_GetClassDetail_ProfileNotFound(t *testing.T) {
 	_, err := svc.GetClassDetail(11, 3)
 	if !errors.Is(err, service.ErrTeacherProfileNotFound) {
 		t.Fatalf("Ekspektasi ErrTeacherProfileNotFound, didapat: %v", err)
+	}
+}
+
+func validCreateRequest() *dto.CreateAssignmentRequest {
+	return &dto.CreateAssignmentRequest{
+		ClassID:     3,
+		Title:       "Kuis Aljabar",
+		DueAt:       time.Now().Add(24 * time.Hour),
+		PasteHigh:   70,
+		PasteMedium: 30,
+		Questions: []dto.QuestionRequest{
+			{OrderNo: 1, Type: "essay", Prompt: "Jelaskan array.", Weight: 50},
+			{OrderNo: 2, Type: "short", Prompt: "Kompleksitas binary search?", Weight: 50, AnswerKey: strPtr("O(log n)")},
+		},
+	}
+}
+
+func strPtr(value string) *string { return &value }
+
+func assignmentDetailWith(status string, questions ...model.Question) *repository.AssignmentDetail {
+	return &repository.AssignmentDetail{
+		Assignment: model.Assignment{
+			ID:     1,
+			Status: status,
+			DueAt:  time.Now().Add(24 * time.Hour),
+		},
+		ClassID:   3,
+		ClassName: "XI RPL 1",
+		Questions: questions,
+	}
+}
+
+func TestTeacherService_CreateAssignment_MapsClassIDToClassSubjectID(t *testing.T) {
+	repo := &mockTeacherRepository{
+		classSubjectID:   55,
+		ownerResult:      true,
+		assignmentDetail: assignmentDetailWith("draft", model.Question{ID: 1, OrderNo: 1, Type: "essay", Weight: 100}),
+	}
+	svc := service.NewTeacherService(repo)
+
+	result, err := svc.CreateAssignment(11, validCreateRequest())
+	if err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+	if repo.createdAssignment == nil {
+		t.Fatal("Tugas tidak dikirim ke repository")
+	}
+	if repo.createdAssignment.ClassSubjectID != 55 {
+		t.Errorf("Ekspektasi ClassSubjectID 55, didapat %d", repo.createdAssignment.ClassSubjectID)
+	}
+	if repo.createdAssignment.Status != "draft" {
+		t.Errorf("Ekspektasi status draft, didapat %q", repo.createdAssignment.Status)
+	}
+	if result.ClassID != 3 {
+		t.Errorf("Ekspektasi response class_id 3, didapat %d", result.ClassID)
+	}
+}
+
+func TestTeacherService_CreateAssignment_ClassNotTaught(t *testing.T) {
+	repo := &mockTeacherRepository{classSubjectErr: repository.ErrTeacherNotInClass}
+	svc := service.NewTeacherService(repo)
+
+	_, err := svc.CreateAssignment(11, validCreateRequest())
+	if !errors.Is(err, service.ErrClassNotTaughtByYou) {
+		t.Fatalf("Ekspektasi ErrClassNotTaughtByYou, didapat: %v", err)
+	}
+}
+
+func TestTeacherService_CreateAssignment_RejectsOutOfOrderQuestions(t *testing.T) {
+	repo := &mockTeacherRepository{classSubjectID: 55}
+	svc := service.NewTeacherService(repo)
+
+	req := validCreateRequest()
+	req.Questions = []dto.QuestionRequest{
+		{OrderNo: 2, Type: "essay", Prompt: "Kedua", Weight: 50},
+		{OrderNo: 1, Type: "essay", Prompt: "Pertama", Weight: 50},
+	}
+
+	_, err := svc.CreateAssignment(11, req)
+	if !errors.Is(err, service.ErrOrderNoNotSequential) {
+		t.Fatalf("Ekspektasi ErrOrderNoNotSequential, didapat: %v", err)
+	}
+}
+
+func TestTeacherService_UpdateAssignment_RejectsPublished(t *testing.T) {
+	repo := &mockTeacherRepository{
+		ownerResult:      true,
+		assignmentDetail: assignmentDetailWith("published"),
+	}
+	svc := service.NewTeacherService(repo)
+
+	req := &dto.UpdateAssignmentRequest{
+		ClassID:     3,
+		Title:       "Diubah",
+		DueAt:       time.Now().Add(24 * time.Hour),
+		PasteHigh:   70,
+		PasteMedium: 30,
+		Questions:   []dto.QuestionRequest{{OrderNo: 1, Type: "essay", Prompt: "Soal", Weight: 100}},
+	}
+
+	_, err := svc.UpdateAssignment(11, 1, req)
+	if !errors.Is(err, service.ErrAssignmentNotEditable) {
+		t.Fatalf("Ekspektasi ErrAssignmentNotEditable, didapat: %v", err)
+	}
+	if repo.updatedAssignment != nil {
+		t.Error("Tugas terbit tidak boleh dikirim ke repository untuk diubah")
+	}
+}
+
+func TestTeacherService_DeleteAssignment_RejectsPublished(t *testing.T) {
+	repo := &mockTeacherRepository{
+		ownerResult:      true,
+		assignmentDetail: assignmentDetailWith("published"),
+	}
+	svc := service.NewTeacherService(repo)
+
+	if err := svc.DeleteAssignment(11, 1); !errors.Is(err, service.ErrAssignmentNotEditable) {
+		t.Fatalf("Ekspektasi ErrAssignmentNotEditable, didapat: %v", err)
+	}
+	if repo.deletedAssignment != 0 {
+		t.Error("Tugas terbit tidak boleh dihapus")
+	}
+}
+
+func TestTeacherService_DeleteAssignment_DraftIsDeleted(t *testing.T) {
+	repo := &mockTeacherRepository{
+		ownerResult:      true,
+		assignmentDetail: assignmentDetailWith("draft"),
+	}
+	svc := service.NewTeacherService(repo)
+
+	if err := svc.DeleteAssignment(11, 1); err != nil {
+		t.Fatalf("Tidak mengharapkan error, didapat: %v", err)
+	}
+	if repo.deletedAssignment != 1 {
+		t.Errorf("Ekspektasi tugas 1 dihapus, didapat %d", repo.deletedAssignment)
+	}
+}
+
+func TestTeacherService_GetAssignmentDetail_NotFound(t *testing.T) {
+	svc := service.NewTeacherService(&mockTeacherRepository{assignmentErr: repository.ErrAssignmentNotFound})
+
+	_, err := svc.GetAssignmentDetail(11, 1)
+	if !errors.Is(err, service.ErrAssignmentNotFound) {
+		t.Fatalf("Ekspektasi ErrAssignmentNotFound, didapat: %v", err)
+	}
+}
+
+func TestTeacherService_GetAssignmentDetail_NotOwner(t *testing.T) {
+	svc := service.NewTeacherService(&mockTeacherRepository{
+		assignmentDetail: assignmentDetailWith("draft"),
+		ownerResult:      false,
+	})
+
+	_, err := svc.GetAssignmentDetail(11, 1)
+	if !errors.Is(err, service.ErrAssignmentForbidden) {
+		t.Fatalf("Ekspektasi ErrAssignmentForbidden, didapat: %v", err)
+	}
+}
+
+func TestTeacherService_PublishAssignment_RevalidatesQuestions(t *testing.T) {
+	repo := &mockTeacherRepository{
+		ownerResult:      true,
+		questionCount:    1,
+		assignmentDetail: assignmentDetailWith("draft", model.Question{ID: 1, OrderNo: 1, Type: "code", Prompt: "Tulis kode", Weight: 100}),
+	}
+	svc := service.NewTeacherService(repo)
+
+	_, err := svc.PublishAssignment(11, 1)
+	if !errors.Is(err, service.ErrAssignmentNotPublishable) {
+		t.Fatalf("Ekspektasi ErrAssignmentNotPublishable, didapat: %v", err)
+	}
+	if repo.publishedAssignment != 0 {
+		t.Error("Tugas tidak valid tidak boleh diterbitkan")
+	}
+}
+
+func TestTeacherService_PublishAssignment_AlreadyPublished(t *testing.T) {
+	repo := &mockTeacherRepository{
+		ownerResult:      true,
+		assignmentDetail: assignmentDetailWith("published"),
+	}
+	svc := service.NewTeacherService(repo)
+
+	_, err := svc.PublishAssignment(11, 1)
+	if !errors.Is(err, service.ErrAssignmentAlreadyPublished) {
+		t.Fatalf("Ekspektasi ErrAssignmentAlreadyPublished, didapat: %v", err)
 	}
 }
