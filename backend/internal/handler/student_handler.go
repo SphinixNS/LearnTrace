@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"backend/internal/dto"
 	"backend/internal/middleware"
 	"backend/internal/response"
 	"backend/internal/service"
@@ -98,34 +97,6 @@ func (h *StudentHandler) GetAssignmentDetail(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Detail tugas berhasil diambil", detail)
 }
 
-// StartAssignment menangani POST /api/v1/student/assignments/:id/start.
-func (h *StudentHandler) StartAssignment(c *gin.Context) {
-	userID, ok := currentStudentUserID(c)
-	if !ok {
-		return
-	}
-
-	assignmentID, err := strconv.ParseInt(c.Param("id"), 10, 64)
-	if err != nil {
-		response.Error(c, http.StatusBadRequest, "ID tugas tidak valid", "VALIDATION_ERROR")
-		return
-	}
-
-	var request dto.StartAssignmentRequest
-	if err := c.ShouldBindJSON(&request); err != nil {
-		response.Error(c, http.StatusBadRequest, "Body permintaan tidak valid", "VALIDATION_ERROR")
-		return
-	}
-
-	result, err := h.service.StartAssignment(userID, assignmentID, request.Consent)
-	if err != nil {
-		writeStudentError(c, err)
-		return
-	}
-
-	response.Success(c, http.StatusOK, "Pengerjaan tugas berhasil dimulai", result)
-}
-
 // currentStudentUserID mengambil ID akun dari token. Middleware sudah memastikan
 // peran siswa, jadi kegagalan di sini berarti sesi tidak valid.
 func currentStudentUserID(c *gin.Context) (int64, bool) {
@@ -153,14 +124,6 @@ func writeStudentError(c *gin.Context, err error) {
 		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
 	case errors.Is(err, service.ErrAssignmentNotAvailable):
 		response.Error(c, http.StatusForbidden, err.Error(), "ASSIGNMENT_NOT_AVAILABLE")
-	case errors.Is(err, service.ErrConsentRequired):
-		response.Error(c, http.StatusBadRequest, err.Error(), "CONSENT_REQUIRED")
-	case errors.Is(err, service.ErrDeadlinePassed):
-		response.Error(c, http.StatusBadRequest, err.Error(), "DEADLINE_PASSED")
-	case errors.Is(err, service.ErrAlreadySubmitted):
-		response.Error(c, http.StatusConflict, err.Error(), "ALREADY_SUBMITTED")
-	case errors.Is(err, service.ErrSubmissionNotFound):
-		response.Error(c, http.StatusNotFound, err.Error(), "SUBMISSION_NOT_FOUND")
 	default:
 		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal", "INTERNAL_SERVER_ERROR")
 	}
