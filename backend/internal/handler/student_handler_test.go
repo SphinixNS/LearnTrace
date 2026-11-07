@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -20,7 +19,6 @@ type mockStudentService struct {
 	getDashboardFunc        func(userID int64) (*dto.StudentDashboardResponse, error)
 	listAssignmentsFunc     func(userID int64, statusFilter *string, subjectIDFilter *int64, page, limit int) (*dto.StudentAssignmentListResponse, error)
 	getAssignmentDetailFunc func(userID, assignmentID int64) (*dto.StudentAssignmentDetailResponse, error)
-	startAssignmentFunc     func(userID, assignmentID int64, consent bool) (*dto.StartAssignmentResponse, error)
 }
 
 func (m *mockStudentService) GetDashboard(userID int64) (*dto.StudentDashboardResponse, error) {
@@ -44,13 +42,6 @@ func (m *mockStudentService) GetAssignmentDetail(userID, assignmentID int64) (*d
 	return &dto.StudentAssignmentDetailResponse{}, nil
 }
 
-func (m *mockStudentService) StartAssignment(userID, assignmentID int64, consent bool) (*dto.StartAssignmentResponse, error) {
-	if m.startAssignmentFunc != nil {
-		return m.startAssignmentFunc(userID, assignmentID, consent)
-	}
-	return &dto.StartAssignmentResponse{}, nil
-}
-
 func setupStudentTestRouter(handler *StudentHandler) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -64,7 +55,6 @@ func setupStudentTestRouter(handler *StudentHandler) *gin.Engine {
 	r.GET("/dashboard", handler.GetDashboard)
 	r.GET("/assignments", handler.ListAssignments)
 	r.GET("/assignments/:id", handler.GetAssignmentDetail)
-	r.POST("/assignments/:id/start", handler.StartAssignment)
 
 	return r
 }
@@ -343,146 +333,5 @@ func TestStudentHandler_GetAssignmentDetail_InternalError(t *testing.T) {
 
 	if w.Code != http.StatusInternalServerError {
 		t.Errorf("Expected status 500, got %d", w.Code)
-	}
-}
-
-func TestStudentHandler_StartAssignment_Success(t *testing.T) {
-	startedAt := time.Now()
-	expiresAt := startedAt.Add(2 * time.Hour)
-	gotConsent := false
-
-	mockSvc := &mockStudentService{
-		startAssignmentFunc: func(userID, assignmentID int64, consent bool) (*dto.StartAssignmentResponse, error) {
-			gotConsent = consent
-			return &dto.StartAssignmentResponse{
-				SubmissionID:     12,
-				Status:           "in_progress",
-				StartedAt:        startedAt,
-				ExpiresAt:        expiresAt,
-				RemainingSeconds: 7200,
-				Questions: []dto.StudentStartedQuestion{
-					{QuestionID: 1, AnswerID: 2, Type: "essay", Prompt: "Soal 1", Weight: 100},
-				},
-			}, nil
-		},
-	}
-
-	handler := NewStudentHandler(mockSvc)
-	router := setupStudentTestRouter(handler)
-
-	req := httptest.NewRequest(http.MethodPost, "/assignments/3/start", strings.NewReader(`{"consent":true}`))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("Expected status 200, got %d, body: %s", w.Code, w.Body.String())
-	}
-	if !gotConsent {
-		t.Error("Expected consent true to be passed to the service")
-	}
-
-	var response map[string]interface{}
-	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
-		t.Fatalf("Failed to unmarshal: %v, body: %s", err, w.Body.String())
-	}
-
-	data := response["data"].(map[string]interface{})
-	if data["submission_id"].(float64) != 12 {
-		t.Errorf("Expected submission_id 12, got %v", data["submission_id"])
-	}
-	if data["status"] != "in_progress" {
-		t.Errorf("Expected status in_progress, got %v", data["status"])
-	}
-	questions := data["questions"].([]interface{})
-	if len(questions) != 1 {
-		t.Fatalf("Expected 1 question, got %d", len(questions))
-	}
-	question := questions[0].(map[string]interface{})
-	if question["answer_id"].(float64) != 2 {
-		t.Errorf("Expected answer_id 2, got %v", question["answer_id"])
-	}
-}
-
-func TestStudentHandler_StartAssignment_ErrorMapping(t *testing.T) {
-	cases := []struct {
-		name       string
-		err        error
-		wantStatus int
-		wantCode   string
-	}{
-		{"consent required", service.ErrConsentRequired, http.StatusBadRequest, "CONSENT_REQUIRED"},
-		{"deadline passed", service.ErrDeadlinePassed, http.StatusBadRequest, "DEADLINE_PASSED"},
-		{"already submitted", service.ErrAlreadySubmitted, http.StatusConflict, "ALREADY_SUBMITTED"},
-		{"submission not found", service.ErrSubmissionNotFound, http.StatusNotFound, "SUBMISSION_NOT_FOUND"},
-		{"assignment not available", service.ErrAssignmentNotAvailable, http.StatusForbidden, "ASSIGNMENT_NOT_AVAILABLE"},
-		{"not accessible", service.ErrAssignmentNotAccessible, http.StatusForbidden, "FORBIDDEN"},
-		{"assignment not found", service.ErrAssignmentNotFound, http.StatusNotFound, "ASSIGNMENT_NOT_FOUND"},
-		{"student not found", service.ErrStudentProfileNotFound, http.StatusNotFound, "STUDENT_NOT_FOUND"},
-		{"internal error", errors.New("database error"), http.StatusInternalServerError, "INTERNAL_SERVER_ERROR"},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			mockSvc := &mockStudentService{
-				startAssignmentFunc: func(userID, assignmentID int64, consent bool) (*dto.StartAssignmentResponse, error) {
-					return nil, tc.err
-				},
-			}
-
-			handler := NewStudentHandler(mockSvc)
-			router := setupStudentTestRouter(handler)
-
-			req := httptest.NewRequest(http.MethodPost, "/assignments/1/start", strings.NewReader(`{"consent":true}`))
-			req.Header.Set("Content-Type", "application/json")
-			w := httptest.NewRecorder()
-			router.ServeHTTP(w, req)
-
-			if w.Code != tc.wantStatus {
-				t.Errorf("Expected status %d, got %d, body: %s", tc.wantStatus, w.Code, w.Body.String())
-			}
-
-			var response map[string]interface{}
-			if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
-				t.Fatalf("Failed to unmarshal: %v, body: %s", err, w.Body.String())
-			}
-			if response["error"] != tc.wantCode {
-				t.Errorf("Expected error %s, got %v", tc.wantCode, response["error"])
-			}
-		})
-	}
-}
-
-func TestStudentHandler_StartAssignment_InvalidID(t *testing.T) {
-	handler := NewStudentHandler(&mockStudentService{})
-	router := setupStudentTestRouter(handler)
-
-	req := httptest.NewRequest(http.MethodPost, "/assignments/invalid/start", strings.NewReader(`{"consent":true}`))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-
-	if w.Code != http.StatusBadRequest {
-		t.Errorf("Expected status 400, got %d", w.Code)
-	}
-}
-
-func TestStudentHandler_StartAssignment_InvalidBody(t *testing.T) {
-	handler := NewStudentHandler(&mockStudentService{})
-	router := setupStudentTestRouter(handler)
-
-	req := httptest.NewRequest(http.MethodPost, "/assignments/1/start", strings.NewReader(`{`))
-	req.Header.Set("Content-Type", "application/json")
-	w := httptest.NewRecorder()
-	router.ServeHTTP(w, req)
-
-	if w.Code != http.StatusBadRequest {
-		t.Errorf("Expected status 400, got %d", w.Code)
-	}
-
-	var response map[string]interface{}
-	json.Unmarshal(w.Body.Bytes(), &response)
-	if response["error"] != "VALIDATION_ERROR" {
-		t.Errorf("Expected error VALIDATION_ERROR, got %v", response["error"])
 	}
 }
