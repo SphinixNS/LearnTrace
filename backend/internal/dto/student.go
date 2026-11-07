@@ -1,6 +1,9 @@
 package dto
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // StudentDashboardResponse adalah respons GET /api/v1/student/dashboard.
 type StudentDashboardResponse struct {
@@ -90,4 +93,56 @@ type StartAssignmentResponse struct {
 	ExpiresAt        time.Time                `json:"expires_at"`
 	RemainingSeconds int64                    `json:"remaining_seconds"`
 	Questions        []StudentStartedQuestion `json:"questions"`
+}
+
+// SubmitSubmissionResponse adalah respons POST /api/v1/student/submissions/:id/submit.
+type SubmitSubmissionResponse struct {
+	SubmissionID    int64     `json:"submission_id"`
+	Status          string    `json:"status"`
+	SubmittedAt     time.Time `json:"submitted_at"`
+	TotalScore      float64   `json:"total_score"`
+	AutoGradedCount int       `json:"auto_graded_count"`
+}
+
+// SubmissionResultAnswer adalah satu jawaban pada hasil pengerjaan siswa.
+type SubmissionResultAnswer struct {
+	QuestionID int64    `json:"question_id"`
+	Prompt     string   `json:"prompt"`
+	Type       string   `json:"type"`
+	Weight     float64  `json:"weight"`
+	Content    *string  `json:"content"`
+	Score      *float64 `json:"score"`
+	Feedback   *string  `json:"feedback"`
+	AutoGraded bool     `json:"auto_graded"`
+}
+
+// SubmissionResultResponse adalah respons GET /api/v1/student/submissions/:id/result.
+type SubmissionResultResponse struct {
+	SubmissionID    int64                    `json:"submission_id"`
+	Status          string                   `json:"status"`
+	TotalScore      float64                  `json:"total_score"`
+	GeneralFeedback *string                  `json:"general_feedback"`
+	GradedAt        *time.Time               `json:"graded_at"`
+	Answers         []SubmissionResultAnswer `json:"answers"`
+}
+
+// ActivityEventBatchRequest adalah body POST /api/v1/student/submissions/:id/events.
+type ActivityEventBatchRequest struct {
+	Events []ActivityEventInput `json:"events"`
+}
+
+// ActivityEventInput adalah satu catatan aktivitas dari browser.
+type ActivityEventInput struct {
+	Seq            int             `json:"seq"`
+	Type           string          `json:"type"`
+	AnswerID       *int64          `json:"answer_id"`
+	ClientOffsetMs int             `json:"client_offset_ms"`
+	Payload        json.RawMessage `json:"payload"`
+}
+
+// ActivityEventBatchResponse merangkum hasil penerimaan satu batch aktivitas.
+type ActivityEventBatchResponse struct {
+	Accepted int `json:"accepted"`
+	Skipped  int `json:"skipped"`
+	LastSeq  int `json:"last_seq"`
 }

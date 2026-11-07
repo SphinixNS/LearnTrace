@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"backend/internal/dto"
 	"backend/internal/model"
 	"backend/internal/repository"
 
@@ -23,6 +24,11 @@ type mockStudentRepository struct {
 	getAssignmentAccessFunc            func(assignmentID int64) (*repository.AssignmentAccess, error)
 	findSubmissionFunc                 func(assignmentID, studentID int64) (*model.Submission, error)
 	startSubmissionFunc                func(assignmentID, studentID int64, now time.Time) (*repository.StartedSubmission, error)
+	findStudentByUserIDOnlyFunc        func(userID int64) (*model.Student, error)
+	findSubmissionByIDFunc             func(submissionID int64) (*model.Submission, error)
+	submitSubmissionFunc               func(submissionID int64, now time.Time) (*repository.SubmittedSubmission, error)
+	listSubmissionAnswersFunc          func(submissionID int64) ([]repository.SubmissionAnswerResult, error)
+	appendActivityEventsFunc           func(studentID, submissionID int64, events []model.ActivityEvent) (*repository.ActivityEventBatchResult, error)
 }
 
 func (m *mockStudentRepository) FindStudentByUserID(userID int64) (*model.Student, int64, error) {
@@ -81,6 +87,49 @@ func (m *mockStudentRepository) StartSubmission(assignmentID, studentID int64, n
 	return &repository.StartedSubmission{
 		Submission: model.Submission{ID: 1, Status: "in_progress", StartedAt: &now, ConsentAt: &now},
 	}, nil
+}
+
+func (m *mockStudentRepository) FindStudentByUserIDOnly(userID int64) (*model.Student, error) {
+	if m.findStudentByUserIDOnlyFunc != nil {
+		return m.findStudentByUserIDOnlyFunc(userID)
+	}
+	return &model.Student{ID: 1}, nil
+}
+
+func (m *mockStudentRepository) FindSubmissionByID(submissionID int64) (*model.Submission, error) {
+	if m.findSubmissionByIDFunc != nil {
+		return m.findSubmissionByIDFunc(submissionID)
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (m *mockStudentRepository) SubmitSubmission(submissionID int64, now time.Time) (*repository.SubmittedSubmission, error) {
+	if m.submitSubmissionFunc != nil {
+		return m.submitSubmissionFunc(submissionID, now)
+	}
+	totalScore := 0.0
+	return &repository.SubmittedSubmission{
+		Submission: model.Submission{
+			ID:          submissionID,
+			Status:      "submitted",
+			SubmittedAt: &now,
+			TotalScore:  &totalScore,
+		},
+	}, nil
+}
+
+func (m *mockStudentRepository) ListSubmissionAnswers(submissionID int64) ([]repository.SubmissionAnswerResult, error) {
+	if m.listSubmissionAnswersFunc != nil {
+		return m.listSubmissionAnswersFunc(submissionID)
+	}
+	return []repository.SubmissionAnswerResult{}, nil
+}
+
+func (m *mockStudentRepository) AppendActivityEvents(studentID, submissionID int64, events []model.ActivityEvent) (*repository.ActivityEventBatchResult, error) {
+	if m.appendActivityEventsFunc != nil {
+		return m.appendActivityEventsFunc(studentID, submissionID, events)
+	}
+	return &repository.ActivityEventBatchResult{}, nil
 }
 
 func TestGetDashboard_Success(t *testing.T) {
@@ -675,5 +724,409 @@ func TestStartAssignment_SubmissionNotFound(t *testing.T) {
 
 	if !errors.Is(err, ErrSubmissionNotFound) {
 		t.Errorf("Expected ErrSubmissionNotFound, got %v", err)
+	}
+}
+
+func float64Ptr(value float64) *float64 { return &value }
+
+func TestSubmitSubmission_Success(t *testing.T) {
+	submittedAt := time.Now()
+	score := 40.0
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 3}, nil
+		},
+		findSubmissionByIDFunc: func(submissionID int64) (*model.Submission, error) {
+			return &model.Submission{ID: 12, StudentID: 3, Status: "in_progress"}, nil
+		},
+		submitSubmissionFunc: func(submissionID int64, now time.Time) (*repository.SubmittedSubmission, error) {
+			return &repository.SubmittedSubmission{
+				Submission: model.Submission{
+					ID:          12,
+					StudentID:   3,
+					Status:      "submitted",
+					SubmittedAt: &submittedAt,
+					TotalScore:  &score,
+				},
+				AutoGradedCount: 2,
+			}, nil
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	result, err := svc.SubmitSubmission(1, 12)
+
+	if err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+	if result.SubmissionID != 12 {
+		t.Errorf("Expected SubmissionID 12, got %d", result.SubmissionID)
+	}
+	if result.Status != "submitted" {
+		t.Errorf("Expected status submitted, got %s", result.Status)
+	}
+	if result.TotalScore != 40 {
+		t.Errorf("Expected TotalScore 40, got %v", result.TotalScore)
+	}
+	if result.AutoGradedCount != 2 {
+		t.Errorf("Expected AutoGradedCount 2, got %d", result.AutoGradedCount)
+	}
+	if !result.SubmittedAt.Equal(submittedAt) {
+		t.Errorf("Expected SubmittedAt %v, got %v", submittedAt, result.SubmittedAt)
+	}
+}
+
+func TestSubmitSubmission_StudentNotFound(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return nil, gorm.ErrRecordNotFound
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.SubmitSubmission(1, 12)
+
+	if !errors.Is(err, ErrStudentProfileNotFound) {
+		t.Errorf("Expected ErrStudentProfileNotFound, got %v", err)
+	}
+}
+
+func TestSubmitSubmission_NotFound(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 3}, nil
+		},
+		findSubmissionByIDFunc: func(submissionID int64) (*model.Submission, error) {
+			return nil, gorm.ErrRecordNotFound
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.SubmitSubmission(1, 12)
+
+	if !errors.Is(err, ErrSubmissionNotFound) {
+		t.Errorf("Expected ErrSubmissionNotFound, got %v", err)
+	}
+}
+
+func TestSubmitSubmission_Forbidden(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 3}, nil
+		},
+		findSubmissionByIDFunc: func(submissionID int64) (*model.Submission, error) {
+			return &model.Submission{ID: 12, StudentID: 4, Status: "in_progress"}, nil
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.SubmitSubmission(1, 12)
+
+	if !errors.Is(err, ErrSubmissionForbidden) {
+		t.Errorf("Expected ErrSubmissionForbidden, got %v", err)
+	}
+}
+
+func TestSubmitSubmission_AlreadySubmitted(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 3}, nil
+		},
+		findSubmissionByIDFunc: func(submissionID int64) (*model.Submission, error) {
+			return &model.Submission{ID: 12, StudentID: 3, Status: "submitted"}, nil
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.SubmitSubmission(1, 12)
+
+	if !errors.Is(err, ErrAlreadySubmitted) {
+		t.Errorf("Expected ErrAlreadySubmitted, got %v", err)
+	}
+}
+
+func TestSubmitSubmission_Locked(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 3}, nil
+		},
+		findSubmissionByIDFunc: func(submissionID int64) (*model.Submission, error) {
+			return &model.Submission{ID: 12, StudentID: 3, Status: "graded"}, nil
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.SubmitSubmission(1, 12)
+
+	if !errors.Is(err, ErrSubmissionLocked) {
+		t.Errorf("Expected ErrSubmissionLocked, got %v", err)
+	}
+}
+
+func TestSubmitSubmission_RepositoryAlreadySubmitted(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 3}, nil
+		},
+		findSubmissionByIDFunc: func(submissionID int64) (*model.Submission, error) {
+			return &model.Submission{ID: 12, StudentID: 3, Status: "in_progress"}, nil
+		},
+		submitSubmissionFunc: func(submissionID int64, now time.Time) (*repository.SubmittedSubmission, error) {
+			return nil, repository.ErrSubmissionAlreadySubmitted
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.SubmitSubmission(1, 12)
+
+	if !errors.Is(err, ErrAlreadySubmitted) {
+		t.Errorf("Expected ErrAlreadySubmitted, got %v", err)
+	}
+}
+
+func TestSubmitSubmission_RepositoryLocked(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 3}, nil
+		},
+		findSubmissionByIDFunc: func(submissionID int64) (*model.Submission, error) {
+			return &model.Submission{ID: 12, StudentID: 3, Status: "in_progress"}, nil
+		},
+		submitSubmissionFunc: func(submissionID int64, now time.Time) (*repository.SubmittedSubmission, error) {
+			return nil, repository.ErrSubmissionLocked
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.SubmitSubmission(1, 12)
+
+	if !errors.Is(err, ErrSubmissionLocked) {
+		t.Errorf("Expected ErrSubmissionLocked, got %v", err)
+	}
+}
+
+func TestGetSubmissionResult_Success(t *testing.T) {
+	gradedAt := time.Now()
+	generalFeedback := "Kerja bagus"
+	answerFeedback := "Tepat"
+	content := "O(log n)"
+	totalScore := 40.0
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 3}, nil
+		},
+		findSubmissionByIDFunc: func(submissionID int64) (*model.Submission, error) {
+			return &model.Submission{
+				ID:              12,
+				StudentID:       3,
+				Status:          "graded",
+				TotalScore:      &totalScore,
+				GeneralFeedback: &generalFeedback,
+				GradedAt:        &gradedAt,
+			}, nil
+		},
+		listSubmissionAnswersFunc: func(submissionID int64) ([]repository.SubmissionAnswerResult, error) {
+			return []repository.SubmissionAnswerResult{
+				{
+					QuestionID: 1,
+					Prompt:     "Kompleksitas?",
+					Type:       "short",
+					Weight:     40,
+					Content:    &content,
+					Score:      float64Ptr(40),
+					Feedback:   &answerFeedback,
+					AutoGraded: true,
+				},
+			}, nil
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	result, err := svc.GetSubmissionResult(1, 12)
+
+	if err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+	if result.SubmissionID != 12 {
+		t.Errorf("Expected SubmissionID 12, got %d", result.SubmissionID)
+	}
+	if result.Status != "graded" {
+		t.Errorf("Expected status graded, got %s", result.Status)
+	}
+	if result.TotalScore != 40 {
+		t.Errorf("Expected TotalScore 40, got %v", result.TotalScore)
+	}
+	if result.GeneralFeedback == nil || *result.GeneralFeedback != generalFeedback {
+		t.Errorf("Expected general feedback %q, got %v", generalFeedback, result.GeneralFeedback)
+	}
+	if result.GradedAt == nil || !result.GradedAt.Equal(gradedAt) {
+		t.Errorf("Expected graded_at %v, got %v", gradedAt, result.GradedAt)
+	}
+	if len(result.Answers) != 1 {
+		t.Fatalf("Expected 1 answer, got %d", len(result.Answers))
+	}
+	answer := result.Answers[0]
+	if answer.QuestionID != 1 || answer.Score == nil || *answer.Score != 40 {
+		t.Errorf("Unexpected answer: %+v", answer)
+	}
+	if !answer.AutoGraded {
+		t.Error("Expected auto_graded true")
+	}
+}
+
+func TestGetSubmissionResult_NotSubmitted(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 3}, nil
+		},
+		findSubmissionByIDFunc: func(submissionID int64) (*model.Submission, error) {
+			return &model.Submission{ID: 12, StudentID: 3, Status: "in_progress"}, nil
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.GetSubmissionResult(1, 12)
+
+	if !errors.Is(err, ErrNotSubmitted) {
+		t.Errorf("Expected ErrNotSubmitted, got %v", err)
+	}
+}
+
+func TestGetSubmissionResult_Forbidden(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 3}, nil
+		},
+		findSubmissionByIDFunc: func(submissionID int64) (*model.Submission, error) {
+			return &model.Submission{ID: 12, StudentID: 4, Status: "submitted"}, nil
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.GetSubmissionResult(1, 12)
+
+	if !errors.Is(err, ErrSubmissionForbidden) {
+		t.Errorf("Expected ErrSubmissionForbidden, got %v", err)
+	}
+}
+
+func TestGetSubmissionResult_NotFound(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 3}, nil
+		},
+		findSubmissionByIDFunc: func(submissionID int64) (*model.Submission, error) {
+			return nil, gorm.ErrRecordNotFound
+		},
+	}
+
+	svc := NewStudentService(mockRepo)
+	_, err := svc.GetSubmissionResult(1, 12)
+
+	if !errors.Is(err, ErrSubmissionNotFound) {
+		t.Errorf("Expected ErrSubmissionNotFound, got %v", err)
+	}
+}
+
+func TestAppendActivityEvents_Success(t *testing.T) {
+	var gotStudentID, gotSubmissionID int64
+	var gotEvents []model.ActivityEvent
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 7}, nil
+		},
+		appendActivityEventsFunc: func(studentID, submissionID int64, events []model.ActivityEvent) (*repository.ActivityEventBatchResult, error) {
+			gotStudentID, gotSubmissionID = studentID, submissionID
+			gotEvents = events
+			return &repository.ActivityEventBatchResult{Accepted: 2, Skipped: 1, LastSeq: 3}, nil
+		},
+	}
+
+	result, err := NewStudentService(mockRepo).AppendActivityEvents(21, 42, dto.ActivityEventBatchRequest{
+		Events: []dto.ActivityEventInput{
+			{Seq: 2, Type: "type", ClientOffsetMs: 100, Payload: json.RawMessage(`{"text":"a"}`)},
+			{Seq: 3, Type: "focus", ClientOffsetMs: 200, Payload: json.RawMessage(`{}`)},
+		},
+	})
+	if err != nil {
+		t.Fatalf("AppendActivityEvents returned error: %v", err)
+	}
+	if gotStudentID != 7 || gotSubmissionID != 42 || len(gotEvents) != 2 {
+		t.Fatalf("unexpected repository call: student=%d submission=%d events=%d", gotStudentID, gotSubmissionID, len(gotEvents))
+	}
+	if result.Accepted != 2 || result.Skipped != 1 || result.LastSeq != 3 {
+		t.Errorf("unexpected response: %+v", result)
+	}
+}
+
+func TestAppendActivityEvents_RejectsInvalidBatchesBeforeRepository(t *testing.T) {
+	tooLargePayload := `{"text":"` + strings.Repeat("x", maxActivityPayloadSize) + `"}`
+	tooManyEvents := make([]dto.ActivityEventInput, maxActivityBatchSize+1)
+	for i := range tooManyEvents {
+		tooManyEvents[i] = dto.ActivityEventInput{Seq: i + 1, Type: "focus", Payload: json.RawMessage(`{}`)}
+	}
+
+	tests := []struct {
+		name   string
+		events []dto.ActivityEventInput
+		want   error
+	}{
+		{"empty", nil, ErrActivityBatchEmpty},
+		{"batch too large", tooManyEvents, ErrActivityBatchTooLarge},
+		{"zero sequence", []dto.ActivityEventInput{{Seq: 0, Type: "focus", Payload: json.RawMessage(`{}`)}}, ErrInvalidActivitySequence},
+		{"non-increasing sequence", []dto.ActivityEventInput{
+			{Seq: 2, Type: "focus", Payload: json.RawMessage(`{}`)},
+			{Seq: 2, Type: "blur", Payload: json.RawMessage(`{}`)},
+		}, ErrInvalidActivitySequence},
+		{"unknown type", []dto.ActivityEventInput{{Seq: 1, Type: "made_up", Payload: json.RawMessage(`{}`)}}, ErrInvalidActivityType},
+		{"negative offset", []dto.ActivityEventInput{{Seq: 1, Type: "focus", ClientOffsetMs: -1, Payload: json.RawMessage(`{}`)}}, ErrInvalidActivityOffset},
+		{"invalid payload", []dto.ActivityEventInput{{Seq: 1, Type: "focus", Payload: json.RawMessage(`[]`)}}, ErrInvalidActivityPayload},
+		{"payload too large", []dto.ActivityEventInput{{Seq: 1, Type: "type", Payload: json.RawMessage(tooLargePayload)}}, ErrActivityPayloadTooLarge},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repositoryCalled := false
+			mockRepo := &mockStudentRepository{
+				appendActivityEventsFunc: func(int64, int64, []model.ActivityEvent) (*repository.ActivityEventBatchResult, error) {
+					repositoryCalled = true
+					return &repository.ActivityEventBatchResult{}, nil
+				},
+			}
+			_, err := NewStudentService(mockRepo).AppendActivityEvents(1, 2, dto.ActivityEventBatchRequest{Events: tt.events})
+			if !errors.Is(err, tt.want) {
+				t.Errorf("expected %v, got %v", tt.want, err)
+			}
+			if repositoryCalled {
+				t.Error("repository must not be called for invalid batch")
+			}
+		})
+	}
+}
+
+func TestAppendActivityEvents_MapsRepositoryErrors(t *testing.T) {
+	tests := []struct {
+		repositoryErr error
+		serviceErr    error
+	}{
+		{repository.ErrActivitySubmissionNotFound, ErrSubmissionNotFound},
+		{repository.ErrActivitySubmissionForbidden, ErrSubmissionForbidden},
+		{repository.ErrActivitySubmissionLocked, ErrSubmissionLocked},
+		{repository.ErrActivitySubmissionNotStarted, ErrSubmissionNotStarted},
+		{repository.ErrActivitySequenceInvalid, ErrInvalidActivitySequence},
+		{repository.ErrActivityAnswerInvalid, ErrInvalidActivityAnswer},
+	}
+	for _, tt := range tests {
+		mockRepo := &mockStudentRepository{
+			appendActivityEventsFunc: func(int64, int64, []model.ActivityEvent) (*repository.ActivityEventBatchResult, error) {
+				return nil, tt.repositoryErr
+			},
+		}
+		_, err := NewStudentService(mockRepo).AppendActivityEvents(1, 2, dto.ActivityEventBatchRequest{
+			Events: []dto.ActivityEventInput{{Seq: 1, Type: "focus", Payload: json.RawMessage(`{}`)}},
+		})
+		if !errors.Is(err, tt.serviceErr) {
+			t.Errorf("repository error %v: expected %v, got %v", tt.repositoryErr, tt.serviceErr, err)
+		}
 	}
 }

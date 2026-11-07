@@ -187,6 +187,9 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			student.GET("/assignments", studentHandler.ListAssignments)
 			student.GET("/assignments/:id", studentHandler.GetAssignmentDetail)
 			student.POST("/assignments/:id/start", studentHandler.StartAssignment)
+			student.POST("/submissions/:id/submit", studentHandler.SubmitSubmission)
+			student.GET("/submissions/:id/result", studentHandler.GetSubmissionResult)
+			student.POST("/submissions/:id/events", studentHandler.AppendActivityEvents)
 		}
 
 		// Grup rute terproteksi (memerlukan token JWT)

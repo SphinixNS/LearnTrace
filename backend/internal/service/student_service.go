@@ -1,10 +1,12 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"time"
 
 	"backend/internal/dto"
+	"backend/internal/model"
 	"backend/internal/repository"
 
 	"gorm.io/gorm"
@@ -24,15 +26,44 @@ var (
 	ErrDeadlinePassed     = errors.New("tenggat tugas sudah lewat")
 	ErrAlreadySubmitted   = errors.New("tugas sudah dikumpulkan")
 	ErrSubmissionNotFound = errors.New("data pengerjaan tidak ditemukan")
+
+	// BE-13 errors
+	ErrSubmissionForbidden = errors.New("pengerjaan milik siswa lain")
+	ErrNotSubmitted        = errors.New("tugas belum dikumpulkan")
+	ErrSubmissionLocked    = errors.New("pengerjaan sudah dinilai")
+
+	// BE-14 errors
+	ErrActivityBatchEmpty      = errors.New("events wajib berisi minimal satu aktivitas")
+	ErrActivityBatchTooLarge   = errors.New("satu kiriman maksimal 200 aktivitas")
+	ErrActivityPayloadTooLarge = errors.New("payload aktivitas maksimal 64 KB")
+	ErrInvalidActivitySequence = errors.New("seq harus berupa angka positif dan naik")
+	ErrInvalidActivityType     = errors.New("jenis aktivitas tidak dikenal")
+	ErrInvalidActivityPayload  = errors.New("payload aktivitas harus berupa objek JSON valid")
+	ErrInvalidActivityOffset   = errors.New("client_offset_ms tidak boleh negatif")
+	ErrInvalidActivityAnswer   = errors.New("answer_id bukan milik pengerjaan")
+	ErrSubmissionNotStarted    = errors.New("pengerjaan belum dimulai")
 )
 
-// StudentService melayani kebutuhan BE-10 dan BE-11: dashboard, daftar tugas,
-// detail tugas, dan memulai pengerjaan.
+const (
+	maxActivityBatchSize   = 200
+	maxActivityPayloadSize = 64 * 1024
+)
+
+var validActivityTypes = map[string]struct{}{
+	"type": {}, "delete": {}, "paste": {}, "drop": {},
+	"blur": {}, "focus": {}, "tab_hidden": {}, "tab_visible": {},
+	"session_start": {}, "submit": {}, "question_switch": {},
+}
+
+// StudentService melayani kebutuhan BE-10, BE-11, BE-13, dan BE-14 untuk siswa.
 type StudentService interface {
 	GetDashboard(userID int64) (*dto.StudentDashboardResponse, error)
 	ListAssignments(userID int64, statusFilter *string, subjectIDFilter *int64, page, limit int) (*dto.StudentAssignmentListResponse, error)
 	GetAssignmentDetail(userID, assignmentID int64) (*dto.StudentAssignmentDetailResponse, error)
 	StartAssignment(userID, assignmentID int64, consent bool) (*dto.StartAssignmentResponse, error)
+	SubmitSubmission(userID, submissionID int64) (*dto.SubmitSubmissionResponse, error)
+	GetSubmissionResult(userID, submissionID int64) (*dto.SubmissionResultResponse, error)
+	AppendActivityEvents(userID, submissionID int64, request dto.ActivityEventBatchRequest) (*dto.ActivityEventBatchResponse, error)
 }
 
 type studentService struct {
@@ -335,4 +366,197 @@ func calculateExpiry(startedAt time.Time, timeLimitMinutes *int, dueAt time.Time
 		}
 	}
 	return expiresAt
+}
+
+func (s *studentService) SubmitSubmission(userID, submissionID int64) (*dto.SubmitSubmissionResponse, error) {
+	student, err := s.repo.FindStudentByUserIDOnly(userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrStudentProfileNotFound
+		}
+		return nil, err
+	}
+
+	submission, err := s.repo.FindSubmissionByID(submissionID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrSubmissionNotFound
+		}
+		return nil, err
+	}
+
+	if submission.StudentID != student.ID {
+		return nil, ErrSubmissionForbidden
+	}
+
+	switch submission.Status {
+	case "submitted":
+		return nil, ErrAlreadySubmitted
+	case "graded":
+		return nil, ErrSubmissionLocked
+	}
+
+	now := time.Now()
+	submitted, err := s.repo.SubmitSubmission(submissionID, now)
+	if err != nil {
+		switch {
+		case errors.Is(err, repository.ErrSubmissionAlreadySubmitted):
+			return nil, ErrAlreadySubmitted
+		case errors.Is(err, repository.ErrSubmissionLocked):
+			return nil, ErrSubmissionLocked
+		case errors.Is(err, gorm.ErrRecordNotFound):
+			return nil, ErrSubmissionNotFound
+		}
+		return nil, err
+	}
+
+	submittedAt := now
+	if submitted.Submission.SubmittedAt != nil {
+		submittedAt = *submitted.Submission.SubmittedAt
+	}
+	totalScore := 0.0
+	if submitted.Submission.TotalScore != nil {
+		totalScore = *submitted.Submission.TotalScore
+	}
+
+	return &dto.SubmitSubmissionResponse{
+		SubmissionID:    submitted.Submission.ID,
+		Status:          submitted.Submission.Status,
+		SubmittedAt:     submittedAt,
+		TotalScore:      totalScore,
+		AutoGradedCount: submitted.AutoGradedCount,
+	}, nil
+}
+
+func (s *studentService) GetSubmissionResult(userID, submissionID int64) (*dto.SubmissionResultResponse, error) {
+	student, err := s.repo.FindStudentByUserIDOnly(userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrStudentProfileNotFound
+		}
+		return nil, err
+	}
+
+	submission, err := s.repo.FindSubmissionByID(submissionID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrSubmissionNotFound
+		}
+		return nil, err
+	}
+
+	if submission.StudentID != student.ID {
+		return nil, ErrSubmissionForbidden
+	}
+
+	if submission.Status != "submitted" && submission.Status != "graded" {
+		return nil, ErrNotSubmitted
+	}
+
+	rows, err := s.repo.ListSubmissionAnswers(submissionID)
+	if err != nil {
+		return nil, err
+	}
+
+	answers := make([]dto.SubmissionResultAnswer, len(rows))
+	for i, row := range rows {
+		answers[i] = dto.SubmissionResultAnswer{
+			QuestionID: row.QuestionID,
+			Prompt:     row.Prompt,
+			Type:       row.Type,
+			Weight:     row.Weight,
+			Content:    row.Content,
+			Score:      row.Score,
+			Feedback:   row.Feedback,
+			AutoGraded: row.AutoGraded,
+		}
+	}
+
+	totalScore := 0.0
+	if submission.TotalScore != nil {
+		totalScore = *submission.TotalScore
+	}
+
+	return &dto.SubmissionResultResponse{
+		SubmissionID:    submission.ID,
+		Status:          submission.Status,
+		TotalScore:      totalScore,
+		GeneralFeedback: submission.GeneralFeedback,
+		GradedAt:        submission.GradedAt,
+		Answers:         answers,
+	}, nil
+}
+
+func (s *studentService) AppendActivityEvents(userID, submissionID int64, request dto.ActivityEventBatchRequest) (*dto.ActivityEventBatchResponse, error) {
+	if len(request.Events) == 0 {
+		return nil, ErrActivityBatchEmpty
+	}
+	if len(request.Events) > maxActivityBatchSize {
+		return nil, ErrActivityBatchTooLarge
+	}
+
+	events := make([]model.ActivityEvent, len(request.Events))
+	lastRequestSeq := 0
+	for i, event := range request.Events {
+		if event.Seq < 1 || event.Seq <= lastRequestSeq {
+			return nil, ErrInvalidActivitySequence
+		}
+		lastRequestSeq = event.Seq
+		if _, ok := validActivityTypes[event.Type]; !ok {
+			return nil, ErrInvalidActivityType
+		}
+		if event.ClientOffsetMs < 0 {
+			return nil, ErrInvalidActivityOffset
+		}
+		if event.AnswerID != nil && *event.AnswerID < 1 {
+			return nil, ErrInvalidActivityAnswer
+		}
+		if len(event.Payload) > maxActivityPayloadSize {
+			return nil, ErrActivityPayloadTooLarge
+		}
+		var payload map[string]json.RawMessage
+		if !json.Valid(event.Payload) || json.Unmarshal(event.Payload, &payload) != nil || payload == nil {
+			return nil, ErrInvalidActivityPayload
+		}
+
+		events[i] = model.ActivityEvent{
+			Seq:            event.Seq,
+			Type:           event.Type,
+			AnswerID:       event.AnswerID,
+			ClientOffsetMs: event.ClientOffsetMs,
+			Payload:        event.Payload,
+		}
+	}
+
+	student, err := s.repo.FindStudentByUserIDOnly(userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrStudentProfileNotFound
+		}
+		return nil, err
+	}
+
+	result, err := s.repo.AppendActivityEvents(student.ID, submissionID, events)
+	switch {
+	case errors.Is(err, repository.ErrActivitySubmissionNotFound):
+		return nil, ErrSubmissionNotFound
+	case errors.Is(err, repository.ErrActivitySubmissionForbidden):
+		return nil, ErrSubmissionForbidden
+	case errors.Is(err, repository.ErrActivitySubmissionLocked):
+		return nil, ErrSubmissionLocked
+	case errors.Is(err, repository.ErrActivitySubmissionNotStarted):
+		return nil, ErrSubmissionNotStarted
+	case errors.Is(err, repository.ErrActivitySequenceInvalid):
+		return nil, ErrInvalidActivitySequence
+	case errors.Is(err, repository.ErrActivityAnswerInvalid):
+		return nil, ErrInvalidActivityAnswer
+	case err != nil:
+		return nil, err
+	}
+
+	return &dto.ActivityEventBatchResponse{
+		Accepted: result.Accepted,
+		Skipped:  result.Skipped,
+		LastSeq:  result.LastSeq,
+	}, nil
 }

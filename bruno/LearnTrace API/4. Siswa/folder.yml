@@ -16,8 +16,8 @@ docs: |-
   | BE-10 | `GET /api/v1/student/dashboard`, `/assignments`, `/assignments/:id` | selesai |
   | BE-11 | `POST /api/v1/student/assignments/:id/start` | selesai |
   | BE-12 | `GET /student/submissions/:id/workspace`, `PUT /student/answers/:answerId` | belum |
-  | BE-13 | `POST /student/submissions/:id/events` | belum |
-  | BE-14 | `POST /student/submissions/:id/submit`, `GET .../result` | belum |
+  | BE-13 | `POST /student/submissions/:id/submit`, `GET .../result` | selesai |
+  | BE-14 | `POST /student/submissions/:id/events` | implementasi tersedia |
 
   ## Request di folder ini
 
@@ -25,6 +25,9 @@ docs: |-
   2. Daftar Tugas Siswa (BE-10)
   3. Detail Tugas (BE-10)
   4. Mulai Mengerjakan Tugas (BE-11)
+  5. Kumpulkan Tugas (BE-13)
+  6. Hasil Pengerjaan (BE-13)
+  7. Catatan Aktivitas (BE-14)
 
   ## Catatan
 
@@ -32,3 +35,5 @@ docs: |-
   - Siswa hanya bisa membuka tugas kelasnya sendiri.
   - Field `answer_key` dan `alt_keywords` tidak pernah dikirim ke siswa.
   - BE-11 membuat pengerjaan resmi beserta satu `answer_id` untuk setiap soal.
+  - BE-13 menilai otomatis soal `short` saat dikumpulkan lalu menampilkan hasilnya.
+  - BE-14 menerima catatan aktivitas berurutan dan melewati sequence yang sudah pernah tersimpan.
