@@ -5,13 +5,13 @@ meta {
 }
 
 post {
-  url: {{base_url}}/api/v1/teacher/assignments/1/close
+  url: {{BaseUrl}}/api/v1/teacher/assignments/1/close
   body: none
   auth: bearer
 }
 
 auth:bearer {
-  token: {{teacher_token}}
+  token: {{guruToken}}
 }
 
 docs {

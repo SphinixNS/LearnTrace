@@ -1,0 +1,71 @@
+info:
+  name: 3.4 Monitoring
+  type: folder
+  seq: 4
+
+request:
+  auth: inherit
+
+docs: |-
+  # 3.4 Monitoring Pengerjaan (BE-15)
+
+  Endpoint untuk guru melihat tabel pengerjaan satu tugas beserta indikator
+  proses yang dihitung server dari `ActivityEvent`:
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | GET | `/api/v1/teacher/assignments/:id/submissions` | tabel pengerjaan satu tugas |
+  | 2 | GET | `/api/v1/teacher/submissions/:id` | detail satu pengerjaan + metrik |
+
+  Keduanya **hanya untuk peran guru**. Guru hanya bisa membuka tugas yang dia
+  pegang (`ClassSubject.teacher_id`); tugas guru lain dijawab `403 FORBIDDEN`.
+
+  ## Isi tabel monitoring
+
+  Tabel memuat **seluruh siswa kelas tugas tersebut**, bukan hanya yang sudah
+  mengerjakan:
+
+  - siswa yang belum menekan mulai tampil `status` `not_started` dengan
+    `submission_id` `null` dan seluruh indikator `0`;
+  - `total` adalah jumlah siswa yang cocok dengan filter;
+  - filter `status`: `not_started`, `in_progress`, `submitted`, `graded`;
+  - pencarian `search` mencocokkan nama atau email siswa;
+  - `page` (default 1) dan `limit` (default 20, maksimal 100).
+
+  Indikator metrik **tidak dikirim frontend**; semuanya dihitung server dari
+  `ActivityEvent` yang sudah tersimpan (BE-14).
+
+  ## Metrik
+
+  | Metrik | Cara hitung |
+  |---|---|
+  | `paste_ratio` | Karakter dari `paste` + `drop` dibagi seluruh karakter jawaban (0–1) |
+  | `paste_count` | Jumlah aktivitas `paste` + `drop` |
+  | `paste_chars` | Total karakter yang ditempel |
+  | `typing_cpm` | Karakter yang diketik dibagi menit aktif mengetik |
+  | `delete_ratio` | Karakter dihapus dibagi karakter diketik |
+  | `long_pauses` | Jeda antar aktivitas lebih dari 60 detik |
+  | `tab_leaves` | Jumlah `tab_hidden` + `blur` |
+  | `tab_hidden_seconds` | Total durasi `tab_hidden` sampai `tab_visible` |
+  | `tab_leave_before_paste` | Ada `tab_hidden`/`blur` dalam 30 detik sebelum `paste` |
+
+  `typing_cpm`, `delete_ratio`, `long_pauses`, `tab_hidden_seconds`, dan
+  `tab_leave_before_paste` hanya muncul pada detail pengerjaan; tabel memuat
+  `paste_ratio`, `paste_count`, `typing_cpm`, `tab_leaves`, dan `level`.
+
+  ## Level
+
+  - `paste_ratio` (dikalikan 100) di atas `paste_high` → `tinggi`
+  - di antara `paste_medium` dan `paste_high` → `sedang`
+  - di bawah atau sama dengan `paste_medium` → `rendah`
+
+  `level_reason` berisi kalimat netral, misalnya "Sebagian besar teks jawaban
+  ditempel." Bahasa yang dipakai netral: "indikator", bukan tuduhan. Kemiripan
+  antar siswa tidak dihitung di P0.
+
+  ## Catatan
+
+  - Token guru diambil dari `0. Mulai di Sini / 4. Login Guru`, lalu ditempel ke
+    variabel `guruToken` di environment `Local`.
+  - `answer_key` dan `alt_keywords` tidak pernah ikut dikirim.
+  - Replay dan linimasa pengerjaan adalah BE-16, belum tersedia di folder ini.

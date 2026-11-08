@@ -174,6 +174,19 @@ type StudentRepository interface {
 
 	// AppendActivityEvents menyimpan batch aktivitas secara atomik dan idempoten.
 	AppendActivityEvents(studentID, submissionID int64, events []model.ActivityEvent) (*ActivityEventBatchResult, error)
+
+	// BE-12: workspace dan autosave jawaban.
+
+	// FindStudentSubmissionDetail mengambil pengerjaan beserta tugas dan seluruh
+	// jawabannya, dipakai workspace dan halaman baca-saja.
+	FindStudentSubmissionDetail(submissionID int64) (*StudentSubmissionContext, error)
+
+	// FindAnswerContext mengambil jawaban beserta pemilik, status, dan batas
+	// waktu pengerjaannya.
+	FindAnswerContext(answerID int64) (*AnswerContext, error)
+
+	// UpdateAnswerContent menyimpan isi jawaban apa adanya.
+	UpdateAnswerContent(answerID int64, content string, now time.Time) error
 }
 
 type studentRepository struct {

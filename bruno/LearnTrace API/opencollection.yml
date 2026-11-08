@@ -19,7 +19,7 @@ docs:
   content: |-
     # LearnTrace API
 
-    Koleksi ini berisi **seluruh route yang benar-benar ada di backend** (35 route), disusun menurut peran pengguna dan fiturnya. Setiap folder menjelaskan aturan bisnis, bentuk respons, dan semua kondisi gagal yang mungkin terjadi.
+    Koleksi ini berisi **seluruh route yang benar-benar ada di backend**, disusun menurut peran pengguna dan fiturnya. Setiap folder menjelaskan aturan bisnis, bentuk respons, dan semua kondisi gagal yang mungkin terjadi.
 
     ## Struktur koleksi
 
@@ -28,8 +28,8 @@ docs:
     | **0. Mulai di Sini** | Cek server, login tiga peran, contoh login gagal, uji 404. |
     | **1. Autentikasi & Sesi** | `GET /auth/me` untuk tiap peran, ganti password beserta semua kegagalannya, token lama yang ditolak. |
     | **2. Admin** | Semua endpoint `/admin/...`, dikelompokkan per fitur: Dashboard, Pengguna, Kelas, Mapel, Penautan Kelas-Mapel, Ganti Mapel Guru. |
-    | **3. Guru** | Endpoint guru yang sudah tersedia (saat ini baru dashboard placeholder). |
-    | **4. Siswa** | Endpoint siswa yang sudah tersedia (saat ini baru dashboard placeholder). |
+    | **3. Guru** | Endpoint guru: dashboard, kelas, tugas (BE-07..BE-09), dan monitoring pengerjaan (BE-15). |
+    | **4. Siswa** | Endpoint siswa: tugas, mulai mengerjakan, workspace & autosave, catatan aktivitas, dan hasil (BE-10..BE-14). |
 
     Kondisi gagal tidak lagi diletakkan di folder terpisah. Setiap kondisi berada di **folder fitur yang bersangkutan** — misalnya penolakan input pengguna ada di `2. Admin/2.2 Pengguna`, penolakan akses admin ada di `2. Admin/2.1 Dashboard`.
 
@@ -117,7 +117,9 @@ docs:
 
     ## Route yang belum tersedia
 
-    Endpoint guru dan siswa untuk tugas, pengerjaan, aktivitas, monitoring, replay, penilaian, ekspor CSV, dan mapel/jadwal **belum dibuat** (BE-07 dan seterusnya). Folder **3. Guru** dan **4. Siswa** hanya memuat dashboard placeholder dari fondasi awal; keduanya akan diganti saat task backend terkait selesai.
+    Sampai BE-15, endpoint tugas, pengerjaan, aktivitas, workspace, dan monitoring sudah tersedia (folder **3. Guru** dan **4. Siswa**).
+
+    Yang belum dibuat: replay & linimasa pengerjaan (BE-16), penilaian dan penilaian otomatis (BE-17), serta ekspor CSV dan data demo (BE-18).
   type: text/markdown
 bundled: false
 

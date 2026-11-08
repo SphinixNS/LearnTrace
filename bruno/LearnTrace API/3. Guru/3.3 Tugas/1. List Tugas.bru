@@ -5,13 +5,13 @@ meta {
 }
 
 get {
-  url: {{base_url}}/api/v1/teacher/assignments?status=draft&page=1&limit=20
+  url: {{BaseUrl}}/api/v1/teacher/assignments?status=draft&page=1&limit=20
   body: none
   auth: bearer
 }
 
 auth:bearer {
-  token: {{teacher_token}}
+  token: {{guruToken}}
 }
 
 docs {

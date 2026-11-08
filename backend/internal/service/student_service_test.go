@@ -29,6 +29,9 @@ type mockStudentRepository struct {
 	submitSubmissionFunc               func(submissionID int64, now time.Time) (*repository.SubmittedSubmission, error)
 	listSubmissionAnswersFunc          func(submissionID int64) ([]repository.SubmissionAnswerResult, error)
 	appendActivityEventsFunc           func(studentID, submissionID int64, events []model.ActivityEvent) (*repository.ActivityEventBatchResult, error)
+	findStudentSubmissionDetailFunc    func(submissionID int64) (*repository.StudentSubmissionContext, error)
+	findAnswerContextFunc              func(answerID int64) (*repository.AnswerContext, error)
+	updateAnswerContentFunc            func(answerID int64, content string, now time.Time) error
 }
 
 func (m *mockStudentRepository) FindStudentByUserID(userID int64) (*model.Student, int64, error) {
@@ -130,6 +133,27 @@ func (m *mockStudentRepository) AppendActivityEvents(studentID, submissionID int
 		return m.appendActivityEventsFunc(studentID, submissionID, events)
 	}
 	return &repository.ActivityEventBatchResult{}, nil
+}
+
+func (m *mockStudentRepository) FindStudentSubmissionDetail(submissionID int64) (*repository.StudentSubmissionContext, error) {
+	if m.findStudentSubmissionDetailFunc != nil {
+		return m.findStudentSubmissionDetailFunc(submissionID)
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (m *mockStudentRepository) FindAnswerContext(answerID int64) (*repository.AnswerContext, error) {
+	if m.findAnswerContextFunc != nil {
+		return m.findAnswerContextFunc(answerID)
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (m *mockStudentRepository) UpdateAnswerContent(answerID int64, content string, now time.Time) error {
+	if m.updateAnswerContentFunc != nil {
+		return m.updateAnswerContentFunc(answerID, content, now)
+	}
+	return nil
 }
 
 func TestGetDashboard_Success(t *testing.T) {
@@ -1128,4 +1152,293 @@ func TestAppendActivityEvents_MapsRepositoryErrors(t *testing.T) {
 			t.Errorf("repository error %v: expected %v, got %v", tt.repositoryErr, tt.serviceErr, err)
 		}
 	}
+}
+
+func TestGetWorkspace_Success(t *testing.T) {
+	startedAt := time.Now().Add(-10 * time.Minute)
+	timeLimit := 60
+	content := "jawaban tersimpan"
+	language := "sql"
+
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 1}, nil
+		},
+		findStudentSubmissionDetailFunc: func(submissionID int64) (*repository.StudentSubmissionContext, error) {
+			return &repository.StudentSubmissionContext{
+				Submission: model.Submission{
+					ID:           55,
+					AssignmentID: 3,
+					StudentID:    1,
+					Status:       "in_progress",
+					StartedAt:    &startedAt,
+				},
+				Title:            "Tugas 1",
+				DueAt:            startedAt.Add(48 * time.Hour),
+				TimeLimitMinutes: &timeLimit,
+				Questions: []repository.StudentSubmissionQuestion{
+					{QuestionID: 7, AnswerID: 70, Type: "essay", Prompt: "Soal 1", Weight: 40, Content: &content},
+					{QuestionID: 8, AnswerID: 71, Type: "code", Prompt: "Soal 2", Language: &language, Weight: 60},
+				},
+			}, nil
+		},
+	}
+
+	result, err := NewStudentService(mockRepo).GetWorkspace(9, 55)
+	if err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+	if result.SubmissionID != 55 || result.AssignmentID != 3 || result.Title != "Tugas 1" {
+		t.Errorf("Data workspace tidak sesuai: %+v", result)
+	}
+	if len(result.Questions) != 2 {
+		t.Fatalf("Expected 2 questions, got %d", len(result.Questions))
+	}
+	if result.Questions[0].AnswerID != 70 || result.Questions[0].Content == nil || *result.Questions[0].Content != content {
+		t.Errorf("Jawaban tersimpan tidak ikut dimuat: %+v", result.Questions[0])
+	}
+	// Sisa waktu dihitung server: 60 menit dikurangi 10 menit berjalan.
+	if result.RemainingSeconds < 2900 || result.RemainingSeconds > 3000 {
+		t.Errorf("Expected remaining_seconds around 3000, got %d", result.RemainingSeconds)
+	}
+}
+
+func TestGetWorkspace_ForbiddenForOtherStudent(t *testing.T) {
+	startedAt := time.Now()
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 2}, nil
+		},
+		findStudentSubmissionDetailFunc: func(submissionID int64) (*repository.StudentSubmissionContext, error) {
+			return &repository.StudentSubmissionContext{
+				Submission: model.Submission{ID: 55, StudentID: 1, Status: "in_progress", StartedAt: &startedAt},
+				DueAt:      startedAt.Add(time.Hour),
+			}, nil
+		},
+	}
+
+	_, err := NewStudentService(mockRepo).GetWorkspace(9, 55)
+	if !errors.Is(err, ErrSubmissionForbidden) {
+		t.Errorf("Expected ErrSubmissionForbidden, got %v", err)
+	}
+}
+
+func TestGetWorkspace_NotFound(t *testing.T) {
+	mockRepo := &mockStudentRepository{
+		findStudentSubmissionDetailFunc: func(submissionID int64) (*repository.StudentSubmissionContext, error) {
+			return nil, gorm.ErrRecordNotFound
+		},
+	}
+
+	_, err := NewStudentService(mockRepo).GetWorkspace(9, 404)
+	if !errors.Is(err, ErrSubmissionNotFound) {
+		t.Errorf("Expected ErrSubmissionNotFound, got %v", err)
+	}
+}
+
+func TestSaveAnswer_Success(t *testing.T) {
+	startedAt := time.Now().Add(-5 * time.Minute)
+	content := "jawaban 😀"
+	var saved string
+
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 1}, nil
+		},
+		findAnswerContextFunc: func(answerID int64) (*repository.AnswerContext, error) {
+			return &repository.AnswerContext{
+				AnswerID:     answerID,
+				SubmissionID: 55,
+				StudentID:    1,
+				Status:       "in_progress",
+				StartedAt:    &startedAt,
+				SubmissionAt: startedAt,
+				DueAt:        startedAt.Add(24 * time.Hour),
+			}, nil
+		},
+		updateAnswerContentFunc: func(answerID int64, value string, now time.Time) error {
+			saved = value
+			return nil
+		},
+	}
+
+	result, err := NewStudentService(mockRepo).SaveAnswer(9, 70, &content)
+	if err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+	if saved != content {
+		t.Errorf("Content must be saved as-is, got %q", saved)
+	}
+	// "jawaban 😀" = 9 karakter (emoji dihitung satu).
+	if result.AnswerID != 70 || result.Length != 9 {
+		t.Errorf("Expected answer_id 70 dan length 9 karakter, got %+v", result)
+	}
+}
+
+func TestSaveAnswer_ValidationErrors(t *testing.T) {
+	startedAt := time.Now().Add(-5 * time.Minute)
+	validContext := &repository.AnswerContext{
+		AnswerID:     70,
+		SubmissionID: 55,
+		StudentID:    1,
+		Status:       "in_progress",
+		StartedAt:    &startedAt,
+		SubmissionAt: startedAt,
+		DueAt:        startedAt.Add(24 * time.Hour),
+	}
+
+	tests := []struct {
+		name    string
+		content *string
+		ctx     *repository.AnswerContext
+		ctxErr  error
+		want    error
+	}{
+		{
+			name:    "content tidak dikirim",
+			content: nil,
+			want:    ErrAnswerContentAbsent,
+		},
+		{
+			name:    "jawaban tidak ditemukan",
+			content: strPtr("x"),
+			ctxErr:  gorm.ErrRecordNotFound,
+			want:    ErrAnswerNotFound,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockRepo := &mockStudentRepository{
+				findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+					return &model.Student{ID: 1}, nil
+				},
+				findAnswerContextFunc: func(answerID int64) (*repository.AnswerContext, error) {
+					if tt.ctxErr != nil {
+						return nil, tt.ctxErr
+					}
+					return tt.ctx, nil
+				},
+			}
+			_, err := NewStudentService(mockRepo).SaveAnswer(9, 70, tt.content)
+			if !errors.Is(err, tt.want) {
+				t.Errorf("expected %v, got %v", tt.want, err)
+			}
+		})
+	}
+
+	t.Run("konten melebihi 100.000 karakter", func(t *testing.T) {
+		tooLarge := strings.Repeat("a", 100001)
+		_, err := NewStudentService(&mockStudentRepository{}).SaveAnswer(9, 70, &tooLarge)
+		if !errors.Is(err, ErrContentTooLarge) {
+			t.Errorf("expected ErrContentTooLarge, got %v", err)
+		}
+	})
+
+	t.Run("jawaban milik siswa lain", func(t *testing.T) {
+		ctx := *validContext
+		ctx.StudentID = 2
+		mockRepo := &mockStudentRepository{
+			findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+				return &model.Student{ID: 1}, nil
+			},
+			findAnswerContextFunc: func(answerID int64) (*repository.AnswerContext, error) {
+				return &ctx, nil
+			},
+		}
+		_, err := NewStudentService(mockRepo).SaveAnswer(9, 70, strPtr("x"))
+		if !errors.Is(err, ErrSubmissionForbidden) {
+			t.Errorf("expected ErrSubmissionForbidden, got %v", err)
+		}
+	})
+
+	t.Run("pengerjaan sudah dikumpulkan", func(t *testing.T) {
+		ctx := *validContext
+		ctx.Status = "submitted"
+		mockRepo := &mockStudentRepository{
+			findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+				return &model.Student{ID: 1}, nil
+			},
+			findAnswerContextFunc: func(answerID int64) (*repository.AnswerContext, error) {
+				return &ctx, nil
+			},
+		}
+		_, err := NewStudentService(mockRepo).SaveAnswer(9, 70, strPtr("x"))
+		if !errors.Is(err, ErrSubmissionLocked) {
+			t.Errorf("expected ErrSubmissionLocked, got %v", err)
+		}
+	})
+
+	t.Run("waktu pengerjaan sudah habis", func(t *testing.T) {
+		oldStart := time.Now().Add(-2 * time.Hour)
+		timeLimit := 30
+		ctx := *validContext
+		ctx.StartedAt = &oldStart
+		ctx.TimeLimitMinutes = &timeLimit
+		ctx.DueAt = time.Now().Add(24 * time.Hour)
+		mockRepo := &mockStudentRepository{
+			findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+				return &model.Student{ID: 1}, nil
+			},
+			findAnswerContextFunc: func(answerID int64) (*repository.AnswerContext, error) {
+				return &ctx, nil
+			},
+		}
+		_, err := NewStudentService(mockRepo).SaveAnswer(9, 70, strPtr("x"))
+		if !errors.Is(err, ErrTimeExpired) {
+			t.Errorf("expected ErrTimeExpired, got %v", err)
+		}
+	})
+}
+
+func TestGetSubmissionDetail_NoAnswerKeyLeak(t *testing.T) {
+	startedAt := time.Now().Add(-time.Hour)
+	submittedAt := time.Now()
+	score := 80.0
+	content := "jawaban siswa"
+	feedback := "bagus"
+
+	mockRepo := &mockStudentRepository{
+		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+			return &model.Student{ID: 1}, nil
+		},
+		findStudentSubmissionDetailFunc: func(submissionID int64) (*repository.StudentSubmissionContext, error) {
+			return &repository.StudentSubmissionContext{
+				Submission: model.Submission{
+					ID:           55,
+					AssignmentID: 3,
+					StudentID:    1,
+					Status:       "submitted",
+					StartedAt:    &startedAt,
+					SubmittedAt:  &submittedAt,
+					TotalScore:   &score,
+				},
+				Title: "Tugas 1",
+				DueAt: startedAt.Add(24 * time.Hour),
+				Questions: []repository.StudentSubmissionQuestion{
+					{QuestionID: 7, AnswerID: 70, OrderNo: 1, Type: "short", Prompt: "Soal", Weight: 100, Content: &content, Score: &score, Feedback: &feedback, AutoGraded: true},
+				},
+			}, nil
+		},
+	}
+
+	result, err := NewStudentService(mockRepo).GetSubmissionDetail(9, 55)
+	if err != nil {
+		t.Fatalf("Expected no error, got %v", err)
+	}
+	if len(result.Answers) != 1 || result.Answers[0].Score == nil || *result.Answers[0].Score != 80 {
+		t.Errorf("Data jawaban tidak sesuai: %+v", result.Answers)
+	}
+
+	raw, err := json.Marshal(result)
+	if err != nil {
+		t.Fatalf("Gagal marshal respons: %v", err)
+	}
+	if strings.Contains(string(raw), "answer_key") || strings.Contains(string(raw), "alt_keywords") {
+		t.Errorf("Respons tidak boleh memuat kunci jawaban: %s", raw)
+	}
+}
+
+func strPtr(value string) *string {
+	return &value
 }

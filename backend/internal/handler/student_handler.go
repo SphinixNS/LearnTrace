@@ -198,6 +198,78 @@ func (h *StudentHandler) AppendActivityEvents(c *gin.Context) {
 	response.Success(c, http.StatusOK, "Catatan aktivitas berhasil diterima", result)
 }
 
+// GetWorkspace menangani GET /api/v1/student/submissions/:id/workspace.
+func (h *StudentHandler) GetWorkspace(c *gin.Context) {
+	userID, ok := currentStudentUserID(c)
+	if !ok {
+		return
+	}
+
+	submissionID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || submissionID < 1 {
+		response.Error(c, http.StatusBadRequest, "ID pengerjaan tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.service.GetWorkspace(userID, submissionID)
+	if err != nil {
+		writeStudentError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Workspace pengerjaan berhasil diambil", result)
+}
+
+// SaveAnswer menangani PUT /api/v1/student/answers/:answerId.
+func (h *StudentHandler) SaveAnswer(c *gin.Context) {
+	userID, ok := currentStudentUserID(c)
+	if !ok {
+		return
+	}
+
+	answerID, err := strconv.ParseInt(c.Param("answerId"), 10, 64)
+	if err != nil || answerID < 1 {
+		response.Error(c, http.StatusBadRequest, "ID jawaban tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	var request dto.SaveAnswerRequest
+	if err := c.ShouldBindJSON(&request); err != nil {
+		response.Error(c, http.StatusBadRequest, "Body permintaan tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.service.SaveAnswer(userID, answerID, request.Content)
+	if err != nil {
+		writeStudentError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Jawaban berhasil disimpan", result)
+}
+
+// GetSubmissionDetail menangani GET /api/v1/student/submissions/:id.
+func (h *StudentHandler) GetSubmissionDetail(c *gin.Context) {
+	userID, ok := currentStudentUserID(c)
+	if !ok {
+		return
+	}
+
+	submissionID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || submissionID < 1 {
+		response.Error(c, http.StatusBadRequest, "ID pengerjaan tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.service.GetSubmissionDetail(userID, submissionID)
+	if err != nil {
+		writeStudentError(c, err)
+		return
+	}
+
+	response.Success(c, http.StatusOK, "Detail pengerjaan berhasil diambil", result)
+}
+
 // currentStudentUserID mengambil ID akun dari token. Middleware sudah memastikan
 // peran siswa, jadi kegagalan di sini berarti sesi tidak valid.
 func currentStudentUserID(c *gin.Context) (int64, bool) {
@@ -241,6 +313,14 @@ func writeStudentError(c *gin.Context, err error) {
 		response.Error(c, http.StatusConflict, err.Error(), "SUBMISSION_LOCKED")
 	case errors.Is(err, service.ErrSubmissionNotStarted):
 		response.Error(c, http.StatusConflict, err.Error(), "SUBMISSION_NOT_STARTED")
+	case errors.Is(err, service.ErrAnswerContentAbsent):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+	case errors.Is(err, service.ErrAnswerNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "ANSWER_NOT_FOUND")
+	case errors.Is(err, service.ErrTimeExpired):
+		response.Error(c, http.StatusBadRequest, err.Error(), "TIME_EXPIRED")
+	case errors.Is(err, service.ErrContentTooLarge):
+		response.Error(c, http.StatusRequestEntityTooLarge, err.Error(), "CONTENT_TOO_LARGE")
 	case errors.Is(err, service.ErrActivityBatchTooLarge):
 		response.Error(c, http.StatusRequestEntityTooLarge, err.Error(), "BATCH_TOO_LARGE")
 	case errors.Is(err, service.ErrActivityPayloadTooLarge):

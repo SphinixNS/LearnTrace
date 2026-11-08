@@ -24,6 +24,9 @@ type mockStudentService struct {
 	submitSubmissionFunc     func(userID, submissionID int64) (*dto.SubmitSubmissionResponse, error)
 	getSubmissionResultFunc  func(userID, submissionID int64) (*dto.SubmissionResultResponse, error)
 	appendActivityEventsFunc func(userID, submissionID int64, request dto.ActivityEventBatchRequest) (*dto.ActivityEventBatchResponse, error)
+	getWorkspaceFunc         func(userID, submissionID int64) (*dto.StudentWorkspaceResponse, error)
+	saveAnswerFunc           func(userID, answerID int64, content *string) (*dto.SaveAnswerResponse, error)
+	getSubmissionDetailFunc  func(userID, submissionID int64) (*dto.StudentSubmissionDetailResponse, error)
 }
 
 func (m *mockStudentService) GetDashboard(userID int64) (*dto.StudentDashboardResponse, error) {
@@ -75,6 +78,27 @@ func (m *mockStudentService) AppendActivityEvents(userID, submissionID int64, re
 	return &dto.ActivityEventBatchResponse{}, nil
 }
 
+func (m *mockStudentService) GetWorkspace(userID, submissionID int64) (*dto.StudentWorkspaceResponse, error) {
+	if m.getWorkspaceFunc != nil {
+		return m.getWorkspaceFunc(userID, submissionID)
+	}
+	return &dto.StudentWorkspaceResponse{}, nil
+}
+
+func (m *mockStudentService) SaveAnswer(userID, answerID int64, content *string) (*dto.SaveAnswerResponse, error) {
+	if m.saveAnswerFunc != nil {
+		return m.saveAnswerFunc(userID, answerID, content)
+	}
+	return &dto.SaveAnswerResponse{}, nil
+}
+
+func (m *mockStudentService) GetSubmissionDetail(userID, submissionID int64) (*dto.StudentSubmissionDetailResponse, error) {
+	if m.getSubmissionDetailFunc != nil {
+		return m.getSubmissionDetailFunc(userID, submissionID)
+	}
+	return &dto.StudentSubmissionDetailResponse{}, nil
+}
+
 func setupStudentTestRouter(handler *StudentHandler) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -92,6 +116,9 @@ func setupStudentTestRouter(handler *StudentHandler) *gin.Engine {
 	r.POST("/submissions/:id/submit", handler.SubmitSubmission)
 	r.GET("/submissions/:id/result", handler.GetSubmissionResult)
 	r.POST("/submissions/:id/events", handler.AppendActivityEvents)
+	r.GET("/submissions/:id/workspace", handler.GetWorkspace)
+	r.GET("/submissions/:id", handler.GetSubmissionDetail)
+	r.PUT("/answers/:answerId", handler.SaveAnswer)
 
 	return r
 }
@@ -845,5 +872,187 @@ func TestStudentHandler_AppendActivityEvents_InvalidRequest(t *testing.T) {
 		if recorder.Code != http.StatusBadRequest {
 			t.Errorf("%s: expected 400, got %d", target, recorder.Code)
 		}
+	}
+}
+
+func TestStudentHandler_GetWorkspace_Success(t *testing.T) {
+	content := "jawaban"
+	mockSvc := &mockStudentService{
+		getWorkspaceFunc: func(userID, submissionID int64) (*dto.StudentWorkspaceResponse, error) {
+			return &dto.StudentWorkspaceResponse{
+				SubmissionID:     submissionID,
+				AssignmentID:     3,
+				Title:            "Tugas 1",
+				Status:           "in_progress",
+				RemainingSeconds: 1800,
+				Questions: []dto.WorkspaceQuestion{
+					{QuestionID: 7, AnswerID: 70, Type: "essay", Prompt: "Soal 1", Weight: 100, Content: &content},
+				},
+			}, nil
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/submissions/55/workspace", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	var response struct {
+		Data dto.StudentWorkspaceResponse `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("failed to parse response: %v", err)
+	}
+	if response.Data.SubmissionID != 55 || len(response.Data.Questions) != 1 {
+		t.Errorf("data workspace tidak sesuai: %+v", response.Data)
+	}
+	if response.Data.Questions[0].AnswerID != 70 || response.Data.Questions[0].Content == nil {
+		t.Errorf("jawaban tersimpan tidak ikut dikirim: %+v", response.Data.Questions[0])
+	}
+}
+
+func TestStudentHandler_GetWorkspace_Forbidden(t *testing.T) {
+	mockSvc := &mockStudentService{
+		getWorkspaceFunc: func(userID, submissionID int64) (*dto.StudentWorkspaceResponse, error) {
+			return nil, service.ErrSubmissionForbidden
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/submissions/55/workspace", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusForbidden {
+		t.Errorf("expected 403, got %d", w.Code)
+	}
+	if !containsStudentErrorCode(w.Body.String(), "FORBIDDEN") {
+		t.Errorf("kode FORBIDDEN tidak ditemukan: %s", w.Body.String())
+	}
+}
+
+func TestStudentHandler_SaveAnswer_Success(t *testing.T) {
+	mockSvc := &mockStudentService{
+		saveAnswerFunc: func(userID, answerID int64, content *string) (*dto.SaveAnswerResponse, error) {
+			if content == nil {
+				t.Fatal("content harus diteruskan ke service")
+			}
+			return &dto.SaveAnswerResponse{AnswerID: answerID, Length: len(*content), SavedAt: time.Now()}, nil
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodPut, "/answers/70", strings.NewReader(`{"content":"jawaban"}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	var response struct {
+		Data dto.SaveAnswerResponse `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil {
+		t.Fatalf("failed to parse response: %v", err)
+	}
+	if response.Data.AnswerID != 70 || response.Data.Length != 7 {
+		t.Errorf("data simpan jawaban tidak sesuai: %+v", response.Data)
+	}
+}
+
+func TestStudentHandler_SaveAnswer_ErrorMapping(t *testing.T) {
+	tests := []struct {
+		name     string
+		svcErr   error
+		wantHTTP int
+		wantCode string
+	}{
+		{"jawaban tidak ditemukan", service.ErrAnswerNotFound, http.StatusNotFound, "ANSWER_NOT_FOUND"},
+		{"pengerjaan terkunci", service.ErrSubmissionLocked, http.StatusConflict, "SUBMISSION_LOCKED"},
+		{"waktu habis", service.ErrTimeExpired, http.StatusBadRequest, "TIME_EXPIRED"},
+		{"konten terlalu besar", service.ErrContentTooLarge, http.StatusRequestEntityTooLarge, "CONTENT_TOO_LARGE"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			mockSvc := &mockStudentService{
+				saveAnswerFunc: func(userID, answerID int64, content *string) (*dto.SaveAnswerResponse, error) {
+					return nil, tc.svcErr
+				},
+			}
+			handler := NewStudentHandler(mockSvc)
+			router := setupStudentTestRouter(handler)
+
+			req := httptest.NewRequest(http.MethodPut, "/answers/70", strings.NewReader(`{"content":"x"}`))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			router.ServeHTTP(w, req)
+
+			if w.Code != tc.wantHTTP {
+				t.Errorf("expected %d, got %d", tc.wantHTTP, w.Code)
+			}
+			if !containsStudentErrorCode(w.Body.String(), tc.wantCode) {
+				t.Errorf("kode %s tidak ditemukan: %s", tc.wantCode, w.Body.String())
+			}
+		})
+	}
+}
+
+func TestStudentHandler_SaveAnswer_MissingContent(t *testing.T) {
+	mockSvc := &mockStudentService{
+		saveAnswerFunc: func(userID, answerID int64, content *string) (*dto.SaveAnswerResponse, error) {
+			return nil, service.ErrAnswerContentAbsent
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodPut, "/answers/70", strings.NewReader(`{}`))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("expected 400, got %d", w.Code)
+	}
+}
+
+// containsStudentErrorCode memeriksa nilai field "error" pada respons standar.
+func containsStudentErrorCode(body, code string) bool {
+	return strings.Contains(body, `"`+code+`"`)
+}
+
+func TestStudentHandler_GetSubmissionDetail_NotFound(t *testing.T) {
+	mockSvc := &mockStudentService{
+		getSubmissionDetailFunc: func(userID, submissionID int64) (*dto.StudentSubmissionDetailResponse, error) {
+			return nil, service.ErrSubmissionNotFound
+		},
+	}
+
+	handler := NewStudentHandler(mockSvc)
+	router := setupStudentTestRouter(handler)
+
+	req := httptest.NewRequest(http.MethodGet, "/submissions/404", nil)
+	w := httptest.NewRecorder()
+	router.ServeHTTP(w, req)
+
+	if w.Code != http.StatusNotFound {
+		t.Errorf("expected 404, got %d", w.Code)
+	}
+	if !containsStudentErrorCode(w.Body.String(), "SUBMISSION_NOT_FOUND") {
+		t.Errorf("kode SUBMISSION_NOT_FOUND tidak ditemukan: %s", w.Body.String())
 	}
 }

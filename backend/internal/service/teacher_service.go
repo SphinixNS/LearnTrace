@@ -37,6 +37,10 @@ var (
 	ErrDeadlineInPast             = errors.New("tenggat waktu sudah lewat")
 	ErrAssignmentAlreadyPublished = errors.New("tugas sudah diterbitkan")
 	ErrAssignmentAlreadyClosed    = errors.New("tugas sudah ditutup")
+
+	// BE-15 errors
+	ErrTeacherSubmissionForbidden    = errors.New("pengerjaan ini bukan bagian dari tugas anda")
+	ErrInvalidSubmissionStatusFilter = errors.New("status filter tidak valid")
 )
 
 // TeacherDeadlineItem adalah satu baris nearest_deadlines di dashboard guru.
@@ -123,6 +127,10 @@ type TeacherService interface {
 	PublishAssignment(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error)
 	CloseAssignment(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error)
 	DeleteAssignment(userID, assignmentID int64) error
+
+	// BE-15: monitoring pengerjaan dan metrik indikator.
+	ListAssignmentSubmissions(userID, assignmentID int64, statusFilter *string, search string, page, limit int) (*dto.TeacherSubmissionListResponse, error)
+	GetSubmissionDetail(userID, submissionID int64) (*dto.TeacherSubmissionDetailResponse, error)
 }
 
 type teacherService struct {
