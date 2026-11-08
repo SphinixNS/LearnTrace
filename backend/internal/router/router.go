@@ -177,6 +177,10 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			// BE-09: Publish and Close
 			teacher.POST("/assignments/:id/publish", teacherHandler.PublishAssignment)
 			teacher.POST("/assignments/:id/close", teacherHandler.CloseAssignment)
+
+			// BE-15: monitoring pengerjaan dan metrik indikator.
+			teacher.GET("/assignments/:id/submissions", teacherHandler.ListAssignmentSubmissions)
+			teacher.GET("/submissions/:id", teacherHandler.GetSubmissionDetail)
 		}
 
 		// BE-10: endpoint siswa untuk melihat tugas
@@ -189,6 +193,11 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			student.POST("/assignments/:id/start", studentHandler.StartAssignment)
 			student.POST("/submissions/:id/submit", studentHandler.SubmitSubmission)
 			student.GET("/submissions/:id/result", studentHandler.GetSubmissionResult)
+
+			// BE-12: workspace, autosave jawaban, dan halaman baca-saja.
+			student.GET("/submissions/:id/workspace", studentHandler.GetWorkspace)
+			student.GET("/submissions/:id", studentHandler.GetSubmissionDetail)
+			student.PUT("/answers/:answerId", studentHandler.SaveAnswer)
 			student.POST("/submissions/:id/events", studentHandler.AppendActivityEvents)
 		}
 

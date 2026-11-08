@@ -1,0 +1,92 @@
+package dto
+
+import "time"
+
+// TeacherSubmissionListItem adalah satu baris tabel monitoring satu tugas.
+// paste_ratio, typing_cpm, tab_leaves, dan level dihitung server dari
+// ActivityEvent, bukan dari angka yang dikirim frontend. SubmissionID null
+// berarti siswa kelas tersebut belum mulai mengerjakan (status not_started).
+type TeacherSubmissionListItem struct {
+	SubmissionID *int64     `json:"submission_id"`
+	StudentID    int64      `json:"student_id"`
+	StudentName  string     `json:"student_name"`
+	Status       string     `json:"status"`
+	StartedAt    *time.Time `json:"started_at"`
+	SubmittedAt  *time.Time `json:"submitted_at"`
+	TotalScore   *float64   `json:"total_score"`
+	PasteRatio   float64    `json:"paste_ratio"`
+	PasteCount   int        `json:"paste_count"`
+	TypingCPM    float64    `json:"typing_cpm"`
+	TabLeaves    int        `json:"tab_leaves"`
+	Level        string     `json:"level"`
+	GradedAt     *time.Time `json:"graded_at"`
+}
+
+// TeacherSubmissionListResponse adalah respons
+// GET /api/v1/teacher/assignments/:id/submissions.
+type TeacherSubmissionListResponse struct {
+	Items []TeacherSubmissionListItem `json:"items"`
+	Total int64                       `json:"total"`
+	Page  int                         `json:"page"`
+	Limit int                         `json:"limit"`
+}
+
+// TeacherSubmissionAnswer adalah satu jawaban pada halaman tinjau guru.
+// answer_key tidak pernah dikirim karena guru sudah memilikinya lewat detail tugas.
+type TeacherSubmissionAnswer struct {
+	AnswerID   int64    `json:"answer_id"`
+	QuestionID int64    `json:"question_id"`
+	Prompt     string   `json:"prompt"`
+	Type       string   `json:"type"`
+	Weight     float64  `json:"weight"`
+	Content    *string  `json:"content"`
+	Score      *float64 `json:"score"`
+	Feedback   *string  `json:"feedback"`
+	AutoGraded bool     `json:"auto_graded"`
+}
+
+// TeacherSubmissionStudent adalah identitas siswa pada detail pengerjaan.
+type TeacherSubmissionStudent struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
+// TeacherSubmissionAssignment adalah identitas tugas pada detail pengerjaan.
+type TeacherSubmissionAssignment struct {
+	ID          int64  `json:"id"`
+	Title       string `json:"title"`
+	ClassName   string `json:"class_name"`
+	SubjectName string `json:"subject_name"`
+}
+
+// TeacherSubmissionMetrics adalah seluruh metrik indikator satu pengerjaan.
+type TeacherSubmissionMetrics struct {
+	PasteRatio          float64 `json:"paste_ratio"`
+	PasteCount          int     `json:"paste_count"`
+	PasteChars          int     `json:"paste_chars"`
+	TypingCPM           float64 `json:"typing_cpm"`
+	DeleteRatio         float64 `json:"delete_ratio"`
+	LongPauses          int     `json:"long_pauses"`
+	TabLeaves           int     `json:"tab_leaves"`
+	TabHiddenSeconds    float64 `json:"tab_hidden_seconds"`
+	TabLeaveBeforePaste bool    `json:"tab_leave_before_paste"`
+}
+
+// TeacherSubmissionDetailResponse adalah respons
+// GET /api/v1/teacher/submissions/:id.
+type TeacherSubmissionDetailResponse struct {
+	SubmissionID    int64                         `json:"submission_id"`
+	Student         TeacherSubmissionStudent      `json:"student"`
+	Assignment      TeacherSubmissionAssignment   `json:"assignment"`
+	Status          string                        `json:"status"`
+	StartedAt       *time.Time                    `json:"started_at"`
+	SubmittedAt     *time.Time                    `json:"submitted_at"`
+	TotalScore      *float64                      `json:"total_score"`
+	GeneralFeedback *string                       `json:"general_feedback"`
+	GradedAt        *time.Time                    `json:"graded_at"`
+	Answers         []TeacherSubmissionAnswer     `json:"answers"`
+	Metrics         TeacherSubmissionMetrics      `json:"metrics"`
+	Level           string                        `json:"level"`
+	LevelReason     string                        `json:"level_reason"`
+}

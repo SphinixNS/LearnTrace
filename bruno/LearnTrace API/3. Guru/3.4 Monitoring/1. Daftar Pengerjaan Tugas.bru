@@ -1,0 +1,81 @@
+meta {
+  name: 1. Daftar Pengerjaan Tugas
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{BaseUrl}}/api/v1/teacher/assignments/1/submissions?page=1&limit=20
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{guruToken}}
+}
+
+docs {
+  ## GET /api/v1/teacher/assignments/:id/submissions
+
+  Ganti ID `1` pada URL dengan ID tugas milik guru yang login.
+
+  **Query params:**
+  - `status` (opsional): `not_started`, `in_progress`, `submitted`, `graded`
+  - `search` (opsional): nama atau email siswa
+  - `page` (default: 1), `limit` (default: 20, max: 100)
+
+  Tabel memuat **semua siswa kelas tugas ini**, termasuk yang belum mulai.
+  Siswa yang belum mulai tampil dengan `status` `not_started` dan
+  `submission_id` `null`; nilai indikatornya nol. `total` adalah jumlah siswa
+  yang cocok dengan filter, bukan hanya yang sudah mengerjakan.
+
+  **Response sukses:**
+  ```json
+  {
+    "success": true,
+    "message": "Daftar pengerjaan berhasil diambil",
+    "data": {
+      "items": [
+        {
+          "submission_id": 1,
+          "student_id": 5,
+          "student_name": "Andi Pratama",
+          "status": "submitted",
+          "started_at": "2026-11-08T10:00:00Z",
+          "submitted_at": "2026-11-08T11:30:00Z",
+          "total_score": 72.5,
+          "paste_ratio": 0.85,
+          "paste_count": 2,
+          "typing_cpm": 120,
+          "tab_leaves": 1,
+          "level": "tinggi",
+          "graded_at": null
+        },
+        {
+          "submission_id": null,
+          "student_id": 7,
+          "student_name": "Citra Lestari",
+          "status": "not_started",
+          "started_at": null,
+          "submitted_at": null,
+          "total_score": null,
+          "paste_ratio": 0,
+          "paste_count": 0,
+          "typing_cpm": 0,
+          "tab_leaves": 0,
+          "level": "rendah",
+          "graded_at": null
+        }
+      ],
+      "total": 2,
+      "page": 1,
+      "limit": 20
+    }
+  }
+  ```
+
+  **Gagal:**
+  - `404 ASSIGNMENT_NOT_FOUND` — tugas tidak ada
+  - `403 FORBIDDEN` — tugas bukan milik guru ini
+  - `400 VALIDATION_ERROR` — filter status tidak dikenal
+}

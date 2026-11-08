@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"time"
+	"unicode/utf8"
 
 	"backend/internal/dto"
 	"backend/internal/model"
@@ -42,11 +43,18 @@ var (
 	ErrInvalidActivityOffset   = errors.New("client_offset_ms tidak boleh negatif")
 	ErrInvalidActivityAnswer   = errors.New("answer_id bukan milik pengerjaan")
 	ErrSubmissionNotStarted    = errors.New("pengerjaan belum dimulai")
+
+	// BE-12 errors
+	ErrAnswerNotFound      = errors.New("jawaban tidak ditemukan")
+	ErrTimeExpired         = errors.New("waktu pengerjaan sudah habis")
+	ErrContentTooLarge     = errors.New("jawaban melebihi 100.000 karakter")
+	ErrAnswerContentAbsent = errors.New("content wajib dikirim")
 )
 
 const (
 	maxActivityBatchSize   = 200
 	maxActivityPayloadSize = 64 * 1024
+	maxAnswerContentLength = 100000
 )
 
 var validActivityTypes = map[string]struct{}{
@@ -64,6 +72,11 @@ type StudentService interface {
 	SubmitSubmission(userID, submissionID int64) (*dto.SubmitSubmissionResponse, error)
 	GetSubmissionResult(userID, submissionID int64) (*dto.SubmissionResultResponse, error)
 	AppendActivityEvents(userID, submissionID int64, request dto.ActivityEventBatchRequest) (*dto.ActivityEventBatchResponse, error)
+
+	// BE-12: workspace, autosave jawaban, dan halaman baca-saja.
+	GetWorkspace(userID, submissionID int64) (*dto.StudentWorkspaceResponse, error)
+	SaveAnswer(userID, answerID int64, content *string) (*dto.SaveAnswerResponse, error)
+	GetSubmissionDetail(userID, submissionID int64) (*dto.StudentSubmissionDetailResponse, error)
 }
 
 type studentService struct {
@@ -558,4 +571,195 @@ func (s *studentService) AppendActivityEvents(userID, submissionID int64, reques
 		Skipped:  result.Skipped,
 		LastSeq:  result.LastSeq,
 	}, nil
+}
+
+// GetWorkspace mengembalikan soal dan jawaban tersimpan milik siswa supaya
+// workspace bisa dimuat ulang setelah refresh atau berpindah perangkat.
+func (s *studentService) GetWorkspace(userID, submissionID int64) (*dto.StudentWorkspaceResponse, error) {
+	if submissionID < 1 {
+		return nil, ErrSubmissionNotFound
+	}
+
+	student, err := s.repo.FindStudentByUserIDOnly(userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrStudentProfileNotFound
+		}
+		return nil, err
+	}
+
+	ctx, err := s.repo.FindStudentSubmissionDetail(submissionID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrSubmissionNotFound
+		}
+		return nil, err
+	}
+
+	// Siswa hanya boleh membuka pengerjaannya sendiri.
+	if ctx.Submission.StudentID != student.ID {
+		return nil, ErrSubmissionForbidden
+	}
+
+	now := time.Now()
+	expiresAt := submissionExpiry(ctx.Submission.StartedAt, ctx.Submission.CreatedAt, ctx.TimeLimitMinutes, ctx.DueAt)
+
+	questions := make([]dto.WorkspaceQuestion, len(ctx.Questions))
+	for i, question := range ctx.Questions {
+		questions[i] = dto.WorkspaceQuestion{
+			QuestionID: question.QuestionID,
+			AnswerID:   question.AnswerID,
+			Type:       question.Type,
+			Prompt:     question.Prompt,
+			Language:   question.Language,
+			Weight:     question.Weight,
+			Content:    question.Content,
+		}
+	}
+
+	return &dto.StudentWorkspaceResponse{
+		SubmissionID:     ctx.Submission.ID,
+		AssignmentID:     ctx.Submission.AssignmentID,
+		Title:            ctx.Title,
+		Status:           ctx.Submission.Status,
+		StartedAt:        ctx.Submission.StartedAt,
+		ExpiresAt:        expiresAt,
+		RemainingSeconds: remainingSeconds(now, expiresAt),
+		Questions:        questions,
+	}, nil
+}
+
+// SaveAnswer menyimpan isi satu jawaban apa adanya. Penyimpanan hanya boleh
+// saat pengerjaan in_progress dan waktu pengerjaan belum habis.
+func (s *studentService) SaveAnswer(userID, answerID int64, content *string) (*dto.SaveAnswerResponse, error) {
+	if content == nil {
+		return nil, ErrAnswerContentAbsent
+	}
+	length := utf8.RuneCountInString(*content)
+	if length > maxAnswerContentLength {
+		return nil, ErrContentTooLarge
+	}
+
+	student, err := s.repo.FindStudentByUserIDOnly(userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrStudentProfileNotFound
+		}
+		return nil, err
+	}
+
+	ctx, err := s.repo.FindAnswerContext(answerID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrAnswerNotFound
+		}
+		return nil, err
+	}
+
+	// Jawaban milik siswa lain ditolak lebih dulu, sebelum status pengerjaan.
+	if ctx.StudentID != student.ID {
+		return nil, ErrSubmissionForbidden
+	}
+	if ctx.Status != "in_progress" {
+		return nil, ErrSubmissionLocked
+	}
+
+	now := time.Now()
+	expiresAt := submissionExpiry(ctx.StartedAt, ctx.SubmissionAt, ctx.TimeLimitMinutes, ctx.DueAt)
+	if !now.Before(expiresAt) {
+		return nil, ErrTimeExpired
+	}
+
+	if err := s.repo.UpdateAnswerContent(answerID, *content, now); err != nil {
+		return nil, err
+	}
+
+	return &dto.SaveAnswerResponse{
+		AnswerID: answerID,
+		SavedAt:  now,
+		Length:   length,
+	}, nil
+}
+
+// GetSubmissionDetail mengembalikan pengerjaan dan seluruh jawabannya untuk
+// halaman baca-saja. Nilai dan feedback ikut dikirim, tetapi answer_key dan
+// alt_keywords tidak pernah diambil dari database.
+func (s *studentService) GetSubmissionDetail(userID, submissionID int64) (*dto.StudentSubmissionDetailResponse, error) {
+	if submissionID < 1 {
+		return nil, ErrSubmissionNotFound
+	}
+
+	student, err := s.repo.FindStudentByUserIDOnly(userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrStudentProfileNotFound
+		}
+		return nil, err
+	}
+
+	ctx, err := s.repo.FindStudentSubmissionDetail(submissionID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrSubmissionNotFound
+		}
+		return nil, err
+	}
+
+	if ctx.Submission.StudentID != student.ID {
+		return nil, ErrSubmissionForbidden
+	}
+
+	now := time.Now()
+	expiresAt := submissionExpiry(ctx.Submission.StartedAt, ctx.Submission.CreatedAt, ctx.TimeLimitMinutes, ctx.DueAt)
+
+	answers := make([]dto.StudentSubmissionAnswer, len(ctx.Questions))
+	for i, question := range ctx.Questions {
+		answers[i] = dto.StudentSubmissionAnswer{
+			AnswerID:   question.AnswerID,
+			QuestionID: question.QuestionID,
+			OrderNo:    question.OrderNo,
+			Type:       question.Type,
+			Prompt:     question.Prompt,
+			Language:   question.Language,
+			Weight:     question.Weight,
+			Content:    question.Content,
+			Score:      question.Score,
+			Feedback:   question.Feedback,
+			AutoGraded: question.AutoGraded,
+		}
+	}
+
+	return &dto.StudentSubmissionDetailResponse{
+		SubmissionID:     ctx.Submission.ID,
+		AssignmentID:     ctx.Submission.AssignmentID,
+		Title:            ctx.Title,
+		Status:           ctx.Submission.Status,
+		StartedAt:        ctx.Submission.StartedAt,
+		SubmittedAt:      ctx.Submission.SubmittedAt,
+		ExpiresAt:        expiresAt,
+		RemainingSeconds: remainingSeconds(now, expiresAt),
+		TotalScore:       ctx.Submission.TotalScore,
+		GeneralFeedback:  ctx.Submission.GeneralFeedback,
+		GradedAt:         ctx.Submission.GradedAt,
+		Answers:          answers,
+	}, nil
+}
+
+// submissionExpiry menghitung batas akhir pengerjaan. Kalau started_at belum
+// terisi, waktu pembuatan submission dipakai supaya hasilnya tetap masuk akal.
+func submissionExpiry(startedAt *time.Time, fallback time.Time, timeLimitMinutes *int, dueAt time.Time) time.Time {
+	start := fallback
+	if startedAt != nil {
+		start = *startedAt
+	}
+	return calculateExpiry(start, timeLimitMinutes, dueAt)
+}
+
+// remainingSeconds menghitung sisa waktu dari jam server, tidak pernah negatif.
+func remainingSeconds(now, expiresAt time.Time) int64 {
+	remaining := int64(expiresAt.Sub(now).Seconds())
+	if remaining < 0 {
+		return 0
+	}
+	return remaining
 }

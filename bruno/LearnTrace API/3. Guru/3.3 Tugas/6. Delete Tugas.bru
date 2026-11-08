@@ -5,13 +5,13 @@ meta {
 }
 
 delete {
-  url: {{base_url}}/api/v1/teacher/assignments/1
+  url: {{BaseUrl}}/api/v1/teacher/assignments/1
   body: none
   auth: bearer
 }
 
 auth:bearer {
-  token: {{teacher_token}}
+  token: {{guruToken}}
 }
 
 docs {

@@ -150,6 +150,12 @@ type TeacherRepository interface {
 	PublishAssignment(assignmentID int64, publishedAt time.Time) error
 	CloseAssignment(assignmentID int64) error
 	CountQuestions(assignmentID int64) (int, error)
+
+	// BE-15: monitoring pengerjaan dan metrik indikator.
+	ListAssignmentSubmissions(assignmentID, classID int64, statusFilter *string, search string, page, limit int) ([]AssignmentSubmissionRow, int64, error)
+	FindTeacherSubmission(submissionID int64) (*TeacherSubmissionRow, error)
+	ListSubmissionMetricEvents(submissionIDs []int64) (map[int64][]model.ActivityEvent, error)
+	SumAnswerContentLengths(submissionIDs []int64) (map[int64]int, error)
 }
 
 type gormTeacherRepository struct {

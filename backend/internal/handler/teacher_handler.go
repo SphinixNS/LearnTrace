@@ -304,6 +304,14 @@ func writeTeacherError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrAssignmentAlreadyClosed):
 		response.Error(c, http.StatusBadRequest, err.Error(), "ASSIGNMENT_ALREADY_CLOSED")
 
+	// BE-15 errors
+	case errors.Is(err, service.ErrSubmissionNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "SUBMISSION_NOT_FOUND")
+	case errors.Is(err, service.ErrTeacherSubmissionForbidden):
+		response.Error(c, http.StatusForbidden, err.Error(), "FORBIDDEN")
+	case errors.Is(err, service.ErrInvalidSubmissionStatusFilter):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+
 	default:
 		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")
 	}

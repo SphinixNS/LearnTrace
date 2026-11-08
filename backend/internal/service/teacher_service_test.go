@@ -1,6 +1,7 @@
 package service_test
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -9,6 +10,8 @@ import (
 	"backend/internal/model"
 	"backend/internal/repository"
 	"backend/internal/service"
+
+	"gorm.io/gorm"
 )
 
 type mockTeacherRepository struct {
@@ -45,6 +48,16 @@ type mockTeacherRepository struct {
 	publishedAssignment int64
 	closedAssignment    int64
 	questionCount       int
+
+	// BE-15
+	submissionRows        []repository.AssignmentSubmissionRow
+	submissionTotal       int64
+	submissionListErr     error
+	submissionListClassID int64
+	metricEvents         map[int64][]model.ActivityEvent
+	answerChars          map[int64]int
+	teacherSubmission    *repository.TeacherSubmissionRow
+	teacherSubmissionErr error
 }
 
 func (m *mockTeacherRepository) FindTeacherByUserID(userID int64) (*model.Teacher, error) {
@@ -150,6 +163,41 @@ func (m *mockTeacherRepository) ListClasses(teacherID int64) ([]repository.Teach
 		return nil, m.classesErr
 	}
 	return m.classes, nil
+}
+
+func (m *mockTeacherRepository) ListAssignmentSubmissions(assignmentID, classID int64, statusFilter *string, search string, page, limit int) ([]repository.AssignmentSubmissionRow, int64, error) {
+	m.submissionListClassID = classID
+	if m.submissionListErr != nil {
+		return nil, 0, m.submissionListErr
+	}
+	if m.submissionRows == nil {
+		return []repository.AssignmentSubmissionRow{}, m.submissionTotal, nil
+	}
+	return m.submissionRows, m.submissionTotal, nil
+}
+
+func (m *mockTeacherRepository) FindTeacherSubmission(submissionID int64) (*repository.TeacherSubmissionRow, error) {
+	if m.teacherSubmissionErr != nil {
+		return nil, m.teacherSubmissionErr
+	}
+	if m.teacherSubmission != nil {
+		return m.teacherSubmission, nil
+	}
+	return nil, gorm.ErrRecordNotFound
+}
+
+func (m *mockTeacherRepository) ListSubmissionMetricEvents(submissionIDs []int64) (map[int64][]model.ActivityEvent, error) {
+	if m.metricEvents == nil {
+		return map[int64][]model.ActivityEvent{}, nil
+	}
+	return m.metricEvents, nil
+}
+
+func (m *mockTeacherRepository) SumAnswerContentLengths(submissionIDs []int64) (map[int64]int, error) {
+	if m.answerChars == nil {
+		return map[int64]int{}, nil
+	}
+	return m.answerChars, nil
 }
 
 func (m *mockTeacherRepository) FindClassDetail(teacherID, classID int64) (*repository.TeacherClassDetail, error) {
@@ -580,5 +628,215 @@ func TestTeacherService_PublishAssignment_AlreadyPublished(t *testing.T) {
 	_, err := svc.PublishAssignment(11, 1)
 	if !errors.Is(err, service.ErrAssignmentAlreadyPublished) {
 		t.Fatalf("Ekspektasi ErrAssignmentAlreadyPublished, didapat: %v", err)
+	}
+}
+
+func TestTeacherService_ListAssignmentSubmissions_ComputesMetrics(t *testing.T) {
+	repo := &mockTeacherRepository{
+		ownerResult: true,
+		assignmentDetail: &repository.AssignmentDetail{
+			Assignment: model.Assignment{ID: 1, PasteHigh: 70, PasteMedium: 30},
+			ClassID:    1,
+		},
+		submissionRows: []repository.AssignmentSubmissionRow{{
+			SubmissionID: int64Ptr(100),
+			StudentID:    5,
+			StudentName:  "Andi",
+			Status:       "submitted",
+		}},
+		submissionTotal: 1,
+		metricEvents: map[int64][]model.ActivityEvent{
+			100: {{
+				Seq:            1,
+				Type:           "paste",
+				ClientOffsetMs: 0,
+				Payload:        json.RawMessage(`{"length":50}`),
+			}},
+		},
+		answerChars: map[int64]int{100: 60},
+	}
+
+	result, err := service.NewTeacherService(repo).ListAssignmentSubmissions(11, 1, nil, "  andi  ", 1, 20)
+	if err != nil {
+		t.Fatalf("Ekspektasi tanpa error, didapat: %v", err)
+	}
+	if result.Total != 1 || len(result.Items) != 1 {
+		t.Fatalf("Jumlah baris tidak sesuai: %+v", result)
+	}
+	item := result.Items[0]
+	if item.PasteCount != 1 || item.PasteRatio < 0.83 || item.PasteRatio > 0.84 {
+		t.Errorf("Metrik tempel tidak sesuai: %+v", item)
+	}
+	if item.Level != "tinggi" {
+		t.Errorf("Ekspektasi level tinggi, didapat %s", item.Level)
+	}
+}
+
+func TestTeacherService_ListAssignmentSubmissions_IncludesNotStartedStudents(t *testing.T) {
+	repo := &mockTeacherRepository{
+		ownerResult: true,
+		assignmentDetail: &repository.AssignmentDetail{
+			Assignment: model.Assignment{ID: 1, PasteHigh: 70, PasteMedium: 30},
+			ClassID:    9,
+		},
+		submissionRows: []repository.AssignmentSubmissionRow{{
+			SubmissionID: nil,
+			StudentID:    8,
+			StudentName:  "Citra",
+			Status:       "not_started",
+		}},
+		submissionTotal: 1,
+	}
+
+	result, err := service.NewTeacherService(repo).ListAssignmentSubmissions(11, 1, nil, "", 1, 20)
+	if err != nil {
+		t.Fatalf("Ekspektasi tanpa error, didapat: %v", err)
+	}
+	// class_id tugas harus dipakai supaya seluruh siswa kelas ikut terdaftar.
+	if repo.submissionListClassID != 9 {
+		t.Errorf("class_id tugas harus diteruskan ke repository, didapat %d", repo.submissionListClassID)
+	}
+	if len(result.Items) != 1 {
+		t.Fatalf("expected 1 baris, got %d", len(result.Items))
+	}
+	item := result.Items[0]
+	if item.SubmissionID != nil {
+		t.Errorf("submission_id siswa belum mulai harus null, didapat %v", *item.SubmissionID)
+	}
+	if item.StudentID != 8 || item.StudentName != "Citra" || item.Status != "not_started" {
+		t.Errorf("identitas siswa belum mulai tidak sesuai: %+v", item)
+	}
+	if item.PasteCount != 0 || item.TabLeaves != 0 || item.TypingCPM != 0 || item.Level != "rendah" {
+		t.Errorf("indikator siswa belum mulai harus nol: %+v", item)
+	}
+}
+
+func TestTeacherService_ListAssignmentSubmissions_Errors(t *testing.T) {
+	tests := []struct {
+		name string
+		repo *mockTeacherRepository
+		want error
+	}{
+		{
+			name: "tugas bukan milik guru",
+			repo: &mockTeacherRepository{
+				ownerResult:      false,
+				assignmentDetail: assignmentDetailWith("published"),
+			},
+			want: service.ErrAssignmentForbidden,
+		},
+		{
+			name: "tugas tidak ditemukan",
+			repo: &mockTeacherRepository{
+				assignmentErr: repository.ErrAssignmentNotFound,
+			},
+			want: service.ErrAssignmentNotFound,
+		},
+		{
+			name: "filter status tidak valid",
+			repo: &mockTeacherRepository{
+				ownerResult:      true,
+				assignmentDetail: assignmentDetailWith("published"),
+			},
+			want: service.ErrInvalidSubmissionStatusFilter,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			status := "weird"
+			var statusFilter *string
+			if tt.name == "filter status tidak valid" {
+				statusFilter = &status
+			}
+			_, err := service.NewTeacherService(tt.repo).ListAssignmentSubmissions(11, 1, statusFilter, "", 1, 20)
+			if !errors.Is(err, tt.want) {
+				t.Errorf("Ekspektasi %v, didapat %v", tt.want, err)
+			}
+		})
+	}
+}
+
+func TestTeacherService_GetSubmissionDetail_WithMetrics(t *testing.T) {
+	content := "jawaban"
+	score := 40.0
+	repo := &mockTeacherRepository{
+		ownerResult: true,
+		teacherSubmission: &repository.TeacherSubmissionRow{
+			SubmissionID:    100,
+			AssignmentID:    1,
+			AssignmentTitle: "Tugas 1",
+			ClassName:       "XI RPL 1",
+			SubjectName:     "Pemrograman Dasar",
+			PasteHigh:       70,
+			PasteMedium:     30,
+			StudentID:       5,
+			StudentName:     "Andi",
+			StudentEmail:    "andi@example.test",
+			Status:          "graded",
+			Answers: []repository.TeacherSubmissionAnswerRow{{
+				AnswerID:   70,
+				QuestionID: 7,
+				Prompt:     "Soal 1",
+				Type:       "essay",
+				Weight:     100,
+				Content:    &content,
+				Score:      &score,
+			}},
+		},
+		metricEvents: map[int64][]model.ActivityEvent{
+			100: {{
+				Seq:            1,
+				Type:           "type",
+				ClientOffsetMs: 0,
+				Payload:        json.RawMessage(`{"length":40}`),
+			}},
+		},
+		answerChars: map[int64]int{100: 40},
+	}
+
+	result, err := service.NewTeacherService(repo).GetSubmissionDetail(11, 100)
+	if err != nil {
+		t.Fatalf("Ekspektasi tanpa error, didapat: %v", err)
+	}
+	if result.Student.Name != "Andi" || result.Assignment.Title != "Tugas 1" {
+		t.Errorf("Identitas pengerjaan tidak sesuai: %+v", result)
+	}
+	if len(result.Answers) != 1 || result.Answers[0].Content == nil || *result.Answers[0].Content != content {
+		t.Errorf("Jawaban tidak sesuai: %+v", result.Answers)
+	}
+	if result.Level != "rendah" || result.LevelReason == "" {
+		t.Errorf("Level dan alasan harus terisi netral: %q / %q", result.Level, result.LevelReason)
+	}
+}
+
+func TestTeacherService_GetSubmissionDetail_Errors(t *testing.T) {
+	tests := []struct {
+		name string
+		repo *mockTeacherRepository
+		want error
+	}{
+		{
+			name: "pengerjaan tidak ditemukan",
+			repo: &mockTeacherRepository{teacherSubmissionErr: gorm.ErrRecordNotFound},
+			want: service.ErrSubmissionNotFound,
+		},
+		{
+			name: "pengerjaan bukan milik guru",
+			repo: &mockTeacherRepository{
+				ownerResult:       false,
+				teacherSubmission: &repository.TeacherSubmissionRow{SubmissionID: 100, AssignmentID: 1},
+			},
+			want: service.ErrTeacherSubmissionForbidden,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := service.NewTeacherService(tt.repo).GetSubmissionDetail(11, 100)
+			if !errors.Is(err, tt.want) {
+				t.Errorf("Ekspektasi %v, didapat %v", tt.want, err)
+			}
+		})
 	}
 }

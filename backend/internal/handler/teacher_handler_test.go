@@ -33,6 +33,11 @@ type mockTeacherServiceForHandler struct {
 
 	assignmentDetailErr error
 	createdRequest      *dto.CreateAssignmentRequest
+
+	submissionList      *dto.TeacherSubmissionListResponse
+	submissionListErr   error
+	submissionDetail    *dto.TeacherSubmissionDetailResponse
+	submissionDetailErr error
 }
 
 func (m *mockTeacherServiceForHandler) GetDashboard(userID int64) (*service.TeacherDashboardResponse, error) {
@@ -91,6 +96,26 @@ func (m *mockTeacherServiceForHandler) CloseAssignment(userID, assignmentID int6
 	return nil, nil
 }
 
+func (m *mockTeacherServiceForHandler) ListAssignmentSubmissions(userID, assignmentID int64, statusFilter *string, search string, page, limit int) (*dto.TeacherSubmissionListResponse, error) {
+	if m.submissionListErr != nil {
+		return nil, m.submissionListErr
+	}
+	if m.submissionList != nil {
+		return m.submissionList, nil
+	}
+	return &dto.TeacherSubmissionListResponse{Items: []dto.TeacherSubmissionListItem{}}, nil
+}
+
+func (m *mockTeacherServiceForHandler) GetSubmissionDetail(userID, submissionID int64) (*dto.TeacherSubmissionDetailResponse, error) {
+	if m.submissionDetailErr != nil {
+		return nil, m.submissionDetailErr
+	}
+	if m.submissionDetail != nil {
+		return m.submissionDetail, nil
+	}
+	return &dto.TeacherSubmissionDetailResponse{}, nil
+}
+
 func (m *mockTeacherServiceForHandler) GetClassDetail(userID, classID int64) (*service.TeacherClassDetailResponse, error) {
 	m.detailUserID = userID
 	m.detailClass = classID
@@ -125,6 +150,8 @@ func setupTeacherHandlerTest(mock *mockTeacherServiceForHandler) *gin.Engine {
 	r.GET("/api/v1/teacher/assignments", h.ListAssignments)
 	r.POST("/api/v1/teacher/assignments", h.CreateAssignment)
 	r.GET("/api/v1/teacher/assignments/:id", h.GetAssignmentByID)
+	r.GET("/api/v1/teacher/assignments/:id/submissions", h.ListAssignmentSubmissions)
+	r.GET("/api/v1/teacher/submissions/:id", h.GetSubmissionDetail)
 	return r
 }
 
@@ -415,4 +442,111 @@ func TestTeacherHandler_MissingSessionIsUnauthenticated(t *testing.T) {
 // containsCode memeriksa nilai field "error" pada respons standar.
 func containsCode(body, code string) bool {
 	return strings.Contains(body, `"`+code+`"`)
+}
+
+func TestTeacherHandler_ListAssignmentSubmissionsSuccess(t *testing.T) {
+	score := 72.5
+	submissionID := int64(100)
+	mock := &mockTeacherServiceForHandler{
+		submissionList: &dto.TeacherSubmissionListResponse{
+			Items: []dto.TeacherSubmissionListItem{{
+				SubmissionID: &submissionID,
+				StudentID:    5,
+				StudentName:  "Andi",
+				Status:       "submitted",
+				TotalScore:   &score,
+				PasteRatio:   0.85,
+				PasteCount:   2,
+				TypingCPM:    120,
+				TabLeaves:    1,
+				Level:        "tinggi",
+			}},
+			Total: 1,
+			Page:  1,
+			Limit: 20,
+		},
+	}
+	r := setupTeacherHandlerTest(mock)
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/teacher/assignments/3/submissions?status=submitted", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi HTTP 200, didapat %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var response struct {
+		Data dto.TeacherSubmissionListResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Gagal membaca respons JSON: %v", err)
+	}
+	if response.Data.Total != 1 || len(response.Data.Items) != 1 {
+		t.Fatalf("Jumlah baris tidak sesuai: %+v", response.Data)
+	}
+	if response.Data.Items[0].Level != "tinggi" || response.Data.Items[0].PasteRatio != 0.85 {
+		t.Errorf("Metrik tidak sesuai: %+v", response.Data.Items[0])
+	}
+}
+
+func TestTeacherHandler_ListAssignmentSubmissionsForbidden(t *testing.T) {
+	mock := &mockTeacherServiceForHandler{submissionListErr: service.ErrAssignmentForbidden}
+	r := setupTeacherHandlerTest(mock)
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/teacher/assignments/3/submissions", nil))
+
+	if rec.Code != http.StatusForbidden {
+		t.Errorf("Ekspektasi HTTP 403, didapat %d", rec.Code)
+	}
+	if !containsCode(rec.Body.String(), "FORBIDDEN") {
+		t.Errorf("Kode FORBIDDEN tidak ditemukan: %s", rec.Body.String())
+	}
+}
+
+func TestTeacherHandler_GetSubmissionDetailSuccess(t *testing.T) {
+	mock := &mockTeacherServiceForHandler{
+		submissionDetail: &dto.TeacherSubmissionDetailResponse{
+			SubmissionID: 100,
+			Student:      dto.TeacherSubmissionStudent{ID: 5, Name: "Andi", Email: "andi@example.test"},
+			Assignment:   dto.TeacherSubmissionAssignment{ID: 3, Title: "Tugas 1"},
+			Status:       "submitted",
+			Metrics:      dto.TeacherSubmissionMetrics{PasteRatio: 0.2, PasteCount: 1, TabLeaves: 2},
+			Level:        "rendah",
+			LevelReason:  "Sebagian besar teks jawaban diketik sendiri.",
+		},
+	}
+	r := setupTeacherHandlerTest(mock)
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/teacher/submissions/100", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi HTTP 200, didapat %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var response struct {
+		Data dto.TeacherSubmissionDetailResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Gagal membaca respons JSON: %v", err)
+	}
+	if response.Data.Student.Name != "Andi" || response.Data.Level != "rendah" {
+		t.Errorf("Detail pengerjaan tidak sesuai: %+v", response.Data)
+	}
+}
+
+func TestTeacherHandler_GetSubmissionDetailNotFound(t *testing.T) {
+	mock := &mockTeacherServiceForHandler{submissionDetailErr: service.ErrSubmissionNotFound}
+	r := setupTeacherHandlerTest(mock)
+
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/teacher/submissions/404", nil))
+
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("Ekspektasi HTTP 404, didapat %d", rec.Code)
+	}
+	if !containsCode(rec.Body.String(), "SUBMISSION_NOT_FOUND") {
+		t.Errorf("Kode SUBMISSION_NOT_FOUND tidak ditemukan: %s", rec.Body.String())
+	}
 }

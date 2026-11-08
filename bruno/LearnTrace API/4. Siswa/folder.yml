@@ -11,13 +11,13 @@ docs: |-
 
   ## Status implementasi
 
-  BE-10, BE-11, BE-13, dan BE-14 sudah tersedia. BE-12 (workspace dan penyimpanan jawaban) belum tersedia.
+  BE-10 sampai BE-14 sudah tersedia.
 
-  | Method | Alamat | Isi |
+  | Task | Alamat | Isi |
   |---|---|---|
   | BE-10 | `GET /api/v1/student/dashboard`, `/assignments`, `/assignments/:id` | selesai |
   | BE-11 | `POST /api/v1/student/assignments/:id/start` | selesai |
-  | BE-12 | `GET /api/v1/student/submissions/:id/workspace`, `PUT /api/v1/student/answers/:answerId` | belum |
+  | BE-12 | `GET /api/v1/student/submissions/:id/workspace`, `PUT /api/v1/student/answers/:answerId`, `GET /api/v1/student/submissions/:id` | selesai |
   | BE-13 | `POST /api/v1/student/submissions/:id/submit`, `GET /api/v1/student/submissions/:id/result` | selesai |
   | BE-14 | `POST /api/v1/student/submissions/:id/events` | selesai |
 
@@ -30,6 +30,23 @@ docs: |-
   5. Kumpulkan Tugas (BE-13)
   6. Hasil Pengerjaan (BE-13)
   7. Catatan Aktivitas (BE-14)
+  8. Workspace Pengerjaan (BE-12)
+  9. Simpan Jawaban (BE-12)
+  10. Detail Pengerjaan (BE-12)
+
+  ## Alur pengerjaan
+
+  1. `4. Mulai Mengerjakan Tugas` → simpan `data.submission_id` dan setiap
+     `data.questions[].answer_id`.
+  2. `8. Workspace Pengerjaan` → muat ulang soal dan jawaban yang sudah tersimpan
+     (dipakai setelah refresh atau pindah perangkat). `remaining_seconds`
+     dihitung server, bukan jam browser.
+  3. `9. Simpan Jawaban` → autosave. Aman dipanggil berulang kali selama status
+     `in_progress` dan waktu belum habis.
+  4. `7. Catatan Aktivitas` → kirim batch event berurutan.
+  5. `5. Kumpulkan Tugas` → jawaban terkunci dan soal `short` dinilai otomatis.
+  6. `10. Detail Pengerjaan` → halaman baca-saja berisi jawaban, nilai, dan
+     feedback (tanpa `answer_key`).
 
   ## Catatan
 
@@ -37,5 +54,6 @@ docs: |-
   - Siswa hanya bisa membuka tugas kelasnya sendiri.
   - Field `answer_key` dan `alt_keywords` tidak pernah dikirim ke siswa.
   - BE-11 membuat pengerjaan resmi beserta satu `answer_id` untuk setiap soal.
+  - BE-12 menolak penyimpanan jawaban setelah dikumpulkan (`409 SUBMISSION_LOCKED`), setelah waktu habis (`400 TIME_EXPIRED`), atau kalau isi melebihi 100.000 karakter (`413 CONTENT_TOO_LARGE`).
   - BE-13 menilai otomatis soal `short` saat dikumpulkan lalu menampilkan hasilnya.
   - BE-14 menerima catatan aktivitas berurutan dan melewati sequence yang sudah pernah tersimpan.
