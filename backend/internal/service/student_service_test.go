@@ -31,7 +31,7 @@ type mockStudentRepository struct {
 	appendActivityEventsFunc           func(studentID, submissionID int64, events []model.ActivityEvent) (*repository.ActivityEventBatchResult, error)
 	findStudentSubmissionDetailFunc    func(submissionID int64) (*repository.StudentSubmissionContext, error)
 	findAnswerContextFunc              func(answerID int64) (*repository.AnswerContext, error)
-	updateAnswerContentFunc            func(answerID int64, content string, now time.Time) error
+	updateAnswerContentFunc func(studentID, answerID int64, content string, now time.Time) (bool, error)
 }
 
 func (m *mockStudentRepository) FindStudentByUserID(userID int64) (*model.Student, int64, error) {
@@ -149,11 +149,11 @@ func (m *mockStudentRepository) FindAnswerContext(answerID int64) (*repository.A
 	return nil, gorm.ErrRecordNotFound
 }
 
-func (m *mockStudentRepository) UpdateAnswerContent(answerID int64, content string, now time.Time) error {
+func (m *mockStudentRepository) UpdateAnswerContent(studentID, answerID int64, content string, now time.Time) (bool, error) {
 	if m.updateAnswerContentFunc != nil {
-		return m.updateAnswerContentFunc(answerID, content, now)
+		return m.updateAnswerContentFunc(studentID, answerID, content, now)
 	}
-	return nil
+	return true, nil
 }
 
 func TestGetDashboard_Success(t *testing.T) {
@@ -1239,7 +1239,9 @@ func TestGetWorkspace_NotFound(t *testing.T) {
 func TestSaveAnswer_Success(t *testing.T) {
 	startedAt := time.Now().Add(-5 * time.Minute)
 	content := "jawaban 😀"
+	var savedStudentID, savedAnswerID int64
 	var saved string
+	var savedNow time.Time
 
 	mockRepo := &mockStudentRepository{
 		findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
@@ -1256,9 +1258,9 @@ func TestSaveAnswer_Success(t *testing.T) {
 				DueAt:        startedAt.Add(24 * time.Hour),
 			}, nil
 		},
-		updateAnswerContentFunc: func(answerID int64, value string, now time.Time) error {
-			saved = value
-			return nil
+		updateAnswerContentFunc: func(studentID, answerID int64, value string, now time.Time) (bool, error) {
+			savedStudentID, savedAnswerID, saved, savedNow = studentID, answerID, value, now
+			return true, nil
 		},
 	}
 
@@ -1266,12 +1268,115 @@ func TestSaveAnswer_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
+	if savedStudentID != 1 || savedAnswerID != 70 {
+		t.Errorf("Atomic update harus memakai pemilik dan jawaban yang benar, got studentID=%d answerID=%d", savedStudentID, savedAnswerID)
+	}
+	if savedNow.IsZero() {
+		t.Errorf("Atomic update harus menerima waktu server")
+	}
 	if saved != content {
 		t.Errorf("Content must be saved as-is, got %q", saved)
 	}
 	// "jawaban 😀" = 9 karakter (emoji dihitung satu).
 	if result.AnswerID != 70 || result.Length != 9 {
 		t.Errorf("Expected answer_id 70 dan length 9 karakter, got %+v", result)
+	}
+}
+
+// TestSaveAnswer_RaceAfterPrecheck memastikan jalur ketika pemeriksaan awal
+// lolos tetapi UPDATE atomik tidak mengubah baris apa pun (kondisi berubah di
+// sela-cela). Pesan err harus dipetakan dari konteks terkini, bukan gagal senyap.
+func TestSaveAnswer_RaceAfterPrecheck(t *testing.T) {
+	startedAt := time.Now().Add(-5 * time.Minute)
+	baseContext := &repository.AnswerContext{
+		AnswerID:     70,
+		SubmissionID: 55,
+		StudentID:    1,
+		Status:       "in_progress",
+		StartedAt:    &startedAt,
+		SubmissionAt: startedAt,
+		DueAt:        startedAt.Add(24 * time.Hour),
+	}
+
+	tests := []struct {
+		name      string
+		latestCtx *repository.AnswerContext
+		latestErr error
+		want      error
+	}{
+		{
+			name: "submit melaju di sela → terkunci",
+			latestCtx: &repository.AnswerContext{
+				AnswerID: 70, SubmissionID: 55, StudentID: 1, Status: "submitted",
+				StartedAt: &startedAt, SubmissionAt: startedAt, DueAt: startedAt.Add(24 * time.Hour),
+			},
+			want: ErrSubmissionLocked,
+		},
+		{
+			name: "submisi dihapus di sela → jawaban tidak ada",
+			latestCtx: &repository.AnswerContext{
+				AnswerID: 70, SubmissionID: 55, StudentID: 1, Status: "in_progress",
+				StartedAt: &startedAt, SubmissionAt: startedAt, DueAt: startedAt.Add(24 * time.Hour),
+			},
+			latestErr: gorm.ErrRecordNotFound,
+			want:      ErrAnswerNotFound,
+		},
+		{
+			name: "waktu habis di sela → waktu habis",
+			latestCtx: func() *repository.AnswerContext {
+				oldStart := time.Now().Add(-2 * time.Hour)
+				timeLimit := 30
+				return &repository.AnswerContext{
+					AnswerID: 70, SubmissionID: 55, StudentID: 1, Status: "in_progress",
+					StartedAt: &oldStart, SubmissionAt: oldStart,
+					TimeLimitMinutes: &timeLimit, DueAt: time.Now().Add(24 * time.Hour),
+				}
+			}(),
+			want: ErrTimeExpired,
+		},
+		{
+			name: "pemilik berubah di sela → dilarang",
+			latestCtx: &repository.AnswerContext{
+				AnswerID: 70, SubmissionID: 55, StudentID: 2, Status: "in_progress",
+				StartedAt: &startedAt, SubmissionAt: startedAt, DueAt: startedAt.Add(24 * time.Hour),
+			},
+			want: ErrSubmissionForbidden,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// findAnswerContext dengan ID jawaban yang sama menunjukkan status
+			// awal (dipakai cek awal), lalu panggilan ulang menunjukkan konteks
+			// terkini (dicari ketika UPDATE tidak mengubah apa pun).
+			calls := 0
+			mockRepo := &mockStudentRepository{
+				findStudentByUserIDOnlyFunc: func(userID int64) (*model.Student, error) {
+					return &model.Student{ID: 1}, nil
+				},
+				findAnswerContextFunc: func(answerID int64) (*repository.AnswerContext, error) {
+					calls++
+					if calls == 1 {
+						return baseContext, nil
+					}
+					if tt.latestErr != nil {
+						return nil, tt.latestErr
+					}
+					return tt.latestCtx, nil
+				},
+				updateAnswerContentFunc: func(studentID, answerID int64, value string, now time.Time) (bool, error) {
+					return false, nil
+				},
+			}
+
+			_, err := NewStudentService(mockRepo).SaveAnswer(9, 70, strPtr("x"))
+			if !errors.Is(err, tt.want) {
+				t.Errorf("expected %v, got %v", tt.want, err)
+			}
+			if calls < 2 {
+				t.Errorf("konteks harus dibaca ulang setelah UPDATE tidak berubah, total panggilan: %d", calls)
+			}
+		})
 	}
 }
 

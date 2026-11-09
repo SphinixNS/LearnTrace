@@ -133,11 +133,27 @@ func (r *studentRepository) FindAnswerContext(answerID int64) (*AnswerContext, e
 	}, nil
 }
 
-func (r *studentRepository) UpdateAnswerContent(answerID int64, content string, now time.Time) error {
-	return r.db.Model(&model.Answer{}).
-		Where("id = ?", answerID).
-		Updates(map[string]interface{}{
-			"content":    content,
-			"updated_at": now,
-		}).Error
+// UpdateAnswerContent menyimpan isi jawaban apa adanya dalam satu statement
+// UPDATE atomik: pemilik, status pengerjaan, dan sisa waktu diperiksa langsung
+// di WHERE, sehingga submit yang bersamaan tidak bisa menjalankan balik pemeriksaan
+// di service. Batas waktu dihitung dengan rumus yang sama seperti service:
+// tanpa batas waktu memakai due_at, dengan batas waktu memakai yang paling kecil
+// antara due_at dan started_at + time_limit_minutes.
+func (r *studentRepository) UpdateAnswerContent(studentID, answerID int64, content string, now time.Time) (bool, error) {
+	res := r.db.Exec(
+		"UPDATE `Answer` AS ans "+
+			"JOIN `Submission` AS s ON s.id = ans.submission_id "+
+			"JOIN `Assignment` AS a ON a.id = s.assignment_id "+
+			"SET ans.content = ?, ans.updated_at = ? "+
+			"WHERE ans.id = ? "+
+			"AND s.student_id = ? "+
+			"AND s.status = 'in_progress' "+
+			"AND LEAST(a.due_at, IF(a.time_limit_minutes IS NOT NULL AND a.time_limit_minutes > 0, "+
+			"COALESCE(s.started_at, s.created_at) + INTERVAL a.time_limit_minutes MINUTE, a.due_at)) > ?",
+		content, now, answerID, studentID, now,
+	)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
 }
