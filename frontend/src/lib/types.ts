@@ -303,6 +303,8 @@ export type AdminClassSubjectLink = {
 }
 
 export type TeacherAssignmentDetail = AssignmentDetail & {
+  paste_high: number
+  paste_medium: number
   submissions: Array<{
     submission_id: number
     student_id: number
