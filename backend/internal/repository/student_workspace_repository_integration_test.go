@@ -1,9 +1,10 @@
-package repository_test
+﻿package repository_test
 
 import (
 	"testing"
 	"time"
 
+	"backend/internal/model"
 	"backend/internal/repository"
 
 	"gorm.io/gorm"
@@ -93,8 +94,12 @@ func TestFindAnswerContext_AndUpdateContent_Integration(t *testing.T) {
 
 	newContent := "Jawaban yang sudah diperbarui tanpa dipotong. 😀"
 	now := time.Now().Truncate(time.Millisecond)
-	if err := repo.UpdateAnswerContent(answerID, newContent, now); err != nil {
+	saved, err := repo.UpdateAnswerContent(answerCtx.StudentID, answerID, newContent, now)
+	if err != nil {
 		t.Fatalf("UpdateAnswerContent gagal: %v", err)
+	}
+	if !saved {
+		t.Fatalf("jawaban milik sendiri yang sedang berjalan harus bisa disimpan")
 	}
 
 	updated, err := repo.FindStudentSubmissionDetail(fixture.inProgress.ID)
@@ -107,5 +112,169 @@ func TestFindAnswerContext_AndUpdateContent_Integration(t *testing.T) {
 
 	if _, err := repo.FindAnswerContext(999999); err != gorm.ErrRecordNotFound {
 		t.Fatalf("jawaban tidak ada harus gorm.ErrRecordNotFound, didapat %v", err)
+	}
+}
+
+
+// TestUpdateAnswerContent_AtomicRules_Integration memastikan UPDATE atomik
+// menolak pemilik lain, jawaban yang tidak ada, dan waktu yang sudah habis.
+func TestUpdateAnswerContent_AtomicRules_Integration(t *testing.T) {
+	db := newIntegrationDB(t)
+	teacher := createTeacher(t, db, "guru-atomik@repo.test", "Guru Atomik")
+
+	subject := model.Subject{Name: "Mapel Atomik"}
+	mustCreate(t, db, &subject)
+	mustCreate(t, db, &model.TeacherSubject{TeacherID: teacher.ID, SubjectID: subject.ID})
+	class := model.Class{Name: "Kelas Atomik"}
+	mustCreate(t, db, &class)
+	mustCreate(t, db, &model.ClassSubject{ClassID: class.ID, SubjectID: subject.ID, TeacherID: teacher.ID})
+
+	timeLimit := 30
+	assignment := model.Assignment{
+		ClassSubjectID:   class.ID,
+		CreatedBy:        teacher.ID,
+		Title:            "Tugas Atomik",
+		DueAt:            time.Now().Add(24 * time.Hour),
+		Status:           "published",
+		TimeLimitMinutes: &timeLimit,
+	}
+	mustCreate(t, db, &assignment)
+	question := model.Question{AssignmentID: assignment.ID, OrderNo: 1, Type: "essay", Prompt: "Soal 1", Weight: 100}
+	mustCreate(t, db, &question)
+
+	owner := createActivityStudent(t, db, "pemilik@atomik.test", "Pemilik Jawaban")
+	other := createActivityStudent(t, db, "lain@atomik.test", "Siswa Lain")
+	mustCreate(t, db, &model.ClassStudent{ClassID: class.ID, StudentID: owner.ID})
+	mustCreate(t, db, &model.ClassStudent{ClassID: class.ID, StudentID: other.ID})
+
+	inProgress := model.Submission{
+		AssignmentID: assignment.ID,
+		StudentID:    owner.ID,
+		Status:       "in_progress",
+		StartedAt:    startedAtPtr(time.Now().Add(-5 * time.Minute)),
+	}
+	mustCreate(t, db, &inProgress)
+	mustCreate(t, db, &model.Answer{SubmissionID: inProgress.ID, QuestionID: question.ID})
+
+	repo := repository.NewStudentRepository(db)
+	ctx, err := repo.FindStudentSubmissionDetail(inProgress.ID)
+	if err != nil {
+		t.Fatalf("FindStudentSubmissionDetail gagal: %v", err)
+	}
+	answerID := ctx.Questions[0].AnswerID
+	if answerID == 0 {
+		t.Fatal("jawaban harus sudah dibuat")
+	}
+
+	now := time.Now()
+	if saved, err := repo.UpdateAnswerContent(other.ID, answerID, "bukan milikku", now); err != nil || saved {
+		t.Fatalf("jawaban milik siswa lain harus ditolak: saved=%v err=%v", saved, err)
+	}
+	if saved, err := repo.UpdateAnswerContent(owner.ID, 999999, "jawaban hantu", now); err != nil || saved {
+		t.Fatalf("jawaban yang tidak ada harus ditolak: saved=%v err=%v", saved, err)
+	}
+	if saved, err := repo.UpdateAnswerContent(owner.ID, answerID, "waktu masih berjalan", now); err != nil || !saved {
+		t.Fatalf("jawaban pengerjaan berjalan harus diterima: saved=%v err=%v", saved, err)
+	}
+
+	// Waktu pengerjaan habis: tugas kedua (satu siswa satu submission per
+	// tugas), mulai 2 jam lalu, batas 30 menit, dan due_at jauh.
+	expiredAssignment := model.Assignment{
+		ClassSubjectID:   class.ID,
+		CreatedBy:        teacher.ID,
+		Title:            "Tugas Atomik Kedaluwarsa",
+		DueAt:            time.Now().Add(24 * time.Hour),
+		Status:           "published",
+		TimeLimitMinutes: &timeLimit,
+	}
+	mustCreate(t, db, &expiredAssignment)
+	mustCreate(t, db, &model.Question{AssignmentID: expiredAssignment.ID, OrderNo: 1, Type: "essay", Prompt: "Soal 1", Weight: 100})
+
+	expired := model.Submission{
+		AssignmentID: expiredAssignment.ID,
+		StudentID:    owner.ID,
+		Status:       "in_progress",
+		StartedAt:    startedAtPtr(time.Now().Add(-2 * time.Hour)),
+	}
+	mustCreate(t, db, &expired)
+	mustCreate(t, db, &model.Answer{SubmissionID: expired.ID, QuestionID: expiredAssignment.ID})
+
+	expiredCtx, err := repo.FindStudentSubmissionDetail(expired.ID)
+	if err != nil {
+		t.Fatalf("FindStudentSubmissionDetail expired gagal: %v", err)
+	}
+	if saved, err := repo.UpdateAnswerContent(owner.ID, expiredCtx.Questions[0].AnswerID, "terlambat", now); err != nil || saved {
+		t.Fatalf("simpan setelah waktu habis harus ditolak: saved=%v err=%v", saved, err)
+	}
+}
+
+// startedAtPtr adalah helper kecil untuk *time.Time pada seed.
+func startedAtPtr(t time.Time) *time.Time { return &t }
+
+// TestUpdateAnswerContent_LongContentNoTruncation_Integration memastikan
+// jawaban sepanjang batas API 100.000 karakter tersimpan penuh, bukan terpotong
+// senyap ke 65.535 byte oleh kolom lama.
+func TestUpdateAnswerContent_LongContentNoTruncation_Integration(t *testing.T) {
+	db := newIntegrationDB(t)
+	teacher := createTeacher(t, db, "guru-panjang@repo.test", "Guru Panjang")
+
+	subject := model.Subject{Name: "Mapel Panjang"}
+	mustCreate(t, db, &subject)
+	mustCreate(t, db, &model.TeacherSubject{TeacherID: teacher.ID, SubjectID: subject.ID})
+	class := model.Class{Name: "Kelas Panjang"}
+	mustCreate(t, db, &class)
+	cs := model.ClassSubject{ClassID: class.ID, SubjectID: subject.ID, TeacherID: teacher.ID}
+	mustCreate(t, db, &cs)
+
+	assignment := model.Assignment{ClassSubjectID: cs.ID, CreatedBy: teacher.ID, Title: "Tugas Panjang", DueAt: time.Now().Add(24 * time.Hour), Status: "published"}
+	mustCreate(t, db, &assignment)
+	question := model.Question{AssignmentID: assignment.ID, OrderNo: 1, Type: "essay", Prompt: "Soal 1", Weight: 100}
+	mustCreate(t, db, &question)
+
+	student := createActivityStudent(t, db, "panjang@repo.test", "Siswa Panjang")
+	mustCreate(t, db, &model.ClassStudent{ClassID: class.ID, StudentID: student.ID})
+
+	submission := model.Submission{
+		AssignmentID: assignment.ID,
+		StudentID:    student.ID,
+		Status:       "in_progress",
+		StartedAt:    startedAtPtr(time.Now().Add(-5 * time.Minute)),
+	}
+	mustCreate(t, db, &submission)
+	mustCreate(t, db, &model.Answer{SubmissionID: submission.ID, QuestionID: question.ID})
+
+	repo := repository.NewStudentRepository(db)
+	ctx, err := repo.FindStudentSubmissionDetail(submission.ID)
+	if err != nil {
+		t.Fatalf("FindStudentSubmissionDetail gagal: %v", err)
+	}
+	answerID := ctx.Questions[0].AnswerID
+
+	big := make([]byte, 100000)
+	for i := range big {
+		big[i] = byte('a' + i%26)
+	}
+	saved, err := repo.UpdateAnswerContent(student.ID, answerID, string(big), time.Now())
+	if err != nil {
+		t.Fatalf("UpdateAnswerContent 100.000 karakter gagal: %v", err)
+	}
+	if !saved {
+		t.Fatalf("jawaban sepanjang batas API harus disimpan")
+	}
+
+	var stored string
+	if err := db.Raw("SELECT content FROM `Answer` WHERE id = ?", answerID).Scan(&stored).Error; err != nil {
+		t.Fatalf("membaca ulang jawaban gagal: %v", err)
+	}
+	if len(stored) != 100000 {
+		t.Fatalf("TERPOTONG SENYAP: tersimpan %d dari 100.000 karakter", len(stored))
+	}
+
+	var colType string
+	if err := db.Raw("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_NAME = 'Answer' AND COLUMN_NAME = 'content' AND TABLE_SCHEMA = DATABASE()").Scan(&colType).Error; err != nil {
+		t.Fatalf("cek tipe kolom gagal: %v", err)
+	}
+	if colType != "mediumtext" {
+		t.Fatalf("Answer.content harus mediumtext, didapat %s", colType)
 	}
 }

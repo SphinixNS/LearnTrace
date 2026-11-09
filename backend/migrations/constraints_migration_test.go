@@ -8,16 +8,36 @@ import (
 	"github.com/laijunbin/go-migrate/config"
 )
 
-// TestHardenDatabaseConstraintsRegistered memastikan migrasi BE-01 terdaftar dan
-// berjalan paling akhir, karena aturan ini mengubah tabel yang dibuat migrasi lain.
+// TestHardenDatabaseConstraintsRegistered memastikan migrasi BE-01 terdaftar
+// dan tidak lagi paling akhir begitu ada migrasi berikutnya yang mengubah
+// tabel hasilnya (schema_test tetap memvalidasi skema final).
 func TestHardenDatabaseConstraintsRegistered(t *testing.T) {
 	if len(config.Migrations) == 0 {
 		t.Fatal("tidak ada migrasi yang terdaftar")
 	}
 
+	found := false
+	for _, migration := range config.Migrations {
+		if strings.Contains(reflect.TypeOf(migration).String(), "HardenDatabaseConstraints") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("migrasi BE-01 (hardening) tidak terdaftar")
+	}
+}
+
+// TestEnlargeAnswerContentRegistered memastikan migrasi BE-12 (perbesaran
+// kolom content jawaban) terdaftar paling akhir.
+func TestEnlargeAnswerContentRegistered(t *testing.T) {
+	if len(config.Migrations) == 0 {
+		t.Fatal("tidak ada migrasi yang terdaftar")
+	}
+
 	last := reflect.TypeOf(config.Migrations[len(config.Migrations)-1]).String()
-	if !strings.Contains(last, "HardenDatabaseConstraints") {
-		t.Fatalf("migrasi BE-01 harus terdaftar paling akhir, migrasi terakhir: %s", last)
+	if !strings.Contains(last, "EnlargeAnswerContent") {
+		t.Fatalf("migrasi perbesaran kolom answer harus paling akhir, migrasi terakhir: %s", last)
 	}
 }
 

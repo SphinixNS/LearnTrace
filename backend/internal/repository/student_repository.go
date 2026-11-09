@@ -185,8 +185,11 @@ type StudentRepository interface {
 	// waktu pengerjaannya.
 	FindAnswerContext(answerID int64) (*AnswerContext, error)
 
-	// UpdateAnswerContent menyimpan isi jawaban apa adanya.
-	UpdateAnswerContent(answerID int64, content string, now time.Time) error
+	// UpdateAnswerContent menyimpan isi jawaban apa adanya dalam satu statement
+	// UPDATE atomik: pemilik, status pengerjaan, dan sisa waktu diperiksa di
+	// WHERE, sehingga submit yang bersamaan tidak bisa menjalankan balik cek di
+	// service. Mengembalikan false kalau tidak ada baris yang berubah.
+	UpdateAnswerContent(studentID, answerID int64, content string, now time.Time) (bool, error)
 }
 
 type studentRepository struct {

@@ -670,8 +670,34 @@ func (s *studentService) SaveAnswer(userID, answerID int64, content *string) (*d
 		return nil, ErrTimeExpired
 	}
 
-	if err := s.repo.UpdateAnswerContent(answerID, *content, now); err != nil {
+	// Simpan dalam satu statement atomik: cek pemilik, status, dan sisa waktu
+	// ikut berada di WHERE, sehingga submit yang bersamaan tidak bisa menjalankan
+	// balik pemeriksaan di atas (TOCTOU).
+	saved, err := s.repo.UpdateAnswerContent(student.ID, answerID, *content, now)
+	if err != nil {
 		return nil, err
+	}
+	if !saved {
+		// Cek awal lolos tetapi UPDATE tidak mengubah satu baris pun: ada kondisi
+		// yang berubah di sela. Baca ulang konteks (tanpa menulis) untuk memberi
+		// pesan yang paling sesuai.
+		latest, err := s.repo.FindAnswerContext(answerID)
+		if err != nil {
+			if errors.Is(err, gorm.ErrRecordNotFound) {
+				return nil, ErrAnswerNotFound
+			}
+			return nil, err
+		}
+		if latest.StudentID != student.ID {
+			return nil, ErrSubmissionForbidden
+		}
+		if latest.Status != "in_progress" {
+			return nil, ErrSubmissionLocked
+		}
+		if !now.Before(submissionExpiry(latest.StartedAt, latest.SubmissionAt, latest.TimeLimitMinutes, latest.DueAt)) {
+			return nil, ErrTimeExpired
+		}
+		return nil, ErrSubmissionLocked
 	}
 
 	return &dto.SaveAnswerResponse{

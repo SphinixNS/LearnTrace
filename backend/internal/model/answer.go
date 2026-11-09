@@ -6,7 +6,7 @@ type Answer struct {
 	ID           int64     `gorm:"column:id;primaryKey;autoIncrement"`
 	SubmissionID int64     `gorm:"column:submission_id;not null"`
 	QuestionID   int64     `gorm:"column:question_id;not null;index:idx_answer_question_id"`
-	Content      *string   `gorm:"column:content;type:text"`
+	Content      *string   `gorm:"column:content;type:mediumtext"`
 	Score        *float64  `gorm:"column:score;type:decimal(5,2)"`
 	Feedback     *string   `gorm:"column:feedback;type:text"`
 	AutoGraded   bool      `gorm:"column:auto_graded;type:tinyint;not null;default:0"`
