@@ -181,6 +181,10 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			// BE-15: monitoring pengerjaan dan metrik indikator.
 			teacher.GET("/assignments/:id/submissions", teacherHandler.ListAssignmentSubmissions)
 			teacher.GET("/submissions/:id", teacherHandler.GetSubmissionDetail)
+
+			// BE-16: replay pengerjaan dan linimasa aktivitas.
+			teacher.GET("/submissions/:id/replay", teacherHandler.GetSubmissionReplay)
+			teacher.GET("/submissions/:id/timeline", teacherHandler.GetSubmissionTimeline)
 		}
 
 		// BE-10: endpoint siswa untuk melihat tugas

@@ -312,6 +312,12 @@ func writeTeacherError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrInvalidSubmissionStatusFilter):
 		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
 
+	// BE-16 errors
+	case errors.Is(err, service.ErrTeacherAnswerNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "ANSWER_NOT_FOUND")
+	case errors.Is(err, service.ErrReplayQuestionNotSupported):
+		response.Error(c, http.StatusBadRequest, err.Error(), "REPLAY_UNAVAILABLE")
+
 	default:
 		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")
 	}

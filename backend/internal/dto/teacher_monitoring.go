@@ -1,6 +1,9 @@
 package dto
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // TeacherSubmissionListItem adalah satu baris tabel monitoring satu tugas.
 // paste_ratio, typing_cpm, tab_leaves, dan level dihitung server dari
@@ -76,17 +79,58 @@ type TeacherSubmissionMetrics struct {
 // TeacherSubmissionDetailResponse adalah respons
 // GET /api/v1/teacher/submissions/:id.
 type TeacherSubmissionDetailResponse struct {
-	SubmissionID    int64                         `json:"submission_id"`
-	Student         TeacherSubmissionStudent      `json:"student"`
-	Assignment      TeacherSubmissionAssignment   `json:"assignment"`
-	Status          string                        `json:"status"`
-	StartedAt       *time.Time                    `json:"started_at"`
-	SubmittedAt     *time.Time                    `json:"submitted_at"`
-	TotalScore      *float64                      `json:"total_score"`
-	GeneralFeedback *string                       `json:"general_feedback"`
-	GradedAt        *time.Time                    `json:"graded_at"`
-	Answers         []TeacherSubmissionAnswer     `json:"answers"`
-	Metrics         TeacherSubmissionMetrics      `json:"metrics"`
-	Level           string                        `json:"level"`
-	LevelReason     string                        `json:"level_reason"`
+	SubmissionID    int64                       `json:"submission_id"`
+	Student         TeacherSubmissionStudent    `json:"student"`
+	Assignment      TeacherSubmissionAssignment `json:"assignment"`
+	Status          string                      `json:"status"`
+	StartedAt       *time.Time                  `json:"started_at"`
+	SubmittedAt     *time.Time                  `json:"submitted_at"`
+	TotalScore      *float64                    `json:"total_score"`
+	GeneralFeedback *string                     `json:"general_feedback"`
+	GradedAt        *time.Time                  `json:"graded_at"`
+	Answers         []TeacherSubmissionAnswer   `json:"answers"`
+	Metrics         TeacherSubmissionMetrics    `json:"metrics"`
+	Level           string                      `json:"level"`
+	LevelReason     string                      `json:"level_reason"`
+}
+
+// TeacherSubmissionReplayAnswer adalah jawaban yang dapat diputar ulang.
+// Soal short sengaja tidak disertakan.
+type TeacherSubmissionReplayAnswer struct {
+	AnswerID   int64  `json:"answer_id"`
+	QuestionID int64  `json:"question_id"`
+	Type       string `json:"type"`
+}
+
+// TeacherSubmissionReplayEvent adalah satu event pengerjaan untuk replay.
+type TeacherSubmissionReplayEvent struct {
+	Seq            int             `json:"seq"`
+	Type           string          `json:"type"`
+	AnswerID       *int64          `json:"answer_id"`
+	ClientOffsetMs int             `json:"client_offset_ms"`
+	Payload        json.RawMessage `json:"payload"`
+	CreatedAt      time.Time       `json:"created_at"`
+}
+
+// TeacherSubmissionReplayResponse adalah respons GET
+// /api/v1/teacher/submissions/:id/replay.
+type TeacherSubmissionReplayResponse struct {
+	SubmissionID int64                           `json:"submission_id"`
+	Answers      []TeacherSubmissionReplayAnswer `json:"answers"`
+	Events       []TeacherSubmissionReplayEvent  `json:"events"`
+}
+
+// TeacherSubmissionTimelineItem adalah satu kejadian penting pada linimasa.
+type TeacherSubmissionTimelineItem struct {
+	At         time.Time `json:"at"`
+	Type       string    `json:"type"`
+	Label      string    `json:"label"`
+	DurationMs int       `json:"duration_ms"`
+	AnswerID   *int64    `json:"answer_id"`
+}
+
+// TeacherSubmissionTimelineResponse adalah respons GET
+// /api/v1/teacher/submissions/:id/timeline.
+type TeacherSubmissionTimelineResponse struct {
+	Items []TeacherSubmissionTimelineItem `json:"items"`
 }

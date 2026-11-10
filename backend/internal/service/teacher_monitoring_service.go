@@ -11,6 +11,12 @@ import (
 	"gorm.io/gorm"
 )
 
+var replayableQuestionTypes = map[string]struct{}{
+	"essay": {},
+	"code":  {},
+	"query": {},
+}
+
 // validSubmissionStatuses adalah nilai yang boleh dipakai filter monitoring.
 var validSubmissionStatuses = map[string]struct{}{
 	"not_started": {},
@@ -134,33 +140,9 @@ func (s *teacherService) ListAssignmentSubmissions(userID, assignmentID int64, s
 // GetSubmissionDetail mengembalikan satu pengerjaan lengkap dengan jawaban,
 // metrik indikator, level, dan alasan level yang netral.
 func (s *teacherService) GetSubmissionDetail(userID, submissionID int64) (*dto.TeacherSubmissionDetailResponse, error) {
-	teacher, err := s.repo.FindTeacherByUserID(userID)
-	if err != nil {
-		if errors.Is(err, repository.ErrTeacherProfileNotFound) {
-			return nil, ErrTeacherProfileNotFound
-		}
-		return nil, err
-	}
-
-	if submissionID < 1 {
-		return nil, ErrSubmissionNotFound
-	}
-
-	row, err := s.repo.FindTeacherSubmission(submissionID)
-	if err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrSubmissionNotFound
-		}
-		return nil, err
-	}
-
-	// Guru hanya boleh membuka pengerjaan pada tugas yang dia pegang.
-	isOwner, err := s.repo.CheckAssignmentOwnership(row.AssignmentID, teacher.ID)
+	row, err := s.findOwnedSubmission(userID, submissionID)
 	if err != nil {
 		return nil, err
-	}
-	if !isOwner {
-		return nil, ErrTeacherSubmissionForbidden
 	}
 
 	events, err := s.repo.ListSubmissionMetricEvents([]int64{submissionID})
@@ -228,4 +210,171 @@ func (s *teacherService) GetSubmissionDetail(userID, submissionID int64) (*dto.T
 		Level:       result.Level,
 		LevelReason: result.LevelReason,
 	}, nil
+}
+
+func (s *teacherService) GetSubmissionReplay(userID, submissionID int64, answerID *int64) (*dto.TeacherSubmissionReplayResponse, error) {
+	row, err := s.findOwnedSubmission(userID, submissionID)
+	if err != nil {
+		return nil, err
+	}
+
+	answers := make([]dto.TeacherSubmissionReplayAnswer, 0, len(row.Answers))
+	replayableAnswerIDs := make(map[int64]struct{}, len(row.Answers))
+	for _, answer := range row.Answers {
+		if answerID != nil && answer.AnswerID != *answerID {
+			continue
+		}
+		if _, ok := replayableQuestionTypes[answer.Type]; !ok {
+			if answerID != nil {
+				return nil, ErrReplayQuestionNotSupported
+			}
+			continue
+		}
+
+		answers = append(answers, dto.TeacherSubmissionReplayAnswer{
+			AnswerID:   answer.AnswerID,
+			QuestionID: answer.QuestionID,
+			Type:       answer.Type,
+		})
+		replayableAnswerIDs[answer.AnswerID] = struct{}{}
+	}
+	if answerID != nil && len(answers) == 0 {
+		return nil, ErrTeacherAnswerNotFound
+	}
+
+	eventsBySubmission, err := s.repo.ListSubmissionMetricEvents([]int64{submissionID})
+	if err != nil {
+		return nil, err
+	}
+
+	events := make([]dto.TeacherSubmissionReplayEvent, 0, len(eventsBySubmission[submissionID]))
+	for _, event := range eventsBySubmission[submissionID] {
+		if event.AnswerID == nil {
+			if answerID != nil {
+				continue
+			}
+		} else if _, ok := replayableAnswerIDs[*event.AnswerID]; !ok {
+			continue
+		}
+
+		events = append(events, dto.TeacherSubmissionReplayEvent{
+			Seq:            event.Seq,
+			Type:           event.Type,
+			AnswerID:       event.AnswerID,
+			ClientOffsetMs: event.ClientOffsetMs,
+			Payload:        event.Payload,
+			CreatedAt:      event.CreatedAt,
+		})
+	}
+
+	return &dto.TeacherSubmissionReplayResponse{
+		SubmissionID: row.SubmissionID,
+		Answers:      answers,
+		Events:       events,
+	}, nil
+}
+
+func (s *teacherService) GetSubmissionTimeline(userID, submissionID int64) (*dto.TeacherSubmissionTimelineResponse, error) {
+	row, err := s.findOwnedSubmission(userID, submissionID)
+	if err != nil {
+		return nil, err
+	}
+
+	eventsBySubmission, err := s.repo.ListSubmissionMetricEvents([]int64{submissionID})
+	if err != nil {
+		return nil, err
+	}
+	events := eventsBySubmission[submissionID]
+	items := make([]dto.TeacherSubmissionTimelineItem, 0, len(events)+1)
+	hasSessionStart := false
+	hasSubmit := false
+	hiddenItemIndex := -1
+	hiddenOffset := 0
+
+	for _, event := range events {
+		item := dto.TeacherSubmissionTimelineItem{
+			At:       event.CreatedAt,
+			Type:     event.Type,
+			AnswerID: event.AnswerID,
+		}
+		switch event.Type {
+		case "session_start":
+			item.Label = "Pengerjaan dimulai"
+			hasSessionStart = true
+		case "question_switch":
+			item.Label = "Berpindah soal"
+		case "tab_hidden":
+			item.Label = "Meninggalkan tab"
+			if hiddenItemIndex == -1 {
+				hiddenItemIndex = len(items)
+				hiddenOffset = event.ClientOffsetMs
+			}
+		case "tab_visible":
+			item.Label = "Kembali ke tab"
+			if hiddenItemIndex >= 0 && event.ClientOffsetMs > hiddenOffset {
+				items[hiddenItemIndex].DurationMs = event.ClientOffsetMs - hiddenOffset
+			}
+			hiddenItemIndex = -1
+		case "blur":
+			item.Label = "Jendela tidak fokus"
+		case "focus":
+			item.Label = "Fokus kembali"
+		case "submit":
+			item.Label = "Pengerjaan dikumpulkan"
+			hasSubmit = true
+		default:
+			continue
+		}
+		items = append(items, item)
+	}
+
+	if !hasSessionStart && row.StartedAt != nil {
+		items = append([]dto.TeacherSubmissionTimelineItem{{
+			At:    *row.StartedAt,
+			Type:  "session_start",
+			Label: "Pengerjaan dimulai",
+		}}, items...)
+	}
+	if !hasSubmit && row.SubmittedAt != nil {
+		items = append(items, dto.TeacherSubmissionTimelineItem{
+			At:    *row.SubmittedAt,
+			Type:  "submit",
+			Label: "Pengerjaan dikumpulkan",
+		})
+	}
+
+	return &dto.TeacherSubmissionTimelineResponse{Items: items}, nil
+}
+
+func (s *teacherService) findOwnedSubmission(userID, submissionID int64) (*repository.TeacherSubmissionRow, error) {
+	teacher, err := s.repo.FindTeacherByUserID(userID)
+	if err != nil {
+		if errors.Is(err, repository.ErrTeacherProfileNotFound) {
+			return nil, ErrTeacherProfileNotFound
+		}
+		return nil, err
+	}
+
+	if submissionID < 1 {
+		return nil, ErrSubmissionNotFound
+	}
+
+	row, err := s.repo.FindTeacherSubmission(submissionID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrSubmissionNotFound
+		}
+		return nil, err
+	}
+
+	// Guru hanya boleh membuka pengerjaan pada tugas yang dia pegang.
+	isOwner, err := s.repo.CheckAssignmentOwnership(row.AssignmentID, teacher.ID)
+	if err != nil {
+		return nil, err
+	}
+	if !isOwner {
+		return nil, ErrTeacherSubmissionForbidden
+	}
+
+	return row, nil
 }

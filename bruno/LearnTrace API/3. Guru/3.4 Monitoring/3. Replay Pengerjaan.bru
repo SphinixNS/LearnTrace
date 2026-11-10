@@ -1,0 +1,34 @@
+meta {
+  name: 3. Replay Pengerjaan
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{BaseUrl}}/api/v1/teacher/submissions/1/replay
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{guruToken}}
+}
+
+docs {
+  ## GET /api/v1/teacher/submissions/:id/replay
+
+  Ganti ID `1` dengan `submission_id` dari tabel monitoring. Tambahkan
+  `?answer_id=10` jika hanya ingin melihat replay satu jawaban.
+
+  Respons memuat `submission_id`, daftar `answers[]` dengan `answer_id`,
+  `question_id`, dan `type`, serta `events[]` yang berisi `seq`, `type`,
+  `answer_id`, `client_offset_ms`, `payload`, dan `created_at`.
+  Event diurutkan berdasarkan `seq`. Replay hanya tersedia untuk soal
+  `essay`, `code`, dan `query`; soal `short` tidak disertakan.
+
+  **Gagal:**
+  - `404 SUBMISSION_NOT_FOUND` — pengerjaan tidak ada
+  - `403 FORBIDDEN` — pengerjaan bukan milik guru ini
+  - `404 ANSWER_NOT_FOUND` — jawaban tidak ada pada pengerjaan
+  - `400 REPLAY_UNAVAILABLE` — soal `short` tidak mendukung replay
+}

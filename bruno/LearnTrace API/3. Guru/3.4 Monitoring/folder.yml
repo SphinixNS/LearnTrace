@@ -7,7 +7,7 @@ request:
   auth: inherit
 
 docs: |-
-  # 3.4 Monitoring Pengerjaan (BE-15)
+  # 3.4 Monitoring dan Replay Pengerjaan (BE-15, BE-16)
 
   Endpoint untuk guru melihat tabel pengerjaan satu tugas beserta indikator
   proses yang dihitung server dari `ActivityEvent`:
@@ -16,6 +16,8 @@ docs: |-
   |---|---|---|---|
   | 1 | GET | `/api/v1/teacher/assignments/:id/submissions` | tabel pengerjaan satu tugas |
   | 2 | GET | `/api/v1/teacher/submissions/:id` | detail satu pengerjaan + metrik |
+  | 3 | GET | `/api/v1/teacher/submissions/:id/replay` | event untuk memutar ulang jawaban |
+  | 4 | GET | `/api/v1/teacher/submissions/:id/timeline` | linimasa kejadian pengerjaan |
 
   Keduanya **hanya untuk peran guru**. Guru hanya bisa membuka tugas yang dia
   pegang (`ClassSubject.teacher_id`); tugas guru lain dijawab `403 FORBIDDEN`.
@@ -68,4 +70,12 @@ docs: |-
   - Token guru diambil dari `0. Mulai di Sini / 4. Login Guru`, lalu ditempel ke
     variabel `guruToken` di environment `Local`.
   - `answer_key` dan `alt_keywords` tidak pernah ikut dikirim.
-  - Replay dan linimasa pengerjaan adalah BE-16, belum tersedia di folder ini.
+  ## Replay dan linimasa (BE-16)
+
+  - Replay mengembalikan event berdasarkan urutan `seq`; hanya soal `essay`,
+    `code`, dan `query` yang disertakan. Soal `short` tidak tersedia untuk replay.
+  - Query `answer_id` pada replay bersifat opsional. Jika diisi, hanya event
+    untuk jawaban tersebut yang dikembalikan.
+  - Linimasa merangkum mulai, pindah soal, keluar/kembali ke tab, dan pengumpulan.
+    `duration_ms` pada event `tab_hidden` dihitung dari pasangan `tab_visible`.
+  - Label linimasa menggunakan bahasa Indonesia yang netral.

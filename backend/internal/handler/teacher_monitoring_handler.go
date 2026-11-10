@@ -60,3 +60,55 @@ func (h *TeacherHandler) GetSubmissionDetail(c *gin.Context) {
 
 	response.Success(c, http.StatusOK, "Detail pengerjaan berhasil diambil", result)
 }
+
+// GetSubmissionReplay menangani GET /api/v1/teacher/submissions/:id/replay.
+func (h *TeacherHandler) GetSubmissionReplay(c *gin.Context) {
+	userID, ok := currentTeacherUserID(c)
+	if !ok {
+		return
+	}
+
+	submissionID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || submissionID < 1 {
+		response.Error(c, http.StatusBadRequest, "ID pengerjaan tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	var answerID *int64
+	if rawAnswerID, exists := c.GetQuery("answer_id"); exists {
+		parsedAnswerID, err := strconv.ParseInt(rawAnswerID, 10, 64)
+		if err != nil || parsedAnswerID < 1 {
+			response.Error(c, http.StatusBadRequest, "ID jawaban tidak valid", "VALIDATION_ERROR")
+			return
+		}
+		answerID = &parsedAnswerID
+	}
+
+	result, err := h.teacherService.GetSubmissionReplay(userID, submissionID, answerID)
+	if err != nil {
+		writeTeacherError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Data replay pengerjaan berhasil diambil", result)
+}
+
+// GetSubmissionTimeline menangani GET /api/v1/teacher/submissions/:id/timeline.
+func (h *TeacherHandler) GetSubmissionTimeline(c *gin.Context) {
+	userID, ok := currentTeacherUserID(c)
+	if !ok {
+		return
+	}
+
+	submissionID, err := strconv.ParseInt(c.Param("id"), 10, 64)
+	if err != nil || submissionID < 1 {
+		response.Error(c, http.StatusBadRequest, "ID pengerjaan tidak valid", "VALIDATION_ERROR")
+		return
+	}
+
+	result, err := h.teacherService.GetSubmissionTimeline(userID, submissionID)
+	if err != nil {
+		writeTeacherError(c, err)
+		return
+	}
+	response.Success(c, http.StatusOK, "Linimasa pengerjaan berhasil diambil", result)
+}
