@@ -41,6 +41,10 @@ var (
 	// BE-15 errors
 	ErrTeacherSubmissionForbidden    = errors.New("pengerjaan ini bukan bagian dari tugas anda")
 	ErrInvalidSubmissionStatusFilter = errors.New("status filter tidak valid")
+
+	// BE-16 errors
+	ErrTeacherAnswerNotFound      = errors.New("jawaban tidak ditemukan dalam pengerjaan ini")
+	ErrReplayQuestionNotSupported = errors.New("replay hanya tersedia untuk soal essay, code, dan query")
 )
 
 // TeacherDeadlineItem adalah satu baris nearest_deadlines di dashboard guru.
@@ -131,6 +135,10 @@ type TeacherService interface {
 	// BE-15: monitoring pengerjaan dan metrik indikator.
 	ListAssignmentSubmissions(userID, assignmentID int64, statusFilter *string, search string, page, limit int) (*dto.TeacherSubmissionListResponse, error)
 	GetSubmissionDetail(userID, submissionID int64) (*dto.TeacherSubmissionDetailResponse, error)
+
+	// BE-16: replay pengerjaan dan linimasa aktivitas.
+	GetSubmissionReplay(userID, submissionID int64, answerID *int64) (*dto.TeacherSubmissionReplayResponse, error)
+	GetSubmissionTimeline(userID, submissionID int64) (*dto.TeacherSubmissionTimelineResponse, error)
 }
 
 type teacherService struct {

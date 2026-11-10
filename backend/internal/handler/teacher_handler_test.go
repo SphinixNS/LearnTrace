@@ -38,6 +38,11 @@ type mockTeacherServiceForHandler struct {
 	submissionListErr   error
 	submissionDetail    *dto.TeacherSubmissionDetailResponse
 	submissionDetailErr error
+	submissionReplay    *dto.TeacherSubmissionReplayResponse
+	submissionReplayErr error
+	replayAnswerID      *int64
+	submissionTimeline  *dto.TeacherSubmissionTimelineResponse
+	submissionTimeErr   error
 }
 
 func (m *mockTeacherServiceForHandler) GetDashboard(userID int64) (*service.TeacherDashboardResponse, error) {
@@ -116,6 +121,27 @@ func (m *mockTeacherServiceForHandler) GetSubmissionDetail(userID, submissionID 
 	return &dto.TeacherSubmissionDetailResponse{}, nil
 }
 
+func (m *mockTeacherServiceForHandler) GetSubmissionReplay(userID, submissionID int64, answerID *int64) (*dto.TeacherSubmissionReplayResponse, error) {
+	m.replayAnswerID = answerID
+	if m.submissionReplayErr != nil {
+		return nil, m.submissionReplayErr
+	}
+	if m.submissionReplay != nil {
+		return m.submissionReplay, nil
+	}
+	return &dto.TeacherSubmissionReplayResponse{SubmissionID: submissionID}, nil
+}
+
+func (m *mockTeacherServiceForHandler) GetSubmissionTimeline(userID, submissionID int64) (*dto.TeacherSubmissionTimelineResponse, error) {
+	if m.submissionTimeErr != nil {
+		return nil, m.submissionTimeErr
+	}
+	if m.submissionTimeline != nil {
+		return m.submissionTimeline, nil
+	}
+	return &dto.TeacherSubmissionTimelineResponse{Items: []dto.TeacherSubmissionTimelineItem{}}, nil
+}
+
 func (m *mockTeacherServiceForHandler) GetClassDetail(userID, classID int64) (*service.TeacherClassDetailResponse, error) {
 	m.detailUserID = userID
 	m.detailClass = classID
@@ -152,6 +178,8 @@ func setupTeacherHandlerTest(mock *mockTeacherServiceForHandler) *gin.Engine {
 	r.GET("/api/v1/teacher/assignments/:id", h.GetAssignmentByID)
 	r.GET("/api/v1/teacher/assignments/:id/submissions", h.ListAssignmentSubmissions)
 	r.GET("/api/v1/teacher/submissions/:id", h.GetSubmissionDetail)
+	r.GET("/api/v1/teacher/submissions/:id/replay", h.GetSubmissionReplay)
+	r.GET("/api/v1/teacher/submissions/:id/timeline", h.GetSubmissionTimeline)
 	return r
 }
 
@@ -548,5 +576,87 @@ func TestTeacherHandler_GetSubmissionDetailNotFound(t *testing.T) {
 	}
 	if !containsCode(rec.Body.String(), "SUBMISSION_NOT_FOUND") {
 		t.Errorf("Kode SUBMISSION_NOT_FOUND tidak ditemukan: %s", rec.Body.String())
+	}
+}
+
+func TestTeacherHandler_GetSubmissionReplaySuccess(t *testing.T) {
+	answerID := int64(22)
+	mock := &mockTeacherServiceForHandler{
+		submissionReplay: &dto.TeacherSubmissionReplayResponse{
+			SubmissionID: 100,
+			Answers:      []dto.TeacherSubmissionReplayAnswer{{AnswerID: answerID, QuestionID: 3, Type: "essay"}},
+			Events:       []dto.TeacherSubmissionReplayEvent{{Seq: 2, Type: "paste", AnswerID: &answerID}},
+		},
+	}
+	r := setupTeacherHandlerTest(mock)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/teacher/submissions/100/replay?answer_id=22", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi HTTP 200, didapat %d: %s", rec.Code, rec.Body.String())
+	}
+	if mock.replayAnswerID == nil || *mock.replayAnswerID != answerID {
+		t.Fatalf("answer_id harus diteruskan ke service, didapat %v", mock.replayAnswerID)
+	}
+	var response struct {
+		Data dto.TeacherSubmissionReplayResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Gagal membaca respons JSON: %v", err)
+	}
+	if response.Data.SubmissionID != 100 || len(response.Data.Answers) != 1 || len(response.Data.Events) != 1 {
+		t.Fatalf("respons replay tidak sesuai: %+v", response.Data)
+	}
+}
+
+func TestTeacherHandler_GetSubmissionReplayValidatesQueryAndMapsErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		path       string
+		serviceErr error
+		wantStatus int
+		wantCode   string
+	}{
+		{name: "invalid answer id", path: "/api/v1/teacher/submissions/100/replay?answer_id=abc", wantStatus: http.StatusBadRequest, wantCode: "VALIDATION_ERROR"},
+		{name: "missing answer", path: "/api/v1/teacher/submissions/100/replay?answer_id=22", serviceErr: service.ErrTeacherAnswerNotFound, wantStatus: http.StatusNotFound, wantCode: "ANSWER_NOT_FOUND"},
+		{name: "short question", path: "/api/v1/teacher/submissions/100/replay?answer_id=22", serviceErr: service.ErrReplayQuestionNotSupported, wantStatus: http.StatusBadRequest, wantCode: "REPLAY_UNAVAILABLE"},
+		{name: "other teacher submission", path: "/api/v1/teacher/submissions/100/replay", serviceErr: service.ErrTeacherSubmissionForbidden, wantStatus: http.StatusForbidden, wantCode: "FORBIDDEN"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := setupTeacherHandlerTest(&mockTeacherServiceForHandler{submissionReplayErr: tt.serviceErr})
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, tt.path, nil))
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("Ekspektasi HTTP %d, didapat %d: %s", tt.wantStatus, rec.Code, rec.Body.String())
+			}
+			if !containsCode(rec.Body.String(), tt.wantCode) {
+				t.Errorf("Kode %s tidak ditemukan: %s", tt.wantCode, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestTeacherHandler_GetSubmissionTimelineSuccess(t *testing.T) {
+	mock := &mockTeacherServiceForHandler{
+		submissionTimeline: &dto.TeacherSubmissionTimelineResponse{
+			Items: []dto.TeacherSubmissionTimelineItem{{Type: "tab_hidden", Label: "Meninggalkan tab", DurationMs: 40000}},
+		},
+	}
+	r := setupTeacherHandlerTest(mock)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/teacher/submissions/100/timeline", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi HTTP 200, didapat %d: %s", rec.Code, rec.Body.String())
+	}
+	var response struct {
+		Data dto.TeacherSubmissionTimelineResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Gagal membaca respons JSON: %v", err)
+	}
+	if len(response.Data.Items) != 1 || response.Data.Items[0].DurationMs != 40000 {
+		t.Fatalf("respons linimasa tidak sesuai: %+v", response.Data)
 	}
 }

@@ -760,7 +760,7 @@
 ### BE-16 — Menyediakan data replay dan linimasa
 
 **Dikerjakan oleh:** Backend 1
-**Bisa dimulai setelah:** BE-15
+**Catatan:** BE-15 adalah acuan monitoring yang terkait; BE-16 dapat dikerjakan terpisah dan tidak diblokir oleh BE-15.
 
 **Tujuan sederhana:** Guru bisa memutar ulang proses pengetikan dan melihat urutan kejadian sesi, bukan hanya jawaban akhirnya.
 
@@ -896,4 +896,3 @@
 - `go run ./cmd/migrate seed` menghasilkan data demo yang lengkap.
 - Test alur inti lulus.
 - `go test ./...` lulus.
-
