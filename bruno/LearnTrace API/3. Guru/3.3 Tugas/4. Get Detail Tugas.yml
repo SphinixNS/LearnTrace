@@ -1,34 +1,39 @@
-meta {
+info:
   name: 4. Get Detail Tugas
   type: http
   seq: 4
-}
 
-get {
-  url: {{BaseUrl}}/api/v1/teacher/assignments/1
-  body: none
-  auth: bearer
-}
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
 
-auth:bearer {
-  token: {{guruToken}}
-}
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
 
-docs {
-  ## GET /api/v1/teacher/assignments/:id
-  
-  Menampilkan detail tugas lengkap dengan semua soal dan ringkasan submissions.
-  
-  **Response sukses (200):**
+docs: |-
+  **Tujuan:** menampilkan detail tugas lengkap dengan semua soal dan ringkasan submissions.
+
+  **Token:** `{{guruToken}}`. Ganti ID `1` pada URL dengan ID tugas milik guru yang login.
+
+  **Hasil yang diharapkan — 200 OK:**
+
   ```json
   {
-    "status": "success",
+    "success": true,
     "message": "Detail tugas berhasil diambil",
     "data": {
       "id": 1,
       "class_id": 1,
-      "class_name": "XII RPL 1",
-      "subject_name": "Pemrograman Berorientasi Objek",
+      "class_name": "X RPL 1",
+      "subject_name": "Pemrograman Web",
       "title": "Tugas Array dan Linked List",
       "instructions": "Kerjakan soal berikut dengan teliti.",
       "due_at": "2026-11-15T23:59:00Z",
@@ -56,8 +61,10 @@ docs {
     }
   }
   ```
-  
-  **Error codes:**
-  - `ASSIGNMENT_NOT_FOUND` (404) — Tugas tidak ditemukan atau bukan milik guru ini
-  - `FORBIDDEN` (403) — Tugas bukan milik guru ini
-}
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 404 | `ASSIGNMENT_NOT_FOUND` | Tugas tidak ditemukan atau bukan milik guru ini |
+  | 403 | `FORBIDDEN` | Tugas bukan milik guru ini |

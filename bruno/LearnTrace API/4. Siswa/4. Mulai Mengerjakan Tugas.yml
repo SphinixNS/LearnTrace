@@ -1,0 +1,79 @@
+info:
+  name: 4. Mulai Mengerjakan Tugas
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/student/assignments/1/start"
+  headers:
+    - name: Authorization
+      value: Bearer {{siswaToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "consent": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan (BE-11):** memulai pengerjaan tugas. Server membuat satu `Submission` berstatus `in_progress` dan satu `Answer` untuk setiap soal. Kalau siswa sudah punya pengerjaan `in_progress`, pengerjaan yang sama dipakai ulang.
+
+  **Token:** `{{siswaToken}}`. Ganti ID `1` pada URL dengan ID tugas.
+
+  **Body:** `{"consent": true}` — `consent` wajib `true`. Tanpa persetujuan, request ditolak.
+
+  **Hasil yang diharapkan — 201 Created:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Pengerjaan tugas berhasil dimulai",
+    "data": {
+      "submission_id": 1,
+      "status": "in_progress",
+      "started_at": "2026-11-07T10:00:00+07:00",
+      "expires_at": "2026-11-07T12:00:00+07:00",
+      "remaining_seconds": 7200,
+      "questions": [
+        {
+          "question_id": 1,
+          "answer_id": 1,
+          "type": "essay",
+          "prompt": "Jelaskan perbedaan GET dan POST.",
+          "language": null,
+          "weight": 40.00,
+          "content": null
+        }
+      ]
+    }
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `CONSENT_REQUIRED` | `consent` tidak bernilai `true` |
+  | 400 | `DEADLINE_PASSED` | Tenggat tugas sudah lewat |
+  | 403 | `FORBIDDEN` | Tugas bukan untuk kelas siswa ini |
+  | 403 | `ASSIGNMENT_NOT_AVAILABLE` | Tugas masih draf atau sudah ditutup |
+  | 404 | `ASSIGNMENT_NOT_FOUND` | Tugas tidak ada |
+  | 409 | `ALREADY_SUBMITTED` | Siswa sudah mengumpulkan tugas ini |
+
+  **Aturan:**
+  - Satu siswa hanya punya satu pengerjaan per tugas (dijaga unique index).
+  - `consent_at` dan `started_at` diisi waktu server.
+  - `expires_at` = `started_at` + `time_limit_minutes`, tidak melewati `due_at`. Kalau tugas tanpa batas waktu, `expires_at` = `due_at`.
+  - `remaining_seconds` dihitung server, minimal 0.
+  - Field `answer_key` dan `alt_keywords` tidak pernah dikirim ke siswa.
+
+  Catat `submission_id` dan tiap `answer_id` — dipakai oleh request `5`–`10`.

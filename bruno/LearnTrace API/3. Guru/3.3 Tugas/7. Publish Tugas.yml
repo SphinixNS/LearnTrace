@@ -1,0 +1,59 @@
+info:
+  name: 7. Publish Tugas
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1/publish"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menerbitkan tugas dari status `draft` menjadi `published`. Setelah diterbitkan, tugas akan terlihat oleh siswa dan soal tidak bisa diubah lagi.
+
+  **Token:** `{{guruToken}}`. Ganti ID `1` pada URL dengan ID tugas milik guru yang login. Body tidak ada.
+
+  **Syarat terbit:**
+  - Status tugas = `draft`
+  - Minimal 1 soal
+  - `due_at` masih di masa depan
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Tugas berhasil diterbitkan",
+    "data": {
+      "id": 1,
+      "status": "published",
+      "published_at": "2026-11-05T00:40:35Z"
+    }
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 404 | `ASSIGNMENT_NOT_FOUND` | Tugas tidak ditemukan |
+  | 403 | `FORBIDDEN` | Tugas bukan milik guru ini |
+  | 400 | `ASSIGNMENT_ALREADY_PUBLISHED` | Tugas sudah diterbitkan |
+  | 400 | `ASSIGNMENT_ALREADY_CLOSED` | Tugas sudah ditutup |
+  | 400 | `NO_QUESTIONS` | Tugas belum memiliki soal |
+  | 400 | `DEADLINE_IN_PAST` | Tenggat waktu sudah lewat |
+
+  **Aturan setelah publish:**
+  - Soal tidak bisa diubah/dihapus lagi
+  - Siswa bisa melihat dan mengerjakan tugas
+  - Jika sudah ada siswa yang mulai mengerjakan, seluruh isi tugas dikunci

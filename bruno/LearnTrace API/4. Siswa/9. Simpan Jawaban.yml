@@ -1,0 +1,56 @@
+info:
+  name: 9. Simpan Jawaban
+  type: http
+  seq: 9
+
+http:
+  method: PUT
+  url: "{{BaseUrl}}/api/v1/student/answers/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{siswaToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "content": "Array menyimpan elemen pada memori yang berurutan."
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan (BE-12):** menyimpan jawaban otomatis (autosave).
+
+  Ganti ID `1` pada URL dengan `answer_id` dari response request `4. Mulai Mengerjakan Tugas` atau `8. Workspace Pengerjaan`. Isi `content` disimpan apa adanya (tidak dipotong), dengan batas 100.000 karakter.
+
+  Penyimpanan hanya diterima saat pengerjaan berstatus `in_progress` dan waktu pengerjaan belum habis. Menjalankan request ini berulang kali aman (autosave).
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Jawaban berhasil disimpan",
+    "data": {
+      "answer_id": 1,
+      "saved_at": "2026-11-08T10:12:30Z",
+      "length": 54
+    }
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 404 | `ANSWER_NOT_FOUND` | Jawaban tidak ada |
+  | 403 | `FORBIDDEN` | Jawaban milik siswa lain |
+  | 409 | `SUBMISSION_LOCKED` | Pengerjaan sudah dikumpulkan atau dinilai |
+  | 400 | `TIME_EXPIRED` | Waktu pengerjaan sudah habis |
+  | 413 | `CONTENT_TOO_LARGE` | Lebih dari 100.000 karakter |

@@ -1,0 +1,125 @@
+info:
+  name: 3. Create Tugas
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/assignments"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "class_id": 1,
+        "title": "Tugas Array dan Linked List",
+        "instructions": "Kerjakan soal berikut dengan teliti. Jawaban harus lengkap dan jelas.",
+        "due_at": "2026-11-15T23:59:00Z",
+        "time_limit_minutes": 90,
+        "paste_high": 70.0,
+        "paste_medium": 30.0,
+        "questions": [
+          {
+            "order_no": 1,
+            "type": "essay",
+            "prompt": "Jelaskan perbedaan array dan linked list dari segi struktur data dan kompleksitas operasi.",
+            "language": null,
+            "weight": 30.0,
+            "answer_key": null,
+            "alt_keywords": []
+          },
+          {
+            "order_no": 2,
+            "type": "code",
+            "prompt": "Implementasikan fungsi untuk membalik linked list secara iteratif.",
+            "language": "python",
+            "weight": 40.0,
+            "answer_key": null,
+            "alt_keywords": []
+          },
+          {
+            "order_no": 3,
+            "type": "short",
+            "prompt": "Apa kompleksitas waktu pencarian biner pada array terurut?",
+            "language": null,
+            "weight": 15.0,
+            "answer_key": "O(log n)",
+            "alt_keywords": ["log n", "ologn", "logaritma"]
+          },
+          {
+            "order_no": 4,
+            "type": "query",
+            "prompt": "Tulis query SQL untuk mengambil 10 siswa dengan nilai tertinggi.",
+            "language": "sql",
+            "weight": 15.0,
+            "answer_key": null,
+            "alt_keywords": []
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuat tugas baru dengan status `draft`.
+
+  **Token:** `{{guruToken}}`.
+
+  **Prasyarat:** `class_id` harus milik ClassSubject yang diajar guru ini. Kalau tabel penautan masih kosong, buat dulu lewat `2. Admin/2.5 Penautan Kelas-Mapel` (akun admin).
+
+  **Validasi:**
+  - `class_id` harus milik ClassSubject yang diajar guru ini
+  - Minimal 1 soal
+  - `order_no` harus unik
+  - `weight` > 0 untuk semua soal
+  - `paste_high` > `paste_medium`
+  - Soal `code`/`query` wajib punya `language`
+  - Soal `short` wajib punya `answer_key`
+
+  **Hasil yang diharapkan — 201 Created:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Tugas berhasil dibuat",
+    "data": {
+      "id": 1,
+      "class_id": 1,
+      "class_name": "X RPL 1",
+      "subject_name": "Pemrograman Web",
+      "title": "Tugas Array dan Linked List",
+      "instructions": "...",
+      "due_at": "2026-11-15T23:59:00Z",
+      "time_limit_minutes": 90,
+      "status": "draft",
+      "paste_high": 70.0,
+      "paste_medium": 30.0,
+      "questions": [],
+      "submissions": [],
+      "ai_reference_enabled": true,
+      "published_at": null,
+      "created_at": "2026-11-05T00:00:00Z",
+      "updated_at": "2026-11-05T00:00:00Z"
+    }
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 403 | `CLASS_NOT_TAUGHT_BY_YOU` | Guru tidak mengajar ClassSubject tersebut |
+  | 400 | `INVALID_QUESTION_TYPE` | Jenis soal tidak valid |
+  | 400 | `LANGUAGE_REQUIRED` | Soal code/query tidak ada language |
+  | 400 | `ANSWER_KEY_REQUIRED` | Soal short tidak ada answer_key |
+  | 400 | `INVALID_WEIGHT` | Bobot soal <= 0 |
+  | 400 | `DUPLICATE_ORDER_NO` | order_no duplikat |
+  | 400 | `VALIDATION_ERROR` | paste_high <= paste_medium atau field wajib kosong |

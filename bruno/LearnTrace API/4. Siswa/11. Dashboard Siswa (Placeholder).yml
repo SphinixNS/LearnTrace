@@ -1,7 +1,7 @@
 info:
-  name: 1. Dashboard Siswa (Placeholder)
+  name: 11. Dashboard Siswa (Placeholder)
   type: http
-  seq: 1
+  seq: 11
 
 http:
   method: GET

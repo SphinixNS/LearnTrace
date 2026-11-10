@@ -1,0 +1,49 @@
+info:
+  name: 6. Delete Tugas
+  type: http
+  seq: 6
+
+http:
+  method: DELETE
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menghapus tugas yang belum memiliki submission sama sekali.
+
+  **Token:** `{{guruToken}}`. Ganti ID `1` pada URL dengan ID tugas milik guru yang login.
+
+  **Aturan delete:**
+  - Hanya tugas yang **belum ada submission sama sekali** yang bisa dihapus
+  - Status tugas (`draft`/`published`/`closed`) tidak masalah, yang penting belum ada submission
+  - Jika sudah ada submission, akan ditolak dengan `ASSIGNMENT_NOT_EDITABLE`
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Tugas berhasil dihapus",
+    "data": null
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 404 | `ASSIGNMENT_NOT_FOUND` | Tugas tidak ditemukan |
+  | 403 | `FORBIDDEN` | Tugas bukan milik guru ini |
+  | 403 | `ASSIGNMENT_NOT_EDITABLE` | Tugas sudah ada submission dan tidak bisa dihapus |
+
+  **Catatan:** kalau tugas sudah diterbitkan dan ada siswa yang mengerjakan, tugas tidak bisa dihapus lagi. Guru hanya bisa menutup tugas dengan `8. Close Tugas`.

@@ -1,34 +1,39 @@
-meta {
+info:
   name: 1. List Tugas
   type: http
   seq: 1
-}
 
-get {
-  url: {{BaseUrl}}/api/v1/teacher/assignments?status=draft&page=1&limit=20
-  body: none
-  auth: bearer
-}
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/assignments?status=draft&page=1&limit=20"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
 
-auth:bearer {
-  token: {{guruToken}}
-}
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
 
-docs {
-  ## GET /api/v1/teacher/assignments
-  
-  Menampilkan daftar tugas milik guru yang login, dengan filter opsional.
-  
+docs: |-
+  **Tujuan:** menampilkan daftar tugas milik guru yang login, dengan filter opsional.
+
+  **Token:** `{{guruToken}}`.
+
   **Query params:**
   - `status` (opsional): `draft`, `published`, atau `closed`
   - `class_id` (opsional): ID kelas
   - `page` (default: 1): Halaman pagination
   - `limit` (default: 20, max: 100): Jumlah item per halaman
-  
-  **Response:**
+
+  **Hasil yang diharapkan — 200 OK:**
+
   ```json
   {
-    "status": "success",
+    "success": true,
     "message": "Daftar tugas berhasil diambil",
     "data": {
       "items": [
@@ -36,8 +41,8 @@ docs {
           "id": 1,
           "title": "Tugas Array dan Linked List",
           "class_id": 1,
-          "class_name": "XII RPL 1",
-          "subject_name": "Pemrograman Berorientasi Objek",
+          "class_name": "X RPL 1",
+          "subject_name": "Pemrograman Web",
           "status": "draft",
           "due_at": "2026-11-10T23:59:00Z",
           "question_count": 5,
@@ -51,4 +56,3 @@ docs {
     }
   }
   ```
-}

@@ -1,0 +1,62 @@
+info:
+  name: 8. Workspace Pengerjaan
+  type: http
+  seq: 8
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/student/submissions/1/workspace"
+  headers:
+    - name: Authorization
+      value: Bearer {{siswaToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan (BE-12):** memuat ulang workspace pengerjaan.
+
+  Ganti ID `1` pada URL dengan `submission_id` dari request `4. Mulai Mengerjakan Tugas`. Response memuat seluruh soal beserta `answer_id` dan `content` yang sudah tersimpan, sehingga jawaban tetap ada setelah refresh atau berpindah perangkat.
+
+  `remaining_seconds` dihitung server dari `started_at` + `time_limit_minutes` (dibatasi `due_at`), bukan dari jam browser.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Workspace pengerjaan berhasil diambil",
+    "data": {
+      "submission_id": 1,
+      "assignment_id": 1,
+      "title": "Tugas Uji QC - Pemrograman Web",
+      "status": "in_progress",
+      "started_at": "2026-11-08T10:00:00Z",
+      "expires_at": "2026-11-08T12:00:00Z",
+      "remaining_seconds": 5400,
+      "questions": [
+        {
+          "question_id": 1,
+          "answer_id": 1,
+          "type": "essay",
+          "prompt": "Jelaskan perbedaan GET dan POST.",
+          "language": null,
+          "weight": 40,
+          "content": "GET mengambil data..."
+        }
+      ]
+    }
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 404 | `SUBMISSION_NOT_FOUND` | Pengerjaan tidak ada |
+  | 403 | `FORBIDDEN` | Pengerjaan milik siswa lain |

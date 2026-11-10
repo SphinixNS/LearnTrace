@@ -1,0 +1,104 @@
+info:
+  name: 5. Update Tugas
+  type: http
+  seq: 5
+
+http:
+  method: PUT
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "class_id": 1,
+        "title": "Tugas Array dan Linked List (Diperbarui)",
+        "instructions": "Kerjakan soal berikut dengan teliti. Waktu pengerjaan 90 menit.",
+        "due_at": "2026-11-20T23:59:00Z",
+        "time_limit_minutes": 120,
+        "paste_high": 75.0,
+        "paste_medium": 35.0,
+        "questions": [
+          {
+            "order_no": 1,
+            "type": "essay",
+            "prompt": "Jelaskan perbedaan array dan linked list dari segi struktur data, kompleksitas operasi, dan penggunaan memori.",
+            "language": null,
+            "weight": 35.0,
+            "answer_key": null,
+            "alt_keywords": []
+          },
+          {
+            "order_no": 2,
+            "type": "code",
+            "prompt": "Implementasikan fungsi untuk membalik linked list secara iteratif dan rekursif.",
+            "language": "python",
+            "weight": 45.0,
+            "answer_key": null,
+            "alt_keywords": []
+          },
+          {
+            "order_no": 3,
+            "type": "short",
+            "prompt": "Apa kompleksitas waktu pencarian biner pada array terurut?",
+            "language": null,
+            "weight": 20.0,
+            "answer_key": "O(log n)",
+            "alt_keywords": ["log n", "ologn", "logaritma"]
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengubah tugas yang masih berstatus `draft` atau yang belum ada submissionnya.
+
+  **Token:** `{{guruToken}}`. Ganti ID `1` pada URL dengan ID tugas milik guru yang login.
+
+  **Aturan edit:**
+  - Hanya tugas berstatus `draft` yang bisa diubah bebas
+  - Tugas `published`/`closed` hanya bisa diubah jika **belum ada submission sama sekali**
+  - Jika sudah ada submission, akan ditolak dengan `ASSIGNMENT_NOT_EDITABLE`
+
+  **Validasi sama dengan Create:**
+  - `class_id` harus milik ClassSubject yang diajar guru ini
+  - Minimal 1 soal
+  - `order_no` harus unik
+  - `weight` > 0 untuk semua soal
+  - `paste_high` > `paste_medium`
+  - Soal `code`/`query` wajib punya `language`
+  - Soal `short` wajib punya `answer_key`
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Tugas berhasil diubah",
+    "data": {
+      "id": 1,
+      "class_id": 1,
+      "title": "Tugas Array dan Linked List (Diperbarui)",
+      "status": "draft"
+    }
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 404 | `ASSIGNMENT_NOT_FOUND` | Tugas tidak ditemukan |
+  | 403 | `FORBIDDEN` | Tugas bukan milik guru ini |
+  | 403 | `ASSIGNMENT_NOT_EDITABLE` | Tugas sudah ada submission dan tidak bisa diubah |
+  | 403 | `CLASS_NOT_TAUGHT_BY_YOU` | Guru tidak mengajar ClassSubject baru |
+  | 400 | `VALIDATION_ERROR` | Validasi field gagal |

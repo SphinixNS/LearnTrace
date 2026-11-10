@@ -1,35 +1,37 @@
-meta {
+info:
   name: 1. Daftar Pengerjaan Tugas
   type: http
   seq: 1
-}
 
-get {
-  url: {{BaseUrl}}/api/v1/teacher/assignments/1/submissions?page=1&limit=20
-  body: none
-  auth: bearer
-}
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1/submissions?page=1&limit=20"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
 
-auth:bearer {
-  token: {{guruToken}}
-}
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
 
-docs {
-  ## GET /api/v1/teacher/assignments/:id/submissions
+docs: |-
+  **Tujuan:** memantau pengerjaan seluruh siswa pada satu tugas.
 
-  Ganti ID `1` pada URL dengan ID tugas milik guru yang login.
+  **Token:** `{{guruToken}}`. Ganti ID `1` pada URL dengan ID tugas milik guru yang login.
 
   **Query params:**
   - `status` (opsional): `not_started`, `in_progress`, `submitted`, `graded`
   - `search` (opsional): nama atau email siswa
   - `page` (default: 1), `limit` (default: 20, max: 100)
 
-  Tabel memuat **semua siswa kelas tugas ini**, termasuk yang belum mulai.
-  Siswa yang belum mulai tampil dengan `status` `not_started` dan
-  `submission_id` `null`; nilai indikatornya nol. `total` adalah jumlah siswa
-  yang cocok dengan filter, bukan hanya yang sudah mengerjakan.
+  Tabel memuat **semua siswa kelas tugas ini**, termasuk yang belum mulai. Siswa yang belum mulai tampil dengan `status` `not_started` dan `submission_id` `null`; nilai indikatornya nol. `total` adalah jumlah siswa yang cocok dengan filter, bukan hanya yang sudah mengerjakan.
 
-  **Response sukses:**
+  **Hasil yang diharapkan — 200 OK:**
+
   ```json
   {
     "success": true,
@@ -38,7 +40,7 @@ docs {
       "items": [
         {
           "submission_id": 1,
-          "student_id": 5,
+          "student_id": 10,
           "student_name": "Andi Pratama",
           "status": "submitted",
           "started_at": "2026-11-08T10:00:00Z",
@@ -53,8 +55,8 @@ docs {
         },
         {
           "submission_id": null,
-          "student_id": 7,
-          "student_name": "Citra Lestari",
+          "student_id": 11,
+          "student_name": "Rina Marlina",
           "status": "not_started",
           "started_at": null,
           "submitted_at": null,
@@ -74,8 +76,10 @@ docs {
   }
   ```
 
-  **Gagal:**
-  - `404 ASSIGNMENT_NOT_FOUND` — tugas tidak ada
-  - `403 FORBIDDEN` — tugas bukan milik guru ini
-  - `400 VALIDATION_ERROR` — filter status tidak dikenal
-}
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 404 | `ASSIGNMENT_NOT_FOUND` | Tugas tidak ada |
+  | 403 | `FORBIDDEN` | Tugas bukan milik guru ini |
+  | 400 | `VALIDATION_ERROR` | Filter status tidak dikenal |
