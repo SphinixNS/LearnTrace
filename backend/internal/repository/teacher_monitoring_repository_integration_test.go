@@ -52,7 +52,16 @@ func seedMonitoringFixture(t *testing.T, db *gorm.DB) monitoringFixture {
 	mustCreate(t, db, &assignment)
 
 	essay := model.Question{AssignmentID: assignment.ID, OrderNo: 1, Type: "essay", Prompt: "Jelaskan array.", Weight: 60}
-	short := model.Question{AssignmentID: assignment.ID, OrderNo: 2, Type: "short", Prompt: "Kompleksitas pencarian biner?", Weight: 40}
+	shortAnswerKey := "O(log n)"
+	short := model.Question{
+		AssignmentID: assignment.ID,
+		OrderNo:      2,
+		Type:         "short",
+		Prompt:       "Kompleksitas pencarian biner?",
+		Weight:       40,
+		AnswerKey:    &shortAnswerKey,
+		AltKeywords:  json.RawMessage(`["logaritmik"]`),
+	}
 	mustCreate(t, db, &essay)
 	mustCreate(t, db, &short)
 

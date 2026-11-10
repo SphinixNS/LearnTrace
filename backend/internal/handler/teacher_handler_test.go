@@ -43,6 +43,11 @@ type mockTeacherServiceForHandler struct {
 	replayAnswerID      *int64
 	submissionTimeline  *dto.TeacherSubmissionTimelineResponse
 	submissionTimeErr   error
+	gradeResult         *dto.GradeSubmissionResponse
+	gradeErr            error
+	gradeRequest        dto.GradeSubmissionRequest
+	autoGradeResult     *dto.AutoGradeSubmissionResponse
+	autoGradeErr        error
 }
 
 func (m *mockTeacherServiceForHandler) GetDashboard(userID int64) (*service.TeacherDashboardResponse, error) {
@@ -142,6 +147,27 @@ func (m *mockTeacherServiceForHandler) GetSubmissionTimeline(userID, submissionI
 	return &dto.TeacherSubmissionTimelineResponse{Items: []dto.TeacherSubmissionTimelineItem{}}, nil
 }
 
+func (m *mockTeacherServiceForHandler) GradeSubmission(userID, submissionID int64, request dto.GradeSubmissionRequest) (*dto.GradeSubmissionResponse, error) {
+	m.gradeRequest = request
+	if m.gradeErr != nil {
+		return nil, m.gradeErr
+	}
+	if m.gradeResult != nil {
+		return m.gradeResult, nil
+	}
+	return &dto.GradeSubmissionResponse{SubmissionID: submissionID}, nil
+}
+
+func (m *mockTeacherServiceForHandler) AutoGradeSubmission(userID, submissionID int64) (*dto.AutoGradeSubmissionResponse, error) {
+	if m.autoGradeErr != nil {
+		return nil, m.autoGradeErr
+	}
+	if m.autoGradeResult != nil {
+		return m.autoGradeResult, nil
+	}
+	return &dto.AutoGradeSubmissionResponse{Answers: []dto.GradedSubmissionAnswer{}}, nil
+}
+
 func (m *mockTeacherServiceForHandler) GetClassDetail(userID, classID int64) (*service.TeacherClassDetailResponse, error) {
 	m.detailUserID = userID
 	m.detailClass = classID
@@ -180,6 +206,8 @@ func setupTeacherHandlerTest(mock *mockTeacherServiceForHandler) *gin.Engine {
 	r.GET("/api/v1/teacher/submissions/:id", h.GetSubmissionDetail)
 	r.GET("/api/v1/teacher/submissions/:id/replay", h.GetSubmissionReplay)
 	r.GET("/api/v1/teacher/submissions/:id/timeline", h.GetSubmissionTimeline)
+	r.PUT("/api/v1/teacher/submissions/:id/grade", h.GradeSubmission)
+	r.POST("/api/v1/teacher/submissions/:id/auto-grade", h.AutoGradeSubmission)
 	return r
 }
 
@@ -658,5 +686,97 @@ func TestTeacherHandler_GetSubmissionTimelineSuccess(t *testing.T) {
 	}
 	if len(response.Data.Items) != 1 || response.Data.Items[0].DurationMs != 40000 {
 		t.Fatalf("respons linimasa tidak sesuai: %+v", response.Data)
+	}
+}
+
+func TestTeacherHandler_GradeSubmissionSuccess(t *testing.T) {
+	score := 8.0
+	feedback := "Langkahnya sudah benar."
+	generalFeedback := "Bagus."
+	mock := &mockTeacherServiceForHandler{
+		gradeResult: &dto.GradeSubmissionResponse{
+			SubmissionID: 100,
+			TotalScore:   18,
+			GradedAt:     time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC),
+			Answers:      []dto.GradedSubmissionAnswer{{AnswerID: 22, Score: score, Feedback: &feedback}},
+		},
+	}
+	r := setupTeacherHandlerTest(mock)
+	body := `{"answers":[{"answer_id":22,"score":8,"feedback":"Langkahnya sudah benar."}],"general_feedback":"Bagus."}`
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/v1/teacher/submissions/100/grade", strings.NewReader(body)))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi HTTP 200, didapat %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(mock.gradeRequest.Answers) != 1 || mock.gradeRequest.Answers[0].Score == nil || *mock.gradeRequest.Answers[0].Score != score {
+		t.Fatalf("body penilaian tidak diteruskan: %+v", mock.gradeRequest)
+	}
+	if mock.gradeRequest.GeneralFeedback == nil || *mock.gradeRequest.GeneralFeedback != generalFeedback {
+		t.Errorf("general_feedback tidak diteruskan: %+v", mock.gradeRequest.GeneralFeedback)
+	}
+	var response struct {
+		Data dto.GradeSubmissionResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Gagal membaca respons JSON: %v", err)
+	}
+	if response.Data.SubmissionID != 100 || response.Data.TotalScore != 18 || len(response.Data.Answers) != 1 {
+		t.Fatalf("respons penilaian tidak sesuai: %+v", response.Data)
+	}
+}
+
+func TestTeacherHandler_GradeSubmissionErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		body       string
+		serviceErr error
+		wantStatus int
+		wantCode   string
+	}{
+		{name: "invalid json", body: `{`, wantStatus: http.StatusBadRequest, wantCode: "VALIDATION_ERROR"},
+		{name: "invalid score", body: `{"answers":[{"answer_id":22,"score":-1}]}`, serviceErr: service.ErrInvalidScore, wantStatus: http.StatusBadRequest, wantCode: "INVALID_SCORE"},
+		{name: "score exceeds weight", body: `{"answers":[{"answer_id":22,"score":20}]}`, serviceErr: service.ErrScoreExceedsWeight, wantStatus: http.StatusBadRequest, wantCode: "SCORE_EXCEEDS_WEIGHT"},
+		{name: "answer not in submission", body: `{"answers":[{"answer_id":99,"score":1}]}`, serviceErr: service.ErrAnswerNotInSubmission, wantStatus: http.StatusBadRequest, wantCode: "ANSWER_NOT_IN_SUBMISSION"},
+		{name: "submission not submitted", body: `{"answers":[{"answer_id":22,"score":1}]}`, serviceErr: service.ErrSubmissionNotSubmitted, wantStatus: http.StatusConflict, wantCode: "SUBMISSION_NOT_SUBMITTED"},
+		{name: "teacher forbidden", body: `{"answers":[{"answer_id":22,"score":1}]}`, serviceErr: service.ErrTeacherSubmissionForbidden, wantStatus: http.StatusForbidden, wantCode: "FORBIDDEN"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := setupTeacherHandlerTest(&mockTeacherServiceForHandler{gradeErr: tt.serviceErr})
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/api/v1/teacher/submissions/100/grade", strings.NewReader(tt.body)))
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("Ekspektasi HTTP %d, didapat %d: %s", tt.wantStatus, rec.Code, rec.Body.String())
+			}
+			if !containsCode(rec.Body.String(), tt.wantCode) {
+				t.Errorf("Kode %s tidak ditemukan: %s", tt.wantCode, rec.Body.String())
+			}
+		})
+	}
+}
+
+func TestTeacherHandler_AutoGradeSubmissionSuccess(t *testing.T) {
+	mock := &mockTeacherServiceForHandler{
+		autoGradeResult: &dto.AutoGradeSubmissionResponse{
+			UpdatedCount: 1,
+			Answers:      []dto.GradedSubmissionAnswer{{AnswerID: 22, Score: 10, AutoGraded: true}},
+		},
+	}
+	r := setupTeacherHandlerTest(mock)
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/teacher/submissions/100/auto-grade", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi HTTP 200, didapat %d: %s", rec.Code, rec.Body.String())
+	}
+	var response struct {
+		Data dto.AutoGradeSubmissionResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+		t.Fatalf("Gagal membaca respons JSON: %v", err)
+	}
+	if response.Data.UpdatedCount != 1 || len(response.Data.Answers) != 1 || !response.Data.Answers[0].AutoGraded {
+		t.Fatalf("respons auto-grade tidak sesuai: %+v", response.Data)
 	}
 }

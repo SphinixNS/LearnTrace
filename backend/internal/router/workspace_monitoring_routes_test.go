@@ -55,6 +55,10 @@ func TestWorkspaceAndMonitoringRoutesRoleGuards(t *testing.T) {
 		{name: "replay token siswa", method: http.MethodGet, path: "/api/v1/teacher/submissions/1/replay", token: studentToken, wantStatus: http.StatusForbidden},
 		{name: "timeline tanpa token", method: http.MethodGet, path: "/api/v1/teacher/submissions/1/timeline", wantStatus: http.StatusUnauthorized},
 		{name: "timeline token siswa", method: http.MethodGet, path: "/api/v1/teacher/submissions/1/timeline", token: studentToken, wantStatus: http.StatusForbidden},
+		{name: "grade tanpa token", method: http.MethodPut, path: "/api/v1/teacher/submissions/1/grade", wantStatus: http.StatusUnauthorized},
+		{name: "grade token siswa", method: http.MethodPut, path: "/api/v1/teacher/submissions/1/grade", token: studentToken, wantStatus: http.StatusForbidden},
+		{name: "auto-grade tanpa token", method: http.MethodPost, path: "/api/v1/teacher/submissions/1/auto-grade", wantStatus: http.StatusUnauthorized},
+		{name: "auto-grade token siswa", method: http.MethodPost, path: "/api/v1/teacher/submissions/1/auto-grade", token: studentToken, wantStatus: http.StatusForbidden},
 	}
 
 	for _, tt := range tests {

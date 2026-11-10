@@ -185,6 +185,10 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			// BE-16: replay pengerjaan dan linimasa aktivitas.
 			teacher.GET("/submissions/:id/replay", teacherHandler.GetSubmissionReplay)
 			teacher.GET("/submissions/:id/timeline", teacherHandler.GetSubmissionTimeline)
+
+			// BE-17: penilaian manual dan otomatis.
+			teacher.PUT("/submissions/:id/grade", teacherHandler.GradeSubmission)
+			teacher.POST("/submissions/:id/auto-grade", teacherHandler.AutoGradeSubmission)
 		}
 
 		// BE-10: endpoint siswa untuk melihat tugas

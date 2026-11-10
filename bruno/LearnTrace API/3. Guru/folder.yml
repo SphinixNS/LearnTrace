@@ -9,7 +9,7 @@ request:
 docs: |-
   # 3. Guru
 
-  Folder ini berisi endpoint guru. Yang sudah tersedia: **Dashboard & Kelas** (BE-07), **Tugas** (BE-08, BE-09), **Monitoring pengerjaan** (BE-15), dan **Replay/linimasa** (BE-16). Penilaian (BE-17) dan ekspor CSV (BE-18) belum tersedia.
+  Folder ini berisi endpoint guru. Yang sudah tersedia: **Dashboard & Kelas** (BE-07), **Tugas** (BE-08, BE-09), **Monitoring pengerjaan** (BE-15), **Replay/linimasa** (BE-16), dan **Penilaian** (BE-17). Ekspor CSV (BE-18) belum tersedia.
 
   ## Endpoint yang tersedia
 
@@ -26,6 +26,8 @@ docs: |-
   | 9 | GET | `/api/v1/teacher/submissions/:id` | detail pengerjaan + metrik indikator | 3.4 Monitoring |
   | 10 | GET | `/api/v1/teacher/submissions/:id/replay` | event pengerjaan untuk replay | 3.4 Monitoring |
   | 11 | GET | `/api/v1/teacher/submissions/:id/timeline` | linimasa kejadian pengerjaan | 3.4 Monitoring |
+  | 12 | PUT | `/api/v1/teacher/submissions/:id/grade` | simpan nilai dan feedback guru | 3.4 Monitoring |
+  | 13 | POST | `/api/v1/teacher/submissions/:id/auto-grade` | nilai otomatis jawaban short | 3.4 Monitoring |
 
   Semua endpoint **hanya bisa diakses peran guru**. Token admin/siswa dijawab `403 FORBIDDEN`.
 
@@ -87,7 +89,6 @@ docs: |-
 
   | Halaman | Endpoint yang ditunggu | Task |
   |---|---|---|
-  | Penilaian | `PUT /api/v1/teacher/submissions/:id/grade`, `POST .../auto-grade` | BE-17 |
   | Ekspor CSV | `GET /api/v1/teacher/assignments/:id/export.csv` | BE-18 |
 
   ## Placeholder lama (deprecated)
