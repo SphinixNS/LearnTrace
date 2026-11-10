@@ -7,7 +7,7 @@ request:
   auth: inherit
 
 docs: |-
-  # 3.4 Monitoring dan Replay Pengerjaan (BE-15, BE-16)
+  # 3.4 Monitoring, Replay, dan Penilaian Pengerjaan (BE-15, BE-16, BE-17)
 
   Endpoint untuk guru melihat tabel pengerjaan satu tugas beserta indikator
   proses yang dihitung server dari `ActivityEvent`:
@@ -18,6 +18,8 @@ docs: |-
   | 2 | GET | `/api/v1/teacher/submissions/:id` | detail satu pengerjaan + metrik |
   | 3 | GET | `/api/v1/teacher/submissions/:id/replay` | event untuk memutar ulang jawaban |
   | 4 | GET | `/api/v1/teacher/submissions/:id/timeline` | linimasa kejadian pengerjaan |
+  | 5 | PUT | `/api/v1/teacher/submissions/:id/grade` | menyimpan nilai dan feedback |
+  | 6 | POST | `/api/v1/teacher/submissions/:id/auto-grade` | menilai jawaban singkat otomatis |
 
   Keduanya **hanya untuk peran guru**. Guru hanya bisa membuka tugas yang dia
   pegang (`ClassSubject.teacher_id`); tugas guru lain dijawab `403 FORBIDDEN`.
@@ -79,3 +81,19 @@ docs: |-
   - Linimasa merangkum mulai, pindah soal, keluar/kembali ke tab, dan pengumpulan.
     `duration_ms` pada event `tab_hidden` dihitung dari pasangan `tab_visible`.
   - Label linimasa menggunakan bahasa Indonesia yang netral.
+
+  ## Penilaian (BE-17)
+
+  - `PUT .../grade` menyimpan nilai dan feedback untuk jawaban yang dikirim.
+    Nilai harus di antara 0 dan bobot soal. Jawaban yang tidak dikirim tidak
+    diubah dan ikut menyumbang 0 jika belum memiliki nilai.
+  - Setelah penilaian manual disimpan, `total_score` dihitung dari nilai semua
+    jawaban, status menjadi `graded`, dan `graded_at`/`graded_by` diisi server.
+  - `POST .../auto-grade` hanya menilai soal `short` yang memiliki `answer_key`.
+    Jawaban dicocokkan setelah normalisasi dengan `answer_key` dan
+    `alt_keywords`; cocok mendapat nilai penuh, selainnya 0.
+  - Auto-grade memperbarui nilai total tetapi tidak mengubah status menjadi
+    `graded`, karena soal lainnya mungkin masih perlu dinilai guru. Nilai yang
+    sudah ditimpa guru tidak ditimpa kembali oleh auto-grade.
+  - Hanya guru pemilik tugas dan pengerjaan berstatus `submitted` atau `graded`
+    yang dapat melakukan penilaian.

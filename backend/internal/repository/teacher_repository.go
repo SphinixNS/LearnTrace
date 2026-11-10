@@ -20,6 +20,13 @@ var (
 
 	// ErrAssignmentNotFound dikembalikan saat tugas tidak ditemukan.
 	ErrAssignmentNotFound = errors.New("assignment not found")
+
+	ErrTeacherSubmissionNotFound     = errors.New("submission not found")
+	ErrTeacherSubmissionNotSubmitted = errors.New("submission has not been submitted")
+	ErrTeacherSubmissionForbidden    = errors.New("submission is not owned by teacher")
+	ErrTeacherAnswerNotInSubmission  = errors.New("answer is not in submission")
+	ErrTeacherInvalidScore           = errors.New("score must be a non-negative number")
+	ErrTeacherScoreExceedsWeight     = errors.New("score exceeds question weight")
 )
 
 // TeacherClassSummary adalah satu baris daftar kelas milik guru. Saat ini satu
@@ -124,6 +131,35 @@ type SubmissionBrief struct {
 	TotalScore  *float64
 }
 
+// GradeAnswerInput adalah nilai dan feedback yang diberikan guru untuk satu jawaban.
+type GradeAnswerInput struct {
+	AnswerID int64
+	Score    float64
+	Feedback *string
+}
+
+// GradedAnswer adalah nilai jawaban yang disimpan.
+type GradedAnswer struct {
+	AnswerID   int64
+	Score      float64
+	Feedback   *string
+	AutoGraded bool
+}
+
+// GradeSubmissionResult adalah hasil penyimpanan penilaian guru.
+type GradeSubmissionResult struct {
+	SubmissionID int64
+	TotalScore   float64
+	GradedAt     time.Time
+	Answers      []GradedAnswer
+}
+
+// AutoGradeSubmissionResult adalah hasil penilaian otomatis jawaban singkat.
+type AutoGradeSubmissionResult struct {
+	UpdatedCount int
+	Answers      []GradedAnswer
+}
+
 // TeacherRepository menyediakan data BE-07 dan BE-08: dashboard, kelas, dan tugas guru.
 //
 // Semua metode menerima ID profil Teacher (bukan ID akun User), kecuali
@@ -156,6 +192,10 @@ type TeacherRepository interface {
 	FindTeacherSubmission(submissionID int64) (*TeacherSubmissionRow, error)
 	ListSubmissionMetricEvents(submissionIDs []int64) (map[int64][]model.ActivityEvent, error)
 	SumAnswerContentLengths(submissionIDs []int64) (map[int64]int, error)
+
+	// BE-17: penilaian manual dan otomatis.
+	GradeSubmission(teacherID, submissionID int64, answers []GradeAnswerInput, generalFeedback *string, now time.Time) (*GradeSubmissionResult, error)
+	AutoGradeSubmission(teacherID, submissionID int64, now time.Time) (*AutoGradeSubmissionResult, error)
 }
 
 type gormTeacherRepository struct {

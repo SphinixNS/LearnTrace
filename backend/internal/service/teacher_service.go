@@ -45,6 +45,13 @@ var (
 	// BE-16 errors
 	ErrTeacherAnswerNotFound      = errors.New("jawaban tidak ditemukan dalam pengerjaan ini")
 	ErrReplayQuestionNotSupported = errors.New("replay hanya tersedia untuk soal essay, code, dan query")
+
+	// BE-17 errors
+	ErrInvalidScore           = errors.New("nilai harus berupa angka nol atau lebih")
+	ErrScoreExceedsWeight     = errors.New("nilai tidak boleh melebihi bobot soal")
+	ErrAnswerNotInSubmission  = errors.New("jawaban bukan bagian dari pengerjaan ini")
+	ErrSubmissionNotSubmitted = errors.New("pengerjaan belum dikumpulkan")
+	ErrGradeAnswersRequired   = errors.New("minimal satu jawaban harus dinilai")
 )
 
 // TeacherDeadlineItem adalah satu baris nearest_deadlines di dashboard guru.
@@ -139,6 +146,10 @@ type TeacherService interface {
 	// BE-16: replay pengerjaan dan linimasa aktivitas.
 	GetSubmissionReplay(userID, submissionID int64, answerID *int64) (*dto.TeacherSubmissionReplayResponse, error)
 	GetSubmissionTimeline(userID, submissionID int64) (*dto.TeacherSubmissionTimelineResponse, error)
+
+	// BE-17: penilaian manual dan otomatis.
+	GradeSubmission(userID, submissionID int64, request dto.GradeSubmissionRequest) (*dto.GradeSubmissionResponse, error)
+	AutoGradeSubmission(userID, submissionID int64) (*dto.AutoGradeSubmissionResponse, error)
 }
 
 type teacherService struct {

@@ -832,6 +832,11 @@
 - `graded_at` dan `graded_by` diisi server.
 - Nilai tidak boleh melebihi bobot soal.
 - Feedback boleh kosong.
+- Jawaban yang dikirim pada penilaian manual boleh sebagian; jawaban lain tidak
+  diubah, dan jawaban tanpa nilai dihitung 0 pada `total_score`.
+- Endpoint auto-grade hanya memperbarui nilai jawaban singkat dan total nilai;
+  status pengerjaan tetap `submitted` sampai guru menyimpan penilaian manual.
+- Nilai yang sudah ditetapkan manual tidak ditimpa oleh pemanggilan auto-grade.
 
 **Cara memastikan selesai:**
 - Guru bisa menyimpan nilai dan feedback, lalu siswa melihatnya.

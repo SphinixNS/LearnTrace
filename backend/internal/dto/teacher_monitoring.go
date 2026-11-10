@@ -134,3 +134,41 @@ type TeacherSubmissionTimelineItem struct {
 type TeacherSubmissionTimelineResponse struct {
 	Items []TeacherSubmissionTimelineItem `json:"items"`
 }
+
+// GradeSubmissionAnswerRequest adalah satu nilai dan feedback dari guru.
+type GradeSubmissionAnswerRequest struct {
+	AnswerID int64    `json:"answer_id"`
+	Score    *float64 `json:"score"`
+	Feedback *string  `json:"feedback"`
+}
+
+// GradeSubmissionRequest adalah body PUT
+// /api/v1/teacher/submissions/:id/grade.
+type GradeSubmissionRequest struct {
+	Answers         []GradeSubmissionAnswerRequest `json:"answers"`
+	GeneralFeedback *string                        `json:"general_feedback"`
+}
+
+// GradedSubmissionAnswer adalah nilai jawaban yang tersimpan.
+type GradedSubmissionAnswer struct {
+	AnswerID   int64   `json:"answer_id"`
+	Score      float64 `json:"score"`
+	Feedback   *string `json:"feedback"`
+	AutoGraded bool    `json:"auto_graded"`
+}
+
+// GradeSubmissionResponse adalah hasil PUT
+// /api/v1/teacher/submissions/:id/grade.
+type GradeSubmissionResponse struct {
+	SubmissionID int64                    `json:"submission_id"`
+	TotalScore   float64                  `json:"total_score"`
+	GradedAt     time.Time                `json:"graded_at"`
+	Answers      []GradedSubmissionAnswer `json:"answers"`
+}
+
+// AutoGradeSubmissionResponse adalah hasil POST
+// /api/v1/teacher/submissions/:id/auto-grade.
+type AutoGradeSubmissionResponse struct {
+	UpdatedCount int                      `json:"updated_count"`
+	Answers      []GradedSubmissionAnswer `json:"answers"`
+}

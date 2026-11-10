@@ -318,6 +318,18 @@ func writeTeacherError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrReplayQuestionNotSupported):
 		response.Error(c, http.StatusBadRequest, err.Error(), "REPLAY_UNAVAILABLE")
 
+	// BE-17 errors
+	case errors.Is(err, service.ErrInvalidScore):
+		response.Error(c, http.StatusBadRequest, err.Error(), "INVALID_SCORE")
+	case errors.Is(err, service.ErrScoreExceedsWeight):
+		response.Error(c, http.StatusBadRequest, err.Error(), "SCORE_EXCEEDS_WEIGHT")
+	case errors.Is(err, service.ErrAnswerNotInSubmission):
+		response.Error(c, http.StatusBadRequest, err.Error(), "ANSWER_NOT_IN_SUBMISSION")
+	case errors.Is(err, service.ErrSubmissionNotSubmitted):
+		response.Error(c, http.StatusConflict, err.Error(), "SUBMISSION_NOT_SUBMITTED")
+	case errors.Is(err, service.ErrGradeAnswersRequired):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+
 	default:
 		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")
 	}

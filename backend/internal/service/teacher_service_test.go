@@ -59,6 +59,15 @@ type mockTeacherRepository struct {
 	answerChars           map[int64]int
 	teacherSubmission     *repository.TeacherSubmissionRow
 	teacherSubmissionErr  error
+
+	gradeSubmissionResult *repository.GradeSubmissionResult
+	gradeSubmissionErr    error
+	gradeTeacherID        int64
+	gradeSubmissionID     int64
+	gradeInputs           []repository.GradeAnswerInput
+	gradeGeneralFeedback  *string
+	autoGradeResult       *repository.AutoGradeSubmissionResult
+	autoGradeErr          error
 }
 
 func (m *mockTeacherRepository) FindTeacherByUserID(userID int64) (*model.Teacher, error) {
@@ -202,6 +211,32 @@ func (m *mockTeacherRepository) SumAnswerContentLengths(submissionIDs []int64) (
 		return map[int64]int{}, nil
 	}
 	return m.answerChars, nil
+}
+
+func (m *mockTeacherRepository) GradeSubmission(teacherID, submissionID int64, answers []repository.GradeAnswerInput, generalFeedback *string, now time.Time) (*repository.GradeSubmissionResult, error) {
+	m.gradeTeacherID = teacherID
+	m.gradeSubmissionID = submissionID
+	m.gradeInputs = answers
+	m.gradeGeneralFeedback = generalFeedback
+	if m.gradeSubmissionErr != nil {
+		return nil, m.gradeSubmissionErr
+	}
+	if m.gradeSubmissionResult != nil {
+		return m.gradeSubmissionResult, nil
+	}
+	return &repository.GradeSubmissionResult{SubmissionID: submissionID, GradedAt: now}, nil
+}
+
+func (m *mockTeacherRepository) AutoGradeSubmission(teacherID, submissionID int64, now time.Time) (*repository.AutoGradeSubmissionResult, error) {
+	m.gradeTeacherID = teacherID
+	m.gradeSubmissionID = submissionID
+	if m.autoGradeErr != nil {
+		return nil, m.autoGradeErr
+	}
+	if m.autoGradeResult != nil {
+		return m.autoGradeResult, nil
+	}
+	return &repository.AutoGradeSubmissionResult{Answers: []repository.GradedAnswer{}}, nil
 }
 
 func (m *mockTeacherRepository) FindClassDetail(teacherID, classID int64) (*repository.TeacherClassDetail, error) {
@@ -1062,3 +1097,114 @@ func TestTeacherService_GetSubmissionTimeline_UsesSessionStartEvent(t *testing.T
 		t.Fatalf("event session_start tidak boleh diduplikasi: %+v", result.Items)
 	}
 }
+
+func TestTeacherService_GradeSubmission_Success(t *testing.T) {
+	feedback := "Langkahnya benar."
+	generalFeedback := "Teruskan."
+	gradedAt := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC)
+	repo := &mockTeacherRepository{
+		gradeSubmissionResult: &repository.GradeSubmissionResult{
+			SubmissionID: 100,
+			TotalScore:   18,
+			GradedAt:     gradedAt,
+			Answers: []repository.GradedAnswer{
+				{AnswerID: 20, Score: 8, Feedback: &feedback},
+				{AnswerID: 21, Score: 10},
+			},
+		},
+	}
+	svc := service.NewTeacherService(repo)
+	result, err := svc.GradeSubmission(11, 100, dto.GradeSubmissionRequest{
+		Answers: []dto.GradeSubmissionAnswerRequest{
+			{AnswerID: 20, Score: teacherFloat64Ptr(8), Feedback: &feedback},
+			{AnswerID: 21, Score: teacherFloat64Ptr(10)},
+		},
+		GeneralFeedback: &generalFeedback,
+	})
+	if err != nil {
+		t.Fatalf("Ekspektasi tanpa error, didapat: %v", err)
+	}
+	if repo.gradeTeacherID != 7 || repo.gradeSubmissionID != 100 || len(repo.gradeInputs) != 2 {
+		t.Fatalf("argumen repo tidak sesuai: teacher=%d submission=%d answers=%+v", repo.gradeTeacherID, repo.gradeSubmissionID, repo.gradeInputs)
+	}
+	if result.TotalScore != 18 || !result.GradedAt.Equal(gradedAt) || len(result.Answers) != 2 {
+		t.Fatalf("respons penilaian tidak sesuai: %+v", result)
+	}
+	if repo.gradeGeneralFeedback == nil || *repo.gradeGeneralFeedback != generalFeedback {
+		t.Errorf("general feedback tidak diteruskan")
+	}
+}
+
+func TestTeacherService_GradeSubmission_ValidatesRequest(t *testing.T) {
+	tests := []struct {
+		name    string
+		request dto.GradeSubmissionRequest
+		want    error
+	}{
+		{name: "jawaban kosong", request: dto.GradeSubmissionRequest{}, want: service.ErrGradeAnswersRequired},
+		{name: "answer id tidak valid", request: dto.GradeSubmissionRequest{Answers: []dto.GradeSubmissionAnswerRequest{{AnswerID: 0, Score: teacherFloat64Ptr(1)}}}, want: service.ErrAnswerNotInSubmission},
+		{name: "score wajib ada", request: dto.GradeSubmissionRequest{Answers: []dto.GradeSubmissionAnswerRequest{{AnswerID: 1}}}, want: service.ErrInvalidScore},
+		{name: "score negatif", request: dto.GradeSubmissionRequest{Answers: []dto.GradeSubmissionAnswerRequest{{AnswerID: 1, Score: teacherFloat64Ptr(-1)}}}, want: service.ErrInvalidScore},
+		{name: "answer id duplikat", request: dto.GradeSubmissionRequest{Answers: []dto.GradeSubmissionAnswerRequest{{AnswerID: 1, Score: teacherFloat64Ptr(1)}, {AnswerID: 1, Score: teacherFloat64Ptr(1)}}}, want: service.ErrAnswerNotInSubmission},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := service.NewTeacherService(&mockTeacherRepository{}).GradeSubmission(11, 100, tt.request)
+			if !errors.Is(err, tt.want) {
+				t.Fatalf("Ekspektasi %v, didapat %v", tt.want, err)
+			}
+		})
+	}
+}
+
+func TestTeacherService_GradeSubmission_MapsRepositoryErrors(t *testing.T) {
+	tests := []struct {
+		repositoryErr error
+		serviceErr    error
+	}{
+		{repository.ErrTeacherSubmissionNotFound, service.ErrSubmissionNotFound},
+		{repository.ErrTeacherSubmissionForbidden, service.ErrTeacherSubmissionForbidden},
+		{repository.ErrTeacherSubmissionNotSubmitted, service.ErrSubmissionNotSubmitted},
+		{repository.ErrTeacherAnswerNotInSubmission, service.ErrAnswerNotInSubmission},
+		{repository.ErrTeacherInvalidScore, service.ErrInvalidScore},
+		{repository.ErrTeacherScoreExceedsWeight, service.ErrScoreExceedsWeight},
+	}
+	for _, tt := range tests {
+		repo := &mockTeacherRepository{gradeSubmissionErr: tt.repositoryErr}
+		_, err := service.NewTeacherService(repo).GradeSubmission(11, 100, dto.GradeSubmissionRequest{
+			Answers: []dto.GradeSubmissionAnswerRequest{{AnswerID: 1, Score: teacherFloat64Ptr(1)}},
+		})
+		if !errors.Is(err, tt.serviceErr) {
+			t.Errorf("repo error %v: ekspektasi %v, didapat %v", tt.repositoryErr, tt.serviceErr, err)
+		}
+	}
+}
+
+func TestTeacherService_AutoGradeSubmission_Success(t *testing.T) {
+	repo := &mockTeacherRepository{
+		autoGradeResult: &repository.AutoGradeSubmissionResult{
+			UpdatedCount: 1,
+			Answers:      []repository.GradedAnswer{{AnswerID: 22, Score: 40, AutoGraded: true}},
+		},
+	}
+	result, err := service.NewTeacherService(repo).AutoGradeSubmission(11, 100)
+	if err != nil {
+		t.Fatalf("Ekspektasi tanpa error, didapat: %v", err)
+	}
+	if repo.gradeTeacherID != 7 || repo.gradeSubmissionID != 100 {
+		t.Errorf("ID guru/pengerjaan tidak sesuai: %d / %d", repo.gradeTeacherID, repo.gradeSubmissionID)
+	}
+	if result.UpdatedCount != 1 || len(result.Answers) != 1 || !result.Answers[0].AutoGraded {
+		t.Fatalf("respons auto-grade tidak sesuai: %+v", result)
+	}
+}
+
+func TestTeacherService_AutoGradeSubmission_MapsRepositoryErrors(t *testing.T) {
+	repo := &mockTeacherRepository{autoGradeErr: repository.ErrTeacherSubmissionNotSubmitted}
+	_, err := service.NewTeacherService(repo).AutoGradeSubmission(11, 100)
+	if !errors.Is(err, service.ErrSubmissionNotSubmitted) {
+		t.Fatalf("Ekspektasi ErrSubmissionNotSubmitted, didapat %v", err)
+	}
+}
+
+func teacherFloat64Ptr(value float64) *float64 { return &value }
