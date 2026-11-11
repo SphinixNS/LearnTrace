@@ -1,0 +1,74 @@
+info:
+  name: 7. Catatan Aktivitas
+  type: http
+  seq: 7
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/student/submissions/1/events"
+  headers:
+    - name: Authorization
+      value: Bearer {{siswaToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "events": [
+          {
+            "seq": 1,
+            "type": "session_start",
+            "answer_id": null,
+            "client_offset_ms": 0,
+            "payload": {}
+          },
+          {
+            "seq": 2,
+            "type": "type",
+            "answer_id": 1,
+            "client_offset_ms": 8123,
+            "payload": {
+              "position": 0,
+              "text": "Array",
+              "length": 5
+            }
+          },
+          {
+            "seq": 3,
+            "type": "tab_hidden",
+            "answer_id": null,
+            "client_offset_ms": 15420,
+            "payload": {}
+          }
+        ]
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan (BE-14):** menerima catatan aktivitas pengerjaan (autosave event).
+
+  Ganti ID `1` pada URL dengan `submission_id` dari request `4. Mulai Mengerjakan Tugas`. Ganti `answer_id: 1` dengan ID jawaban untuk submission tersebut. `seq` harus unik, positif, dan naik untuk setiap submission. Kalau mengirim ulang event yang sudah diterima, server melewatinya dan menambah nilai `skipped`.
+
+  Satu batch berisi maksimal 200 event; setiap `payload` maksimal 64 KB. Aktivitas boleh dikirim saat submission `in_progress` atau `submitted`, tetapi ditolak setelah submission berstatus `graded`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Catatan aktivitas berhasil diterima",
+    "data": {
+      "accepted": 3,
+      "skipped": 0,
+      "last_seq": 3
+    }
+  }
+  ```
+
+  Kirim ulang request yang sama untuk memastikan `accepted: 0` dan `skipped: 3`; jumlah event di database tidak bertambah.

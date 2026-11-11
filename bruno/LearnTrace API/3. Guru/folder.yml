@@ -9,7 +9,7 @@ request:
 docs: |-
   # 3. Guru
 
-  Folder ini berisi endpoint untuk **Dashboard Guru** dan **Kelas Guru** (BE-07). Endpoint tugas, monitoring, penilaian, dan ekspor (BE-08 sampai BE-18) belum tersedia.
+  Folder ini berisi endpoint guru. Yang sudah tersedia: **Dashboard & Kelas** (BE-07), **Tugas** (BE-08, BE-09), **Monitoring pengerjaan** (BE-15), **Replay/linimasa** (BE-16), dan **Penilaian** (BE-17). Ekspor CSV (BE-18) belum tersedia.
 
   ## Endpoint yang tersedia
 
@@ -18,6 +18,16 @@ docs: |-
   | 1 | GET | `/api/v1/teacher/dashboard` | ringkasan dashboard guru | 3.1 Dashboard |
   | 2 | GET | `/api/v1/teacher/classes` | daftar kelas yang diajar | 3.2 Kelas |
   | 3 | GET | `/api/v1/teacher/classes/:id` | detail satu kelas: siswa, mapel, tugas | 3.2 Kelas |
+  | 4 | GET/POST | `/api/v1/teacher/assignments` | daftar & buat tugas | 3.3 Tugas |
+  | 5 | GET | `/api/v1/teacher/assignments/defaults` | nilai default tugas baru | 3.3 Tugas |
+  | 6 | GET/PUT/DELETE | `/api/v1/teacher/assignments/:id` | detail, ubah, hapus tugas | 3.3 Tugas |
+  | 7 | POST | `/api/v1/teacher/assignments/:id/publish`, `/close` | terbitkan & tutup tugas | 3.3 Tugas |
+  | 8 | GET | `/api/v1/teacher/assignments/:id/submissions` | tabel monitoring satu tugas | 3.4 Monitoring |
+  | 9 | GET | `/api/v1/teacher/submissions/:id` | detail pengerjaan + metrik indikator | 3.4 Monitoring |
+  | 10 | GET | `/api/v1/teacher/submissions/:id/replay` | event pengerjaan untuk replay | 3.4 Monitoring |
+  | 11 | GET | `/api/v1/teacher/submissions/:id/timeline` | linimasa kejadian pengerjaan | 3.4 Monitoring |
+  | 12 | PUT | `/api/v1/teacher/submissions/:id/grade` | simpan nilai dan feedback guru | 3.4 Monitoring |
+  | 13 | POST | `/api/v1/teacher/submissions/:id/auto-grade` | nilai otomatis jawaban short | 3.4 Monitoring |
 
   Semua endpoint **hanya bisa diakses peran guru**. Token admin/siswa dijawab `403 FORBIDDEN`.
 
@@ -79,12 +89,7 @@ docs: |-
 
   | Halaman | Endpoint yang ditunggu | Task |
   |---|---|---|
-  | Tugas | `GET/POST /api/v1/teacher/assignments` | BE-08 |
-  | Detail/ubah/terbit/tutup tugas | `/api/v1/teacher/assignments/:id` + `/publish` + `/close` | BE-08 |
-  | Monitoring | `GET /api/v1/teacher/assignments/:id/submissions` | BE-09 |
-  | Tinjau jawaban, replay, linimasa | `/api/v1/teacher/submissions/:id` + `/replay` + `/timeline` | BE-09 |
-  | Penilaian | `PUT /api/v1/teacher/submissions/:id/grade`, `POST .../auto-grade` | BE-09 |
-  | Ekspor CSV | `GET /api/v1/teacher/assignments/:id/export.csv` | BE-09 |
+  | Ekspor CSV | `GET /api/v1/teacher/assignments/:id/export.csv` | BE-18 |
 
   ## Placeholder lama (deprecated)
 

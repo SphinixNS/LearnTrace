@@ -1,0 +1,49 @@
+info:
+  name: 1. Dashboard Siswa
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/student/dashboard"
+  headers:
+    - name: Authorization
+      value: Bearer {{siswaToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan (BE-10):** melihat ringkasan tugas siswa:
+  - Jumlah tugas per status (not_started, in_progress, submitted, graded)
+  - 5 deadline terdekat
+
+  **Token:** `{{siswaToken}}` dari `0.5 Login Siswa` (`siswa@learntrace.test / Siswa123!`).
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Dashboard siswa berhasil diambil",
+    "data": {
+      "not_started_count": 3,
+      "in_progress_count": 1,
+      "submitted_count": 2,
+      "graded_count": 1,
+      "nearest_deadlines": [
+        {
+          "assignment_id": 1,
+          "title": "Tugas Uji QC - Pemrograman Web",
+          "subject_name": "Pemrograman Web",
+          "due_at": "2026-11-10T23:59:59Z"
+        }
+      ]
+    }
+  }
+  ```

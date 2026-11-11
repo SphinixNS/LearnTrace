@@ -1,0 +1,51 @@
+info:
+  name: 1. Lihat Pengaturan
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/settings"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membaca pengaturan sistem saat ini.
+
+  **Token:** `{{adminToken}}`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Pengaturan sistem berhasil diambil",
+    "data": {
+      "ai_base_url": "https://openrouter.ai/api/v1",
+      "ai_api_key_set": true,
+      "ai_api_key_masked": "sk-…f4c2",
+      "ai_models": ["m1", "m2", "m3", "m4", "m5"],
+      "similarity_high": 90,
+      "similarity_medium": 80,
+      "paste_high": 70,
+      "paste_medium": 30,
+      "updated_at": "2026-11-11T08:00:00Z",
+      "updated_by_name": "Administrator"
+    }
+  }
+  ```
+
+  Bila belum pernah diatur: `ai_base_url` kosong, `ai_api_key_set` false,
+  `ai_models` `[]`, dan ambang memakai default 90/80/70/30.
+
+  **Perhatian:** API key asli tidak pernah muncul di respons — hanya
+  `ai_api_key_set` dan bentuk tersamar `ai_api_key_masked`.

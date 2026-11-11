@@ -1,0 +1,35 @@
+meta {
+  name: 4. Linimasa Pengerjaan
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{BaseUrl}}/api/v1/teacher/submissions/1/timeline
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{guruToken}}
+}
+
+docs {
+  ## GET /api/v1/teacher/submissions/:id/timeline
+
+  Ganti ID `1` dengan `submission_id` dari tabel monitoring. `items[]`
+  merangkum pengerjaan dimulai, pindah soal, keluar/kembali ke tab, dan
+  pengumpulan. Setiap item memuat `at`, `type`, `label`, `duration_ms`, dan
+  `answer_id`. Durasi keluar tab dihitung dari pasangan `tab_hidden` dan
+  `tab_visible`; event yang belum memiliki pasangan, serta pasangan
+  `blur`/`focus`, bernilai 0.
+
+  `at` dihitung dari `started_at` + `client_offset_ms`, bukan waktu server
+  menerima event, supaya event yang dikirim dalam satu batch tidak tampak
+  terjadi bersamaan. Label linimasa bersifat netral dan ditulis dalam bahasa
+  Indonesia.
+
+  **Gagal:**
+  - `404 SUBMISSION_NOT_FOUND` — pengerjaan tidak ada
+  - `403 FORBIDDEN` — pengerjaan bukan milik guru ini
+}

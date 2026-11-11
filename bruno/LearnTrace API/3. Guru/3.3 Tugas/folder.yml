@@ -1,9 +1,14 @@
-name: 3.3 Tugas
-type: folder
+info:
+  name: 3.3 Tugas
+  type: folder
+  seq: 3
 
-docs: |
+request:
+  auth: inherit
+
+docs: |-
   ## BE-08 — Membuat dan mengubah draf tugas
-  
+
   Endpoint untuk CRUD tugas (assignment) oleh guru:
   - `GET /api/v1/teacher/assignments` — Daftar tugas dengan filter status dan class_id
   - `POST /api/v1/teacher/assignments` — Membuat tugas baru (selalu draft)
@@ -33,3 +38,4 @@ docs: |
 
   ## Akses
   Hanya guru yang mengajar ClassSubject tersebut yang bisa create/update/delete tugas.
+  Jika tabel penautan masih kosong, buat dulu penautan kelas-mapel lewat folder `2. Admin/2.5 Penautan Kelas-Mapel`.

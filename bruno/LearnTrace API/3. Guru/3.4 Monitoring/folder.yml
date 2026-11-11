@@ -1,0 +1,111 @@
+info:
+  name: 3.4 Monitoring
+  type: folder
+  seq: 4
+
+request:
+  auth: inherit
+
+docs: |-
+  # 3.4 Monitoring, Replay, Penilaian, dan Ekspor Nilai (BE-15, BE-16, BE-17, BE-18)
+
+  Endpoint untuk guru melihat tabel pengerjaan satu tugas beserta indikator
+  proses yang dihitung server dari `ActivityEvent`:
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | GET | `/api/v1/teacher/assignments/:id/submissions` | tabel pengerjaan satu tugas |
+  | 2 | GET | `/api/v1/teacher/submissions/:id` | detail satu pengerjaan + metrik |
+  | 3 | GET | `/api/v1/teacher/submissions/:id/replay` | event untuk memutar ulang jawaban |
+  | 4 | GET | `/api/v1/teacher/submissions/:id/timeline` | linimasa kejadian pengerjaan |
+  | 5 | PUT | `/api/v1/teacher/submissions/:id/grade` | menyimpan nilai dan feedback |
+  | 6 | POST | `/api/v1/teacher/submissions/:id/auto-grade` | menilai jawaban singkat otomatis |
+  | 7 | GET | `/api/v1/teacher/assignments/:id/export.csv` | unduh nilai dalam berkas CSV |
+
+  Semuanya **hanya untuk peran guru**. Guru hanya bisa membuka tugas yang dia
+  pegang (`ClassSubject.teacher_id`); tugas guru lain dijawab `403 FORBIDDEN`.
+
+  ## Isi tabel monitoring
+
+  Tabel memuat **seluruh siswa kelas tugas tersebut**, bukan hanya yang sudah
+  mengerjakan:
+
+  - siswa yang belum menekan mulai tampil `status` `not_started` dengan
+    `submission_id` `null` dan seluruh indikator `0`;
+  - `total` adalah jumlah siswa yang cocok dengan filter;
+  - filter `status`: `not_started`, `in_progress`, `submitted`, `graded`;
+  - pencarian `search` mencocokkan nama atau email siswa;
+  - `page` (default 1) dan `limit` (default 20, maksimal 100).
+
+  Indikator metrik **tidak dikirim frontend**; semuanya dihitung server dari
+  `ActivityEvent` yang sudah tersimpan (BE-14).
+
+  ## Metrik
+
+  | Metrik | Cara hitung |
+  |---|---|
+  | `paste_ratio` | Karakter dari `paste` + `drop` dibagi seluruh karakter jawaban (0–1) |
+  | `paste_count` | Jumlah aktivitas `paste` + `drop` |
+  | `paste_chars` | Total karakter yang ditempel |
+  | `typing_cpm` | Karakter yang diketik dibagi menit aktif mengetik |
+  | `delete_ratio` | Karakter dihapus dibagi karakter diketik |
+  | `long_pauses` | Jeda antar aktivitas lebih dari 60 detik |
+  | `tab_leaves` | Jumlah `tab_hidden` + `blur` |
+  | `tab_hidden_seconds` | Total durasi `tab_hidden` sampai `tab_visible` |
+  | `tab_leave_before_paste` | Ada `tab_hidden`/`blur` dalam 30 detik sebelum `paste` |
+
+  `typing_cpm`, `delete_ratio`, `long_pauses`, `tab_hidden_seconds`, dan
+  `tab_leave_before_paste` hanya muncul pada detail pengerjaan; tabel memuat
+  `paste_ratio`, `paste_count`, `typing_cpm`, `tab_leaves`, dan `level`.
+
+  ## Level
+
+  - `paste_ratio` (dikalikan 100) di atas `paste_high` → `tinggi`
+  - di antara `paste_medium` dan `paste_high` → `sedang`
+  - di bawah atau sama dengan `paste_medium` → `rendah`
+
+  `level_reason` berisi kalimat netral, misalnya "Sebagian besar teks jawaban
+  ditempel." Bahasa yang dipakai netral: "indikator", bukan tuduhan. Kemiripan
+  antar siswa tidak dihitung di P0.
+
+  ## Catatan
+
+  - Token guru diambil dari `0. Mulai di Sini / 4. Login Guru`, lalu ditempel ke
+    variabel `guruToken` di environment `Local`.
+  - `answer_key` dan `alt_keywords` tidak pernah ikut dikirim.
+  ## Replay dan linimasa (BE-16)
+
+  - Replay mengembalikan event berdasarkan urutan `seq`; hanya soal `essay`,
+    `code`, dan `query` yang disertakan. Soal `short` tidak tersedia untuk replay.
+  - Query `answer_id` pada replay bersifat opsional. Jika diisi, hanya event
+    untuk jawaban tersebut yang dikembalikan.
+  - Linimasa merangkum mulai, pindah soal, keluar/kembali ke tab, dan pengumpulan.
+    `duration_ms` pada event `tab_hidden` dihitung dari pasangan `tab_visible`.
+  - Label linimasa menggunakan bahasa Indonesia yang netral.
+
+  ## Penilaian (BE-17)
+
+  - `PUT .../grade` menyimpan nilai dan feedback untuk jawaban yang dikirim.
+    Nilai harus di antara 0 dan bobot soal. Jawaban yang tidak dikirim tidak
+    diubah dan ikut menyumbang 0 jika belum memiliki nilai.
+  - Setelah penilaian manual disimpan, `total_score` dihitung dari nilai semua
+    jawaban, status menjadi `graded`, dan `graded_at`/`graded_by` diisi server.
+  - `POST .../auto-grade` hanya menilai soal `short` yang memiliki `answer_key`.
+    Jawaban dicocokkan setelah normalisasi dengan `answer_key` dan
+    `alt_keywords`; cocok mendapat nilai penuh, selainnya 0.
+  - Auto-grade memperbarui nilai total tetapi tidak mengubah status menjadi
+    `graded`, karena soal lainnya mungkin masih perlu dinilai guru. Nilai yang
+    sudah ditimpa guru tidak ditimpa kembali oleh auto-grade.
+  - Hanya guru pemilik tugas dan pengerjaan berstatus `submitted` atau `graded`
+    yang dapat melakukan penilaian.
+
+  ## Ekspor nilai CSV (BE-18)
+
+  - `GET .../assignments/:id/export.csv` mengembalikan berkas CSV (bukan JSON)
+    dengan header `No,Nama Siswa,Email,Status,Nilai,Feedback Umum,Waktu
+    Submit,Indikator` dan diawali UTF-8 BOM agar terbaca di Excel.
+  - Hanya pengerjaan berstatus `submitted` atau `graded` yang ikut; kolom
+    `Nilai` kosong selama belum dinilai (bukan 0), dan `Indikator` berisi level
+    proses (`rendah`/`sedang`/`tinggi`) yang dihitung dari `ActivityEvent`.
+  - Sel yang diawali `=`, `+`, `-`, `@` diberi awalan `'` untuk mencegah rumus.
+  - Admin dan siswa yang memanggil endpoint ini dijawab `403 FORBIDDEN`.

@@ -2,6 +2,8 @@ package repository
 
 import (
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	"backend/internal/model"
@@ -20,6 +22,14 @@ var (
 
 	// ErrAssignmentNotFound dikembalikan saat tugas tidak ditemukan.
 	ErrAssignmentNotFound = errors.New("assignment not found")
+
+	ErrTeacherSubmissionNotFound      = errors.New("submission not found")
+	ErrTeacherSubmissionNotSubmitted  = errors.New("submission has not been submitted")
+	ErrTeacherSubmissionAlreadyGraded = errors.New("submission has already been graded")
+	ErrTeacherSubmissionForbidden     = errors.New("submission is not owned by teacher")
+	ErrTeacherAnswerNotInSubmission   = errors.New("answer is not in submission")
+	ErrTeacherInvalidScore            = errors.New("score must be a non-negative number")
+	ErrTeacherScoreExceedsWeight      = errors.New("score exceeds question weight")
 )
 
 // TeacherClassSummary adalah satu baris daftar kelas milik guru. Saat ini satu
@@ -90,6 +100,7 @@ type TeacherClassDetail struct {
 	Students    []TeacherClassStudent
 	Assignments []TeacherClassAssignment
 }
+
 // AssignmentListItem adalah satu baris daftar tugas guru.
 type AssignmentListItem struct {
 	ID              int64
@@ -107,6 +118,7 @@ type AssignmentListItem struct {
 // AssignmentDetail adalah detail tugas lengkap dengan soal dan submissions.
 type AssignmentDetail struct {
 	Assignment  model.Assignment
+	ClassID     int64
 	ClassName   string
 	SubjectName string
 	Questions   []model.Question
@@ -122,7 +134,6 @@ type SubmissionBrief struct {
 	TotalScore  *float64
 }
 
-
 // TeacherRepository menyediakan data BE-07 dan BE-08: dashboard, kelas, dan tugas guru.
 //
 // Semua metode menerima ID profil Teacher (bukan ID akun User), kecuali
@@ -136,17 +147,47 @@ type TeacherRepository interface {
 	ListAssignments(teacherID int64, statusFilter *string, classIDFilter *int64, page, limit int) ([]AssignmentListItem, int64, error)
 	FindAssignmentByID(assignmentID int64) (*AssignmentDetail, error)
 	CheckAssignmentOwnership(assignmentID, teacherID int64) (bool, error)
-	CheckClassSubjectTeacher(classSubjectID, teacherID int64) (bool, error)
+	// FindClassSubjectIDForTeacher memetakan Class.id ke ClassSubject.id yang
+	// diajar guru. ErrTeacherNotInClass dikembalikan jika tidak ada pasangan.
+	FindClassSubjectIDForTeacher(classID, teacherID int64) (int64, error)
 	CreateAssignment(assignment *model.Assignment, questions []model.Question) error
 	UpdateAssignment(assignment *model.Assignment, questions []model.Question) error
 	DeleteAssignment(assignmentID int64) error
 	HasSubmissions(assignmentID int64) (bool, error)
 	GetAssignmentDefaults() (pasteHigh, pasteMedium float64, timeLimitMinutes *int)
 
+	// FindAssignmentPasteThresholds membaca ambang paste milik satu tugas
+	// tanpa memuat soal dan daftar pengerjaannya (dipakai ekspor BE-18).
+	FindAssignmentPasteThresholds(assignmentID int64) (pasteHigh, pasteMedium float64, err error)
+
 	// BE-09: Publish and Close
 	PublishAssignment(assignmentID int64, publishedAt time.Time) error
 	CloseAssignment(assignmentID int64) error
 	CountQuestions(assignmentID int64) (int, error)
+
+	// BE-15: monitoring pengerjaan dan metrik indikator.
+	ListAssignmentSubmissions(assignmentID, classID int64, statusFilter *string, search string, page, limit int) ([]AssignmentSubmissionRow, int64, error)
+	FindTeacherSubmission(submissionID int64) (*TeacherSubmissionRow, error)
+	ListSubmissionMetricEvents(submissionIDs []int64) (map[int64][]model.ActivityEvent, error)
+	// BE-16: replay pengerjaan dan linimasa aktivitas. Replay dibatasi per
+	// jawaban yang bisa diputar ulang, tanpa memuat isi jawaban.
+	FindTeacherSubmissionForReplay(teacherID, submissionID int64) (*TeacherSubmissionReplayRow, error)
+	// ListSubmissionReplayEvents mengambil satu halaman event replay setelah
+	// seq tertentu. answerIDFilter membatasi ke jawaban yang boleh diputar
+	// ulang; includeSessionEvents menyertakan event sesi dengan answer_id
+	// NULL. Nilai kedua true berarti masih ada event berikutnya.
+	ListSubmissionReplayEvents(submissionID int64, answerIDFilter []int64, includeSessionEvents bool, afterSeq, limit int) ([]model.ActivityEvent, bool, error)
+	// ListTimelineEvents mengambil event linimasa satu pengerjaan tanpa
+	// payload ActivityEvent, khusus jenis event yang tampil di linimasa.
+	ListTimelineEvents(submissionID int64) ([]model.ActivityEvent, error)
+	SumAnswerContentLengths(submissionIDs []int64) (map[int64]int, error)
+
+	// BE-17: penilaian manual dan otomatis.
+	GradeSubmission(teacherID, submissionID int64, answers []GradeAnswerInput, generalFeedback *string, now time.Time) (*GradeSubmissionResult, error)
+	AutoGradeSubmission(teacherID, submissionID int64, now time.Time) (*AutoGradeSubmissionResult, error)
+
+	// BE-18: ekspor nilai CSV.
+	ListAssignmentExportRows(assignmentID int64) ([]ExportSubmissionRow, error)
 }
 
 type gormTeacherRepository struct {
@@ -392,12 +433,13 @@ func (r *gormTeacherRepository) FindAssignmentByID(assignmentID int64) (*Assignm
 
 	// Ambil nama kelas dan mapel
 	var classSubject struct {
+		ClassID     int64
 		ClassName   string
 		SubjectName string
 	}
 	err = r.db.
 		Table("`ClassSubject` AS cs").
-		Select("c.name AS class_name, s.name AS subject_name").
+		Select("cs.class_id, c.name AS class_name, s.name AS subject_name").
 		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
 		Joins("JOIN `Subject` AS s ON s.id = cs.subject_id").
 		Where("cs.id = ?", assignment.ClassSubjectID).
@@ -421,6 +463,7 @@ func (r *gormTeacherRepository) FindAssignmentByID(assignmentID int64) (*Assignm
 
 	return &AssignmentDetail{
 		Assignment:  assignment,
+		ClassID:     classSubject.ClassID,
 		ClassName:   classSubject.ClassName,
 		SubjectName: classSubject.SubjectName,
 		Questions:   assignment.Questions,
@@ -439,14 +482,21 @@ func (r *gormTeacherRepository) CheckAssignmentOwnership(assignmentID, teacherID
 	return count > 0, err
 }
 
-// CheckClassSubjectTeacher memeriksa apakah guru mengajar ClassSubject tersebut.
-func (r *gormTeacherRepository) CheckClassSubjectTeacher(classSubjectID, teacherID int64) (bool, error) {
-	var count int64
+// FindClassSubjectIDForTeacher memetakan ID kelas ke ID ClassSubject yang diajar
+// guru. Satu guru hanya memegang satu mapel, sehingga hasilnya tunggal.
+func (r *gormTeacherRepository) FindClassSubjectIDForTeacher(classID, teacherID int64) (int64, error) {
+	var classSubject model.ClassSubject
 	err := r.db.
-		Model(&model.ClassSubject{}).
-		Where("id = ? AND teacher_id = ?", classSubjectID, teacherID).
-		Count(&count).Error
-	return count > 0, err
+		Select("id").
+		Where("class_id = ? AND teacher_id = ?", classID, teacherID).
+		First(&classSubject).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return 0, ErrTeacherNotInClass
+		}
+		return 0, err
+	}
+	return classSubject.ID, nil
 }
 
 // CreateAssignment membuat tugas baru beserta soal-soalnya dalam satu transaksi.
@@ -472,8 +522,10 @@ func (r *gormTeacherRepository) CreateAssignment(assignment *model.Assignment, q
 // UpdateAssignment mengupdate tugas dan mengganti semua soalnya dalam satu transaksi.
 func (r *gormTeacherRepository) UpdateAssignment(assignment *model.Assignment, questions []model.Question) error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
-		// Update assignment
-		if err := tx.Save(assignment).Error; err != nil {
+		// Update assignment tanpa menyentuh asosiasi (Questions/Submissions).
+		if err := tx.Model(assignment).
+			Select("class_subject_id", "title", "instructions", "due_at", "time_limit_minutes", "paste_high", "paste_medium").
+			Updates(assignment).Error; err != nil {
 			return err
 		}
 
@@ -520,8 +572,38 @@ func (r *gormTeacherRepository) HasSubmissions(assignmentID int64) (bool, error)
 }
 
 // GetAssignmentDefaults mengembalikan nilai default untuk pembuatan tugas.
+// Ambang tempel diambil dari Pengaturan Sistem (BE-19); kalau belum pernah
+// diatur atau nilainya tidak sah, memakai default brief §8.4 (70/30).
 func (r *gormTeacherRepository) GetAssignmentDefaults() (pasteHigh, pasteMedium float64, timeLimitMinutes *int) {
-	return 70.0, 30.0, nil
+	pasteHigh = 70.0
+	pasteMedium = 30.0
+
+	if value, _, _, found, err := GetSettingAsString(r.db, "paste_high"); err == nil && found {
+		if parsed, parseErr := strconv.ParseFloat(strings.TrimSpace(value), 64); parseErr == nil && parsed > 0 && parsed <= 100 {
+			pasteHigh = parsed
+		}
+	}
+	if value, _, _, found, err := GetSettingAsString(r.db, "paste_medium"); err == nil && found {
+		if parsed, parseErr := strconv.ParseFloat(strings.TrimSpace(value), 64); parseErr == nil && parsed >= 0 && parsed < pasteHigh {
+			pasteMedium = parsed
+		}
+	}
+
+	return pasteHigh, pasteMedium, nil
+}
+
+// FindAssignmentPasteThresholds membaca ambang paste milik satu tugas.
+// ErrAssignmentNotFound dikembalikan bila tugas tidak ada.
+func (r *gormTeacherRepository) FindAssignmentPasteThresholds(assignmentID int64) (float64, float64, error) {
+	var assignment model.Assignment
+	err := r.db.Select("id", "paste_high", "paste_medium").First(&assignment, assignmentID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, 0, ErrAssignmentNotFound
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	return assignment.PasteHigh, assignment.PasteMedium, nil
 }
 
 // PublishAssignment mengubah status tugas menjadi published dan set published_at.

@@ -1,0 +1,76 @@
+info:
+  name: 6. Hasil Pengerjaan
+  type: http
+  seq: 6
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/student/submissions/1/result"
+  headers:
+    - name: Authorization
+      value: Bearer {{siswaToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan (BE-13):** melihat jawaban, nilai, dan feedback. Hasil hanya tersedia setelah pengerjaan berstatus `submitted` atau `graded`.
+
+  **Token:** `{{siswaToken}}`. Ganti ID `1` pada URL dengan `submission_id` dari request `4. Mulai Mengerjakan Tugas`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Hasil pengerjaan berhasil diambil",
+    "data": {
+      "submission_id": 1,
+      "status": "graded",
+      "total_score": 80.00,
+      "general_feedback": "Kerja bagus, perhatikan kembali soal nomor 2.",
+      "graded_at": "2026-11-08T09:00:00+07:00",
+      "answers": [
+        {
+          "question_id": 1,
+          "prompt": "Jelaskan perbedaan GET dan POST.",
+          "type": "essay",
+          "weight": 40.00,
+          "content": "GET mengambil data, POST mengirim data...",
+          "score": 30.00,
+          "feedback": "Penjelasan cukup lengkap.",
+          "auto_graded": false
+        },
+        {
+          "question_id": 3,
+          "prompt": "Sebutkan kode status HTTP untuk Not Found.",
+          "type": "short",
+          "weight": 20.00,
+          "content": "404",
+          "score": 20.00,
+          "feedback": null,
+          "auto_graded": true
+        }
+      ]
+    }
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID pengerjaan bukan angka |
+  | 400 | `NOT_SUBMITTED` | Pengerjaan belum dikumpulkan |
+  | 403 | `FORBIDDEN` | Pengerjaan milik siswa lain |
+  | 404 | `SUBMISSION_NOT_FOUND` | Pengerjaan tidak ada |
+
+  **Aturan:**
+  - Jawaban diurutkan sesuai `Question.order_no`.
+  - `answer_key` dan `alt_keywords` tidak pernah dikirim ke siswa.
+  - `general_feedback`, `graded_at`, `score`, dan `feedback` bernilai `null` selama guru belum menilai.

@@ -89,6 +89,7 @@ DB_PASSWORD=          # isi password MySQL kamu (boleh kosong kalau tanpa passwo
 DB_NAME=db_learntrace
 
 JWT_SECRET=learntrace-secret-key-change-in-prod
+APP_ENCRYPTION_KEY=   # kunci enkripsi data rahasia (mis. API key AI); boleh kosong saat development
 ALLOWED_ORIGINS=http://localhost:5173,http://localhost:3000
 ```
 
@@ -129,13 +130,28 @@ go run ./cmd/migrate migrate   # jalankan migrasi yang belum dijalankan saja
 go run ./cmd/migrate seed      # isi data contoh tanpa menghapus tabel
 ```
 
-Data contoh yang dibuat seed:
+Data contoh yang dibuat seed (BE-18):
 
-| Peran | Email | Password |
-|---|---|---|
-| Admin | `admin@learntrace.test` | `Admin123!` |
-| Guru | `guru@learntrace.test` | `Guru123!` |
-| Siswa | `siswa@learntrace.test` | `Siswa123!` |
+| Peran | Email | Password | Nama / Catatan |
+|---|---|---|---|
+| Admin | `admin@learntrace.test` | `Admin123!` | Administrator |
+| Guru | `guru@learntrace.test` | `Guru123!` | Budi Santoso — Pemrograman Dasar |
+| Guru | `guru2@learntrace.test` | `Guru123!` | Siti Rahmawati — Basis Data |
+| Siswa | `siswa@learntrace.test` | `Siswa123!` | Andi Pratama — Kelas A |
+| Siswa | `siswa2@learntrace.test` | `Siswa123!` | Rina Marlina — Kelas A |
+| Siswa | `siswa3@learntrace.test` | `Siswa123!` | Fajar Nugroho — Kelas A |
+| Siswa | `siswa4@learntrace.test` | `Siswa123!` | Putri Ayu Wulandari — Kelas B |
+| Siswa | `siswa5@learntrace.test` | `Siswa123!` | Dimas Saputra — Kelas B |
+
+Selain akun, seed juga membuat data demo siap dipakai:
+
+- 2 kelas (**Kelas A**, **Kelas B**) dan 2 mapel (**Pemrograman Dasar**, **Basis Data**).
+- Penautan kelas-mapel-guru: Kelas A ↔ Pemrograman Dasar (Budi Santoso), Kelas B ↔ Basis Data (Siti Rahmawati).
+- 1 tugas terbit di Kelas A: **"Kuis Tertulis 1: Algoritma dan Basis Data"** dengan 4 soal (essay, kode Python, query SQL, jawaban singkat) dan tenggat 7 hari.
+- 2 pengerjaan tugas itu: **Andi Pratama** mengetik seluruh jawabannya lalu sudah dinilai (total 89, indikator rendah), dan **Rina Marlina** menempel sebagian besar jawabannya (indikator tinggi, menunggu penilaian).
+- Data aktivitas lengkap (event ketik, paste, keluar-tab, submit) supaya halaman monitoring guru bisa langsung dicoba.
+
+Seeder aman dijalankan berulang: akun yang sudah ada dilewati, dan tugas demo hanya dibuat kalau belum ada.
 
 Akun seed punya `must_change_password = true`. Setelah login, ganti password lewat `POST /api/v1/auth/change-password` (contoh ada di koleksi Bruno folder **1. Autentikasi & Sesi**).
 
@@ -191,8 +207,13 @@ Login di frontend memakai akun backend hasil seed (atau akun yang dibuat admin l
 | Peran | Email | Password | Catatan |
 |---|---|---|---|
 | Admin | `admin@learntrace.test` | `Admin123!` | |
-| Guru | `guru@learntrace.test` | `Guru123!` | |
-| Siswa | `siswa@learntrace.test` | `Siswa123!` | |
+| Guru | `guru@learntrace.test` | `Guru123!` | Budi Santoso, punya tugas demo di Kelas A |
+| Guru | `guru2@learntrace.test` | `Guru123!` | Siti Rahmawati |
+| Siswa | `siswa@learntrace.test` | `Siswa123!` | Andi Pratama, pengerjaannya sudah dinilai |
+| Siswa | `siswa2@learntrace.test` | `Siswa123!` | Rina Marlina, pengerjaannya menunggu penilaian |
+| Siswa | `siswa3@learntrace.test` | `Siswa123!` | Fajar Nugroho |
+| Siswa | `siswa4@learntrace.test` | `Siswa123!` | Putri Ayu Wulandari |
+| Siswa | `siswa5@learntrace.test` | `Siswa123!` | Dimas Saputra |
 
 Frontend akan meminta ganti password setelah login pertama karena akun seed punya `must_change_password = true`. Untuk mencoba tampilan akun nonaktif, nonaktifkan akun lewat menu **Pengguna** di admin lalu login dengan akun itu — jawabannya `403 ACCOUNT_INACTIVE`.
 
@@ -321,7 +342,7 @@ Alamat:
 
 ## 5. Ringkasan route backend yang ada
 
-Backend saat ini punya **35 route**: 3 publik, 3 untuk semua pengguna yang login, 26 khusus admin, dan 4 route placeholder. Fitur guru dan siswa (kelas, tugas, pengerjaan, monitoring, penilaian) **belum dibuat**; rincian tiap endpoint ada di koleksi `bruno/LearnTrace API`.
+Backend saat ini punya **66 route**: 3 publik, 3 untuk semua pengguna yang login, 29 khusus admin, 18 khusus guru, 10 khusus siswa, dan 3 route placeholder. Rincian tiap endpoint (contoh body, contoh respons) ada di koleksi `bruno/LearnTrace API` folder `2. Admin`, `3. Guru`, dan `4. Siswa`.
 
 | Method | Path | Akses |
 |---|---|---|
@@ -356,10 +377,29 @@ Backend saat ini punya **35 route**: 3 publik, 3 untuk semua pengguna yang login
 | GET | `/api/v1/admin/class-subjects` | admin |
 | POST | `/api/v1/admin/class-subjects` | admin |
 | DELETE | `/api/v1/admin/class-subjects/:id` | admin |
-| GET | `/api/v1/protected/admin/dashboard` | admin (placeholder) |
-| GET | `/api/v1/protected/teacher/dashboard` | guru (placeholder) |
-| GET | `/api/v1/protected/student/dashboard` | siswa (placeholder) |
-| GET | `/api/v1/protected/profile` | semua yang login (placeholder) |
+| GET | `/api/v1/admin/settings` | admin |
+| PUT | `/api/v1/admin/settings` | admin |
+| POST | `/api/v1/admin/settings/test-connection` | admin |
+
+Route guru (semua di bawah `/api/v1/teacher`, akses guru) — daftar lengkap di Bruno folder `3. Guru`:
+
+| Kelompok | Path |
+|---|---|
+| Dashboard & kelas | `GET /teacher/dashboard`, `GET /teacher/classes`, `GET /teacher/classes/:id` |
+| Tugas (BE-08) | `GET /teacher/assignments/defaults`, `GET|POST /teacher/assignments`, `GET|PUT|DELETE /teacher/assignments/:id` |
+| Terbitkan/tutup (BE-09) | `POST /teacher/assignments/:id/publish`, `POST /teacher/assignments/:id/close` |
+| Monitoring (BE-15/16) | `GET /teacher/assignments/:id/submissions`, `GET /teacher/submissions/:id`, `GET /teacher/submissions/:id/replay`, `GET /teacher/submissions/:id/timeline` |
+| Penilaian (BE-17) | `PUT /teacher/submissions/:id/grade`, `POST /teacher/submissions/:id/auto-grade` |
+| Ekspor (BE-18) | `GET /teacher/assignments/:id/export.csv` |
+
+Route siswa (semua di bawah `/api/v1/student`, akses siswa) — daftar lengkap di Bruno folder `4. Siswa`:
+
+| Kelompok | Path |
+|---|---|
+| Tugas (BE-10/11) | `GET /student/dashboard`, `GET /student/assignments`, `GET /student/assignments/:id`, `POST /student/assignments/:id/start`, `POST /student/submissions/:id/submit`, `GET /student/submissions/:id/result` |
+| Workspace (BE-12) | `GET /student/submissions/:id/workspace`, `GET /student/submissions/:id`, `PUT /student/answers/:answerId`, `POST /student/submissions/:id/events` |
+
+Route placeholder lama (masih dipasang): `GET /api/v1/protected/admin/dashboard` (admin), `GET /api/v1/protected/teacher/dashboard` (guru), `GET /api/v1/protected/student/dashboard` (siswa), `GET /api/v1/protected/profile` (semua yang login).
 
 Format respons seragam: `{ "success": bool, "message": string, "data": ..., "error": ... }`.
 Path yang tidak terdaftar mengembalikan `404` dengan `error: "ROUTE_NOT_FOUND"`.

@@ -27,14 +27,34 @@ var (
 	ErrAnswerKeyRequired     = errors.New("soal short harus memiliki answer_key")
 	ErrInvalidWeight         = errors.New("bobot soal harus lebih besar dari 0")
 	ErrDuplicateOrderNo      = errors.New("nomor urut soal tidak boleh duplikat")
+	ErrOrderNoNotSequential  = errors.New("nomor urut soal harus berurutan")
 	ErrPasteThresholdInvalid = errors.New("paste_high harus lebih besar dari paste_medium")
+	ErrAssignmentForbidden   = errors.New("tugas bukan milik anda")
 
 	// BE-09 errors
-	ErrAssignmentNotPublishable = errors.New("tugas tidak memenuhi syarat terbit")
-	ErrNoQuestions              = errors.New("tugas belum memiliki soal")
-	ErrDeadlineInPast           = errors.New("tenggat waktu sudah lewat")
+	ErrAssignmentNotPublishable   = errors.New("tugas tidak memenuhi syarat terbit")
+	ErrNoQuestions                = errors.New("tugas belum memiliki soal")
+	ErrDeadlineInPast             = errors.New("tenggat waktu sudah lewat")
 	ErrAssignmentAlreadyPublished = errors.New("tugas sudah diterbitkan")
 	ErrAssignmentAlreadyClosed    = errors.New("tugas sudah ditutup")
+
+	// BE-15 errors
+	ErrTeacherSubmissionForbidden    = errors.New("pengerjaan ini bukan bagian dari tugas anda")
+	ErrInvalidSubmissionStatusFilter = errors.New("status filter tidak valid")
+
+	// BE-16 errors
+	ErrTeacherAnswerNotFound      = errors.New("jawaban tidak ditemukan dalam pengerjaan ini")
+	ErrReplayQuestionNotSupported = errors.New("replay hanya tersedia untuk soal essay, code, dan query")
+	ErrInvalidReplayCursor        = errors.New("after_seq dan limit harus berupa angka yang valid")
+
+	// BE-17 errors
+	ErrInvalidScore            = errors.New("nilai harus berupa angka nol atau lebih")
+	ErrScoreExceedsWeight      = errors.New("nilai tidak boleh melebihi bobot soal")
+	ErrAnswerNotInSubmission   = errors.New("jawaban bukan bagian dari pengerjaan ini")
+	ErrDuplicateAnswer         = errors.New("answer_id tidak boleh duplikat")
+	ErrSubmissionNotSubmitted  = errors.New("pengerjaan belum dikumpulkan")
+	ErrSubmissionAlreadyGraded = errors.New("pengerjaan sudah dinilai; simpan ulang lewat penilaian manual")
+	ErrGradeAnswersRequired    = errors.New("minimal satu jawaban harus dinilai")
 )
 
 // TeacherDeadlineItem adalah satu baris nearest_deadlines di dashboard guru.
@@ -121,6 +141,22 @@ type TeacherService interface {
 	PublishAssignment(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error)
 	CloseAssignment(userID, assignmentID int64) (*dto.AssignmentDetailResponse, error)
 	DeleteAssignment(userID, assignmentID int64) error
+
+	// BE-15: monitoring pengerjaan dan metrik indikator.
+	ListAssignmentSubmissions(userID, assignmentID int64, statusFilter *string, search string, page, limit int) (*dto.TeacherSubmissionListResponse, error)
+	GetSubmissionDetail(userID, submissionID int64) (*dto.TeacherSubmissionDetailResponse, error)
+
+	// BE-16: replay pengerjaan dan linimasa aktivitas. Replay dibatasi per
+	// halaman lewat afterSeq (seq terakhir yang sudah diterima) dan limit.
+	GetSubmissionReplay(userID, submissionID int64, answerID *int64, afterSeq, limit int) (*dto.TeacherSubmissionReplayResponse, error)
+	GetSubmissionTimeline(userID, submissionID int64) (*dto.TeacherSubmissionTimelineResponse, error)
+
+	// BE-17: penilaian manual dan otomatis.
+	GradeSubmission(userID, submissionID int64, request dto.GradeSubmissionRequest) (*dto.GradeSubmissionResponse, error)
+	AutoGradeSubmission(userID, submissionID int64) (*dto.AutoGradeSubmissionResponse, error)
+
+	// BE-18: ekspor nilai CSV.
+	ExportAssignmentGrades(userID, assignmentID int64) ([]byte, error)
 }
 
 type teacherService struct {
@@ -317,25 +353,29 @@ func (s *teacherService) GetAssignmentDetail(userID, assignmentID int64) (*dto.A
 		return nil, err
 	}
 
-	// Cek ownership
+	detail, err := s.repo.FindAssignmentByID(assignmentID)
+	if err != nil {
+		if errors.Is(err, repository.ErrAssignmentNotFound) {
+			return nil, ErrAssignmentNotFound
+		}
+		return nil, err
+	}
+
 	isOwner, err := s.repo.CheckAssignmentOwnership(assignmentID, teacher.ID)
 	if err != nil {
 		return nil, err
 	}
 	if !isOwner {
-		return nil, ErrClassNotFound
-	}
-
-	detail, err := s.repo.FindAssignmentByID(assignmentID)
-	if err != nil {
-		return nil, err
+		return nil, ErrAssignmentForbidden
 	}
 
 	questions := make([]dto.QuestionResponse, len(detail.Questions))
 	for i, q := range detail.Questions {
 		var altKeywords []string
 		if q.AltKeywords != nil {
-			_ = json.Unmarshal(q.AltKeywords, &altKeywords)
+			if err := json.Unmarshal(q.AltKeywords, &altKeywords); err != nil {
+				return nil, err
+			}
 		}
 
 		questions[i] = dto.QuestionResponse{
@@ -363,7 +403,7 @@ func (s *teacherService) GetAssignmentDetail(userID, assignmentID int64) (*dto.A
 
 	return &dto.AssignmentDetailResponse{
 		ID:                 detail.Assignment.ID,
-		ClassID:            detail.Assignment.ClassSubjectID,
+		ClassID:            detail.ClassID,
 		ClassName:          detail.ClassName,
 		SubjectName:        detail.SubjectName,
 		Title:              detail.Assignment.Title,
@@ -393,6 +433,8 @@ func (s *teacherService) GetAssignmentDefaults() *dto.AssignmentDefaultsResponse
 }
 
 // CreateAssignment membuat tugas baru dengan validasi lengkap.
+// Ambang tempel bersifat opsional: bila guru tidak mengisinya (keduanya 0),
+// server memakai ambang default dari Pengaturan Sistem (BE-19).
 func (s *teacherService) CreateAssignment(userID int64, req *dto.CreateAssignmentRequest) (*dto.AssignmentDetailResponse, error) {
 	teacher, err := s.repo.FindTeacherByUserID(userID)
 	if err != nil {
@@ -402,8 +444,14 @@ func (s *teacherService) CreateAssignment(userID int64, req *dto.CreateAssignmen
 		return nil, err
 	}
 
+	// Ambang tidak diisi → pakai default Pengaturan Sistem.
+	pasteHigh, pasteMedium := req.PasteHigh, req.PasteMedium
+	if pasteHigh == 0 && pasteMedium == 0 {
+		pasteHigh, pasteMedium, _ = s.repo.GetAssignmentDefaults()
+	}
+
 	// Validasi paste thresholds
-	if req.PasteHigh <= req.PasteMedium {
+	if pasteHigh <= pasteMedium {
 		return nil, ErrPasteThresholdInvalid
 	}
 
@@ -412,26 +460,26 @@ func (s *teacherService) CreateAssignment(userID int64, req *dto.CreateAssignmen
 		return nil, err
 	}
 
-	// Cek apakah guru mengajar ClassSubject ini
-	isTaught, err := s.repo.CheckClassSubjectTeacher(req.ClassID, teacher.ID)
+	// Petakan ID kelas ke ClassSubject yang diajar guru ini.
+	classSubjectID, err := s.repo.FindClassSubjectIDForTeacher(req.ClassID, teacher.ID)
 	if err != nil {
+		if errors.Is(err, repository.ErrTeacherNotInClass) {
+			return nil, ErrClassNotTaughtByYou
+		}
 		return nil, err
-	}
-	if !isTaught {
-		return nil, ErrClassNotTaughtByYou
 	}
 
 	// Buat assignment model
 	assignment := &model.Assignment{
-		ClassSubjectID:   req.ClassID,
+		ClassSubjectID:   classSubjectID,
 		CreatedBy:        teacher.ID,
 		Title:            req.Title,
 		Instructions:     req.Instructions,
 		DueAt:            req.DueAt,
 		TimeLimitMinutes: req.TimeLimitMinutes,
 		Status:           "draft",
-		PasteHigh:        req.PasteHigh,
-		PasteMedium:      req.PasteMedium,
+		PasteHigh:        pasteHigh,
+		PasteMedium:      pasteMedium,
 	}
 
 	// Buat questions
@@ -439,7 +487,10 @@ func (s *teacherService) CreateAssignment(userID int64, req *dto.CreateAssignmen
 	for i, q := range req.Questions {
 		var altKeywords []byte
 		if len(q.AltKeywords) > 0 {
-			altKeywords, _ = json.Marshal(q.AltKeywords)
+			altKeywords, err = json.Marshal(q.AltKeywords)
+			if err != nil {
+				return nil, err
+			}
 		}
 
 		questions[i] = model.Question{
@@ -472,31 +523,27 @@ func (s *teacherService) UpdateAssignment(userID, assignmentID int64, req *dto.U
 		return nil, err
 	}
 
-	// Cek ownership
+	// Ambil assignment yang ada lebih dulu agar not-found bisa dibedakan
+	// dari tugas yang bukan milik guru ini.
+	detail, err := s.repo.FindAssignmentByID(assignmentID)
+	if err != nil {
+		if errors.Is(err, repository.ErrAssignmentNotFound) {
+			return nil, ErrAssignmentNotFound
+		}
+		return nil, err
+	}
+
 	isOwner, err := s.repo.CheckAssignmentOwnership(assignmentID, teacher.ID)
 	if err != nil {
 		return nil, err
 	}
 	if !isOwner {
-		return nil, ErrClassNotFound
+		return nil, ErrAssignmentForbidden
 	}
 
-	// Ambil assignment yang ada
-	detail, err := s.repo.FindAssignmentByID(assignmentID)
-	if err != nil {
-		return nil, err
-	}
-
-	// Cek apakah masih bisa diedit
+	// Isi tugas terkunci sejak diterbitkan. Draf tetap bisa diubah.
 	if detail.Assignment.Status != "draft" {
-		// Jika sudah published/closed, cek apakah ada submissions
-		hasSubmissions, err := s.repo.HasSubmissions(assignmentID)
-		if err != nil {
-			return nil, err
-		}
-		if hasSubmissions {
-			return nil, ErrAssignmentNotEditable
-		}
+		return nil, ErrAssignmentNotEditable
 	}
 
 	// Validasi paste thresholds
@@ -509,18 +556,18 @@ func (s *teacherService) UpdateAssignment(userID, assignmentID int64, req *dto.U
 		return nil, err
 	}
 
-	// Cek apakah guru mengajar ClassSubject baru
-	isTaught, err := s.repo.CheckClassSubjectTeacher(req.ClassID, teacher.ID)
+	// Petakan kelas baru ke ClassSubject yang diajar guru ini.
+	classSubjectID, err := s.repo.FindClassSubjectIDForTeacher(req.ClassID, teacher.ID)
 	if err != nil {
+		if errors.Is(err, repository.ErrTeacherNotInClass) {
+			return nil, ErrClassNotTaughtByYou
+		}
 		return nil, err
-	}
-	if !isTaught {
-		return nil, ErrClassNotTaughtByYou
 	}
 
 	// Update assignment
 	assignment := &detail.Assignment
-	assignment.ClassSubjectID = req.ClassID
+	assignment.ClassSubjectID = classSubjectID
 	assignment.Title = req.Title
 	assignment.Instructions = req.Instructions
 	assignment.DueAt = req.DueAt
@@ -533,7 +580,10 @@ func (s *teacherService) UpdateAssignment(userID, assignmentID int64, req *dto.U
 	for i, q := range req.Questions {
 		var altKeywords []byte
 		if len(q.AltKeywords) > 0 {
-			altKeywords, _ = json.Marshal(q.AltKeywords)
+			altKeywords, err = json.Marshal(q.AltKeywords)
+			if err != nil {
+				return nil, err
+			}
 		}
 
 		questions[i] = model.Question{
@@ -566,16 +616,27 @@ func (s *teacherService) DeleteAssignment(userID, assignmentID int64) error {
 		return err
 	}
 
-	// Cek ownership
+	detail, err := s.repo.FindAssignmentByID(assignmentID)
+	if err != nil {
+		if errors.Is(err, repository.ErrAssignmentNotFound) {
+			return ErrAssignmentNotFound
+		}
+		return err
+	}
+
 	isOwner, err := s.repo.CheckAssignmentOwnership(assignmentID, teacher.ID)
 	if err != nil {
 		return err
 	}
 	if !isOwner {
-		return ErrClassNotFound
+		return ErrAssignmentForbidden
 	}
 
-	// Cek apakah ada submissions
+	// Hanya draf yang boleh dihapus.
+	if detail.Assignment.Status != "draft" {
+		return ErrAssignmentNotEditable
+	}
+
 	hasSubmissions, err := s.repo.HasSubmissions(assignmentID)
 	if err != nil {
 		return err
@@ -587,13 +648,31 @@ func (s *teacherService) DeleteAssignment(userID, assignmentID int64) error {
 	return s.repo.DeleteAssignment(assignmentID)
 }
 
+// questionRequestFromModels mengubah soal tersimpan menjadi bentuk validasi
+// yang sama dengan input create/update.
+func questionRequestFromModels(questions []model.Question) []dto.QuestionRequest {
+	result := make([]dto.QuestionRequest, len(questions))
+	for i, q := range questions {
+		result[i] = dto.QuestionRequest{
+			OrderNo:   q.OrderNo,
+			Type:      q.Type,
+			Prompt:    q.Prompt,
+			Language:  q.Language,
+			Weight:    q.Weight,
+			AnswerKey: q.AnswerKey,
+		}
+	}
+	return result
+}
+
 // validateQuestions memvalidasi semua soal sesuai requirement BE-08.
 func validateQuestions(questions []dto.QuestionRequest) error {
 	if len(questions) == 0 {
-		return errors.New("minimal harus ada satu soal")
+		return ErrNoQuestions
 	}
 
 	orderMap := make(map[int]bool)
+	previousOrder := 0
 	for _, q := range questions {
 		// Cek tipe valid
 		if q.Type != "essay" && q.Type != "code" && q.Type != "query" && q.Type != "short" {
@@ -619,7 +698,14 @@ func validateQuestions(questions []dto.QuestionRequest) error {
 		if orderMap[q.OrderNo] {
 			return ErrDuplicateOrderNo
 		}
+
+		// Nomor urut harus naik sesuai urutan soal.
+		if q.OrderNo <= previousOrder {
+			return ErrOrderNoNotSequential
+		}
+
 		orderMap[q.OrderNo] = true
+		previousOrder = q.OrderNo
 	}
 
 	return nil
@@ -635,19 +721,20 @@ func (s *teacherService) PublishAssignment(userID, assignmentID int64) (*dto.Ass
 		return nil, err
 	}
 
-	// Cek ownership
+	detail, err := s.repo.FindAssignmentByID(assignmentID)
+	if err != nil {
+		if errors.Is(err, repository.ErrAssignmentNotFound) {
+			return nil, ErrAssignmentNotFound
+		}
+		return nil, err
+	}
+
 	isOwner, err := s.repo.CheckAssignmentOwnership(assignmentID, teacher.ID)
 	if err != nil {
 		return nil, err
 	}
 	if !isOwner {
-		return nil, ErrClassNotFound
-	}
-
-	// Ambil detail tugas
-	detail, err := s.repo.FindAssignmentByID(assignmentID)
-	if err != nil {
-		return nil, err
+		return nil, ErrAssignmentForbidden
 	}
 
 	// Validasi: harus status draft
@@ -665,6 +752,11 @@ func (s *teacherService) PublishAssignment(userID, assignmentID int64) (*dto.Ass
 	}
 	if questionCount == 0 {
 		return nil, ErrNoQuestions
+	}
+
+	// Validasi ulang seluruh soal sebelum terbit.
+	if err := validateQuestions(questionRequestFromModels(detail.Questions)); err != nil {
+		return nil, ErrAssignmentNotPublishable
 	}
 
 	// Validasi: due_at masih di masa depan
@@ -692,19 +784,20 @@ func (s *teacherService) CloseAssignment(userID, assignmentID int64) (*dto.Assig
 		return nil, err
 	}
 
-	// Cek ownership
+	detail, err := s.repo.FindAssignmentByID(assignmentID)
+	if err != nil {
+		if errors.Is(err, repository.ErrAssignmentNotFound) {
+			return nil, ErrAssignmentNotFound
+		}
+		return nil, err
+	}
+
 	isOwner, err := s.repo.CheckAssignmentOwnership(assignmentID, teacher.ID)
 	if err != nil {
 		return nil, err
 	}
 	if !isOwner {
-		return nil, ErrClassNotFound
-	}
-
-	// Ambil detail tugas
-	detail, err := s.repo.FindAssignmentByID(assignmentID)
-	if err != nil {
-		return nil, err
+		return nil, ErrAssignmentForbidden
 	}
 
 	// Validasi: harus status published
@@ -723,4 +816,3 @@ func (s *teacherService) CloseAssignment(userID, assignmentID int64) (*dto.Assig
 	// Return updated detail
 	return s.GetAssignmentDetail(userID, assignmentID)
 }
-

@@ -1,0 +1,56 @@
+info:
+  name: 5. Kumpulkan Tugas
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/student/submissions/1/submit"
+  headers:
+    - name: Authorization
+      value: Bearer {{siswaToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan (BE-13):** mengumpulkan pengerjaan. Saat dikumpulkan, soal bertipe `short` yang punya `answer_key` langsung dinilai otomatis. Status pengerjaan berubah dari `in_progress` menjadi `submitted`.
+
+  **Token:** `{{siswaToken}}`. Ganti ID `1` pada URL dengan `submission_id` dari request `4. Mulai Mengerjakan Tugas`. Body tidak ada.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Tugas berhasil dikumpulkan",
+    "data": {
+      "submission_id": 1,
+      "status": "submitted",
+      "submitted_at": "2026-11-07T10:00:00+07:00",
+      "total_score": 40.00,
+      "auto_graded_count": 2
+    }
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID pengerjaan bukan angka |
+  | 403 | `FORBIDDEN` | Pengerjaan milik siswa lain |
+  | 404 | `SUBMISSION_NOT_FOUND` | Pengerjaan tidak ada |
+  | 409 | `ALREADY_SUBMITTED` | Pengerjaan sudah dikumpulkan |
+  | 409 | `SUBMISSION_LOCKED` | Pengerjaan sudah dinilai guru |
+
+  **Aturan penilaian otomatis:**
+  - Hanya soal bertipe `short` yang punya `answer_key` tidak kosong.
+  - Jawaban dan kunci dinormalkan: huruf kecil, spasi tepi dibuang, spasi ganda dirapikan.
+  - Cocok dengan `answer_key` atau salah satu `alt_keywords` → nilai penuh sebesar `weight`. Tidak cocok → 0. `auto_graded` menjadi `true`.
+  - `total_score` = jumlah semua nilai jawaban yang sudah terisi.

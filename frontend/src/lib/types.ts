@@ -303,6 +303,8 @@ export type AdminClassSubjectLink = {
 }
 
 export type TeacherAssignmentDetail = AssignmentDetail & {
+  paste_high: number
+  paste_medium: number
   submissions: Array<{
     submission_id: number
     student_id: number
@@ -310,6 +312,19 @@ export type TeacherAssignmentDetail = AssignmentDetail & {
     status: SubmissionStatus
     total_score: number | null
   }>
+}
+
+export type TeacherAssignmentListItem = {
+  id: number
+  title: string
+  class_id: number
+  class_name: string
+  subject_name: string
+  status: AssignmentStatus
+  due_at: ApiDate
+  question_count: number
+  submission_count: number
+  graded_count: number
 }
 
 export type TeacherSubmissionRow = {

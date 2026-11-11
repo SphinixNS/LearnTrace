@@ -1,0 +1,61 @@
+info:
+  name: 2. Daftar Tugas Siswa
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/student/assignments?status=&subject_id=&page=1&limit=20"
+  headers:
+    - name: Authorization
+      value: Bearer {{siswaToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan (BE-10):** melihat daftar tugas yang diberikan ke kelas siswa.
+
+  **Token:** `{{siswaToken}}`.
+
+  **Query Parameters:**
+  - `status` (opsional): `not_started`, `in_progress`, `submitted`, `graded`, `closed`
+  - `subject_id` (opsional): Filter berdasarkan ID mapel
+  - `page` (default: 1)
+  - `limit` (default: 20, max: 100)
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Daftar tugas berhasil diambil",
+    "data": {
+      "items": [
+        {
+          "id": 1,
+          "title": "Tugas Uji QC - Pemrograman Web",
+          "subject_name": "Pemrograman Web",
+          "class_name": "X RPL 1",
+          "due_at": "2026-11-10T23:59:59Z",
+          "status": "not_started",
+          "question_count": 4,
+          "score": null
+        }
+      ],
+      "total": 1,
+      "page": 1,
+      "limit": 20
+    }
+  }
+  ```
+
+  **Catatan:**
+  - Tugas `draft` tidak akan muncul di daftar
+  - Siswa hanya melihat tugas dari kelasnya sendiri
+  - Field `score` hanya ada jika status `graded`

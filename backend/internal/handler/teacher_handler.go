@@ -94,9 +94,11 @@ func (h *TeacherHandler) ListAssignments(c *gin.Context) {
 	var classID *int64
 	if classIDFilter != nil {
 		id, err := strconv.ParseInt(*classIDFilter, 10, 64)
-		if err == nil {
-			classID = &id
+		if err != nil || id < 1 {
+			response.Error(c, http.StatusBadRequest, "class_id tidak valid", "VALIDATION_ERROR")
+			return
 		}
+		classID = &id
 	}
 
 	result, err := h.teacherService.ListAssignments(userID, statusFilter, classID, page, limit)
@@ -265,8 +267,12 @@ func writeTeacherError(c *gin.Context, err error) {
 		response.Error(c, http.StatusNotFound, "Kelas tidak ditemukan", "CLASS_NOT_FOUND")
 	case errors.Is(err, service.ErrTeacherNotInClass):
 		response.Error(c, http.StatusForbidden, "Anda tidak mengajar kelas ini", "FORBIDDEN")
-	
+
 	// BE-08 errors
+	case errors.Is(err, service.ErrAssignmentNotFound):
+		response.Error(c, http.StatusNotFound, "Tugas tidak ditemukan", "ASSIGNMENT_NOT_FOUND")
+	case errors.Is(err, service.ErrAssignmentForbidden):
+		response.Error(c, http.StatusForbidden, "Tugas bukan milik anda", "FORBIDDEN")
 	case errors.Is(err, service.ErrClassNotTaughtByYou):
 		response.Error(c, http.StatusForbidden, err.Error(), "CLASS_NOT_TAUGHT_BY_YOU")
 	case errors.Is(err, service.ErrAssignmentNotEditable):
@@ -281,9 +287,11 @@ func writeTeacherError(c *gin.Context, err error) {
 		response.Error(c, http.StatusBadRequest, err.Error(), "INVALID_WEIGHT")
 	case errors.Is(err, service.ErrDuplicateOrderNo):
 		response.Error(c, http.StatusBadRequest, err.Error(), "DUPLICATE_ORDER_NO")
+	case errors.Is(err, service.ErrOrderNoNotSequential):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
 	case errors.Is(err, service.ErrPasteThresholdInvalid):
 		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
-	
+
 	// BE-09 errors
 	case errors.Is(err, service.ErrAssignmentNotPublishable):
 		response.Error(c, http.StatusBadRequest, err.Error(), "ASSIGNMENT_NOT_PUBLISHABLE")
@@ -295,6 +303,38 @@ func writeTeacherError(c *gin.Context, err error) {
 		response.Error(c, http.StatusBadRequest, err.Error(), "ASSIGNMENT_ALREADY_PUBLISHED")
 	case errors.Is(err, service.ErrAssignmentAlreadyClosed):
 		response.Error(c, http.StatusBadRequest, err.Error(), "ASSIGNMENT_ALREADY_CLOSED")
+
+	// BE-15 errors
+	case errors.Is(err, service.ErrSubmissionNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "SUBMISSION_NOT_FOUND")
+	case errors.Is(err, service.ErrTeacherSubmissionForbidden):
+		response.Error(c, http.StatusForbidden, err.Error(), "FORBIDDEN")
+	case errors.Is(err, service.ErrInvalidSubmissionStatusFilter):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+
+	// BE-16 errors
+	case errors.Is(err, service.ErrTeacherAnswerNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "ANSWER_NOT_FOUND")
+	case errors.Is(err, service.ErrReplayQuestionNotSupported):
+		response.Error(c, http.StatusBadRequest, err.Error(), "REPLAY_UNAVAILABLE")
+
+	// BE-17 errors
+	case errors.Is(err, service.ErrInvalidScore):
+		response.Error(c, http.StatusBadRequest, err.Error(), "INVALID_SCORE")
+	case errors.Is(err, service.ErrScoreExceedsWeight):
+		response.Error(c, http.StatusBadRequest, err.Error(), "SCORE_EXCEEDS_WEIGHT")
+	case errors.Is(err, service.ErrAnswerNotInSubmission):
+		response.Error(c, http.StatusBadRequest, err.Error(), "ANSWER_NOT_IN_SUBMISSION")
+	case errors.Is(err, service.ErrSubmissionNotSubmitted):
+		response.Error(c, http.StatusConflict, err.Error(), "SUBMISSION_NOT_SUBMITTED")
+	case errors.Is(err, service.ErrSubmissionAlreadyGraded):
+		response.Error(c, http.StatusConflict, err.Error(), "SUBMISSION_ALREADY_GRADED")
+	case errors.Is(err, service.ErrDuplicateAnswer):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+	case errors.Is(err, service.ErrInvalidReplayCursor):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+	case errors.Is(err, service.ErrGradeAnswersRequired):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
 
 	default:
 		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")

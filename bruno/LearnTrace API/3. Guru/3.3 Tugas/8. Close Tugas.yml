@@ -1,0 +1,57 @@
+info:
+  name: 8. Close Tugas
+  type: http
+  seq: 8
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1/close"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menutup tugas yang sudah published. Setelah ditutup, siswa baru tidak bisa memulai tugas lagi, tetapi siswa yang sudah mulai tetap bisa menyelesaikan dan mengumpulkan.
+
+  **Token:** `{{guruToken}}`. Ganti ID `1` pada URL dengan ID tugas milik guru yang login. Body tidak ada.
+
+  **Syarat close:**
+  - Status tugas = `published`
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Tugas berhasil ditutup",
+    "data": {
+      "id": 1,
+      "status": "closed"
+    }
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 404 | `ASSIGNMENT_NOT_FOUND` | Tugas tidak ditemukan |
+  | 403 | `FORBIDDEN` | Tugas bukan milik guru ini |
+  | 400 | `ASSIGNMENT_NOT_PUBLISHABLE` | Tugas masih draft, harus publish dulu |
+  | 400 | `ASSIGNMENT_ALREADY_CLOSED` | Tugas sudah ditutup |
+
+  **Aturan setelah close:**
+  - Siswa baru tidak bisa memulai tugas
+  - Siswa yang sudah mulai tetap bisa submit
+  - Jawaban yang sudah ada tidak dihapus
+  - Guru masih bisa melihat dan menilai submissions
+
+  **Use case:** deadline sudah lewat tanpa perpanjangan, ada masalah pada soal sehingga pengerjaan baru dihentikan, atau tugas sudah selesai dan tidak relevan lagi.

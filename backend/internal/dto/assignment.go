@@ -14,26 +14,28 @@ type QuestionRequest struct {
 }
 
 // CreateAssignmentRequest adalah body POST /api/v1/teacher/assignments.
+// ClassID adalah ID kelas (Class.id), bukan ID ClassSubject.
 type CreateAssignmentRequest struct {
 	ClassID          int64             `json:"class_id" binding:"required,min=1"`
 	Title            string            `json:"title" binding:"required,max=200"`
 	Instructions     *string           `json:"instructions"`
 	DueAt            time.Time         `json:"due_at" binding:"required"`
 	TimeLimitMinutes *int              `json:"time_limit_minutes" binding:"omitempty,min=1"`
-	PasteHigh        float64           `json:"paste_high" binding:"required,min=0,max=100"`
-	PasteMedium      float64           `json:"paste_medium" binding:"required,min=0,max=100"`
+	PasteHigh        float64           `json:"paste_high" binding:"min=0,max=100"`
+	PasteMedium      float64           `json:"paste_medium" binding:"min=0,max=100"`
 	Questions        []QuestionRequest `json:"questions" binding:"required,min=1,dive"`
 }
 
 // UpdateAssignmentRequest adalah body PUT /api/v1/teacher/assignments/:id.
+// ClassID adalah ID kelas (Class.id), bukan ID ClassSubject.
 type UpdateAssignmentRequest struct {
 	ClassID          int64             `json:"class_id" binding:"required,min=1"`
 	Title            string            `json:"title" binding:"required,max=200"`
 	Instructions     *string           `json:"instructions"`
 	DueAt            time.Time         `json:"due_at" binding:"required"`
 	TimeLimitMinutes *int              `json:"time_limit_minutes" binding:"omitempty,min=1"`
-	PasteHigh        float64           `json:"paste_high" binding:"required,min=0,max=100"`
-	PasteMedium      float64           `json:"paste_medium" binding:"required,min=0,max=100"`
+	PasteHigh        float64           `json:"paste_high" binding:"min=0,max=100"`
+	PasteMedium      float64           `json:"paste_medium" binding:"min=0,max=100"`
 	Questions        []QuestionRequest `json:"questions" binding:"required,min=1,dive"`
 }
 
