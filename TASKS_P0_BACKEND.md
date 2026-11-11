@@ -473,8 +473,8 @@
 | No | Jenis | Alamat | Akses | Isi permintaan | Isi jawaban |
 |---|---|---|---|---|---|
 | 1 | GET | `/api/v1/student/dashboard` | Siswa | Tidak ada | `not_started_count`, `in_progress_count`, `submitted_count`, `graded_count`, `nearest_deadlines[]` |
-| 2 | GET | `/api/v1/student/assignments` | Siswa | Parameter opsional: `status` (`not_started`/`in_progress`/`submitted`/`graded`/`closed`), `subject_id`, `page`, `limit` | `data.items[]` berisi `id`, `title`, `subject_name`, `class_name`, `due_at`, `status`, `question_count`, `score` (hanya jika sudah dinilai) |
-| 3 | GET | `/api/v1/student/assignments/:id` | Siswa | Tidak ada | `id`, `title`, `instructions`, `due_at`, `time_limit_minutes`, `status`, `submission_status`, `submission_id`, `consent_at`, `recording_notice`, `questions[]` (`id`, `order_no`, `type`, `prompt`, `language`, `weight`) |
+| 2 | GET | `/api/v1/student/assignments` | Siswa | Parameter opsional: `status` (`not_started`/`in_progress`/`submitted`/`graded`/`closed`), `subject_id`, `page`, `limit` | `data.items[]` berisi `id`, `title`, `subject_id`, `subject_name`, `class_name`, `due_at`, `status` (status submission), `assignment_status` (`published`/`closed`), `question_count`, `score` (hanya jika sudah dinilai); `data.subject_options[]` untuk filter mapel |
+| 3 | GET | `/api/v1/student/assignments/:id` | Siswa | Tidak ada | `id`, `title`, `instructions`, `due_at`, `time_limit_minutes`, `status`, `submission_status`, `submission_id`, `consent_at`, `recording_notice`, `questions[]` (`id`, `order_no`, `type`, `prompt`, `language`, `weight`). Tugas tertutup tetap dapat dibaca siswa kelasnya; draf dan tugas di luar kelas ditolak. |
 
 **Kemungkinan jawaban gagal:**
 
@@ -497,6 +497,10 @@
 - Tugas draf tidak muncul.
 - Kunci jawaban tidak pernah ikut terkirim.
 - `go test ./...` lulus.
+
+**Catatan perbaikan dashboard (11 Nov 2026):** Subquery penghitungan status pada `GetDashboardCounts` memilih `id` tanpa nama tabel setelah join `Assignment` dan `ClassSubject`, sehingga MySQL mengembalikan `Column 'id' in field list is ambiguous` dan endpoint dashboard merespons 500. Kedua subquery kini memilih `Assignment.id` secara eksplisit.
+
+**Catatan integrasi FE-13 (11 Nov 2026):** Item daftar kini menyertakan `subject_id` dan `assignment_status` secara terpisah dari status submission, serta `subject_options[]` berisi semua mapel di kelas siswa. GET detail melayani tugas `closed` untuk ditampilkan secara baca-saja setelah otorisasi kelas berhasil; tugas `draft` tetap tidak tersedia bagi siswa.
 
 ---
 

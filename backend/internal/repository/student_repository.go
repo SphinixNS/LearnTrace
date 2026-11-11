@@ -51,14 +51,22 @@ type NearestDeadlineItem struct {
 
 // StudentAssignmentItem adalah satu baris daftar tugas siswa.
 type StudentAssignmentItem struct {
-	ID            int64
-	Title         string
-	SubjectName   string
-	ClassName     string
-	DueAt         time.Time
-	Status        string
-	QuestionCount int
-	Score         *float64
+	ID               int64
+	Title            string
+	SubjectID        int64
+	SubjectName      string
+	ClassName        string
+	DueAt            time.Time
+	Status           string
+	AssignmentStatus string
+	QuestionCount    int
+	Score            *float64
+}
+
+// StudentSubjectOption adalah mapel yang tersedia bagi siswa di kelasnya.
+type StudentSubjectOption struct {
+	ID   int64
+	Name string
 }
 
 // AssignmentAccess adalah status tugas, kelas pemiliknya, dan aturan waktunya.
@@ -142,6 +150,7 @@ type StudentRepository interface {
 
 	// ListAssignments mengambil daftar tugas siswa dengan filter dan paginasi.
 	ListAssignments(studentID int64, statusFilter *string, subjectIDFilter *int64, page, limit int) ([]StudentAssignmentItem, int64, error)
+	ListStudentSubjectOptions(studentID int64) ([]StudentSubjectOption, error)
 
 	// FindAssignmentDetailForStudent mengambil detail tugas untuk siswa.
 	FindAssignmentDetailForStudent(assignmentID, studentID int64) (*StudentAssignmentDetail, error)
@@ -233,14 +242,14 @@ func (r *studentRepository) GetDashboardCounts(studentID int64) (*DashboardCount
 
 	// Subquery untuk assignment_ids dari kelas siswa yang berstatus published/closed.
 	assignmentIDs := r.db.Table("Assignment").
-		Select("id").
+		Select("Assignment.id").
 		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
 		Where("ClassSubject.class_id = ?", classStudent.ClassID).
 		Where("Assignment.status IN ?", []string{"published", "closed"})
 
 	// Tugas yang masih bisa dimulai hanya yang berstatus published.
 	publishedAssignmentIDs := r.db.Table("Assignment").
-		Select("id").
+		Select("Assignment.id").
 		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
 		Where("ClassSubject.class_id = ?", classStudent.ClassID).
 		Where("Assignment.status = ?", "published")
@@ -336,6 +345,8 @@ func (r *studentRepository) ListAssignments(studentID int64, statusFilter *strin
 		Select(`
 			Assignment.id,
 			Assignment.title,
+			ClassSubject.subject_id as subject_id,
+			Assignment.status as assignment_status,
 			Subject.name as subject_name,
 			Class.name as class_name,
 			Assignment.due_at,
@@ -378,6 +389,22 @@ func (r *studentRepository) ListAssignments(studentID int64, statusFilter *strin
 	err := query.Order("Assignment.due_at DESC").Limit(limit).Offset(offset).Find(&items).Error
 
 	return items, total, err
+}
+
+func (r *studentRepository) ListStudentSubjectOptions(studentID int64) ([]StudentSubjectOption, error) {
+	var classStudent model.ClassStudent
+	if err := r.db.Where("student_id = ?", studentID).First(&classStudent).Error; err != nil {
+		return nil, err
+	}
+
+	var subjects []StudentSubjectOption
+	err := r.db.Table("ClassSubject").
+		Select("DISTINCT Subject.id as id, Subject.name as name").
+		Joins("JOIN Subject ON ClassSubject.subject_id = Subject.id").
+		Where("ClassSubject.class_id = ?", classStudent.ClassID).
+		Order("Subject.name ASC").
+		Find(&subjects).Error
+	return subjects, err
 }
 
 func (r *studentRepository) FindAssignmentDetailForStudent(assignmentID, studentID int64) (*StudentAssignmentDetail, error) {

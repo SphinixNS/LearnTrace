@@ -168,8 +168,8 @@ export type StudentAssignmentDetail = {
   id: number
   title: string
   instructions: string | null
-  class_name: string
-  subject_name: string
+  class_name?: string
+  subject_name?: string
   due_at: ApiDate
   time_limit_minutes: number | null
   status: AssignmentStatus
@@ -178,6 +178,23 @@ export type StudentAssignmentDetail = {
   consent_at: ApiDate | null
   recording_notice: string
   questions: ApiQuestion[]
+}
+
+export type StudentAssignmentListItem = {
+  id: number
+  title: string
+  subject_id: number
+  subject_name: string
+  class_name: string
+  due_at: ApiDate
+  status: SubmissionStatus | 'closed'
+  assignment_status: AssignmentStatus
+  question_count: number
+  score?: number
+}
+
+export type StudentAssignmentListResponse = Paginated<StudentAssignmentListItem> & {
+  subject_options: Array<{ id: number; name: string }>
 }
 
 export type StudentWorkspaceQuestion = {
@@ -538,11 +555,10 @@ export type TeacherDashboardData = {
 }
 
 export type StudentDashboardDeadline = {
-  id: number
+  assignment_id: number
   title: string
   subject_name: string
   due_at: ApiDate
-  status: SubmissionStatus
 }
 
 export type StudentDashboardData = {

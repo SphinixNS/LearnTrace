@@ -1,134 +1,99 @@
 import { useState } from 'react'
-import { tasks } from '../../app/data'
-import { studentTaskTarget } from '../../app/taskTarget'
-import { statusTone } from '../../app/statusTone'
-import type { Status } from '../../app/types'
+import { paths } from '../../app/paths'
 import { useGo } from '../../app/useGo'
 import { Badge } from '../../components/app/Badge'
 import { Button } from '../../components/app/Button'
 import { Icon } from '../../components/app/Icon'
 import { Page, PageHeader } from '../../components/app/Page'
-import { EmptyState } from '../../components/app/states'
+import { EmptyState, ErrorState, LoadingState } from '../../components/app/states'
 import { TaskSymbol } from '../../components/app/TaskSymbol'
+import { endpoints } from '../../lib/endpoints'
+import type { StudentAssignmentListItem, StudentAssignmentListResponse } from '../../lib/types'
+import { useResource } from '../../lib/useResource'
 
-const filters = [
-  'Semua',
-  'Belum Mulai',
-  'Sedang Dikerjakan',
-  'Sudah Submit',
-  'Sudah Dinilai',
-  'Ditutup',
-] as const
+const PAGE_SIZE = 20
+const statusOptions = [
+  { value: '', label: 'Semua status' },
+  { value: 'not_started', label: 'Belum mulai' },
+  { value: 'in_progress', label: 'Sedang dikerjakan' },
+  { value: 'submitted', label: 'Sudah dikumpulkan' },
+  { value: 'graded', label: 'Sudah dinilai' },
+  { value: 'closed', label: 'Ditutup' },
+]
 
-function actionLabel(status: Status) {
-  if (status === 'Sudah Dinilai') return 'Lihat hasil'
-  if (status === 'Belum Mulai' || status === 'Sudah Submit' || status === 'Ditutup')
-    return 'Lihat detail'
-  return 'Lanjutkan'
+function statusLabel(status: StudentAssignmentListItem['status']) {
+  if (status === 'not_started') return 'Belum Mulai'
+  if (status === 'in_progress') return 'Sedang Dikerjakan'
+  if (status === 'submitted') return 'Sudah Dikumpulkan'
+  if (status === 'graded') return 'Sudah Dinilai'
+  return 'Ditutup'
+}
+
+function statusTone(status: StudentAssignmentListItem['status']) {
+  if (status === 'in_progress') return 'blue' as const
+  if (status === 'submitted') return 'purple' as const
+  if (status === 'graded') return 'green' as const
+  return 'neutral' as const
+}
+
+function formatDate(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? 'Tidak ditentukan' : new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(date)
 }
 
 export function StudentTasksPage() {
   const go = useGo()
-  const [filter, setFilter] = useState<Status | 'Semua'>('Semua')
-  const [subject, setSubject] = useState('Semua Mapel')
-  const [query, setQuery] = useState('')
-
-  const visible = tasks.filter(
-    (task) =>
-      (filter === 'Semua' || task.status === filter) &&
-      (subject === 'Semua Mapel' || task.subject.endsWith(subject)) &&
-      task.title.toLowerCase().includes(query.toLowerCase()),
+  const [status, setStatus] = useState('')
+  const [subjectId, setSubjectId] = useState('')
+  const [page, setPage] = useState(1)
+  const subjects = useResource<StudentAssignmentListResponse>(
+    `${endpoints.student.assignments}?page=1&limit=${PAGE_SIZE}`,
   )
+  const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) })
+  if (status) query.set('status', status)
+  if (subjectId) query.set('subject_id', subjectId)
+  const resource = useResource<StudentAssignmentListResponse>(`${endpoints.student.assignments}?${query.toString()}`)
+
+  const openTask = (task: StudentAssignmentListItem) => {
+    if (task.status === 'submitted') go(paths.student.submitted(task.id))
+    else go(paths.student.assignment(task.id))
+  }
 
   return (
     <Page>
-      <PageHeader
-        copy="Temukan tugas dan lanjutkan dari tempat terakhir kamu bekerja."
-        eyebrow="PEMBELAJARAN"
-        title="Tugas Saya"
-      />
-
-      <div className="mb-[22px] flex items-center justify-between gap-[18px] max-[760px]:flex-col max-[760px]:items-stretch">
-        <label className="flex w-full max-w-[280px] items-center gap-2 rounded-lg border border-line bg-surface px-[11px] text-muted max-[760px]:max-w-none">
-          <Icon name="search" size={18} />
-          <input
-            className="h-[38px] w-full border-0 bg-transparent text-[11px] outline-none"
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Cari tugas..."
-            value={query}
-          />
+      <PageHeader copy="Lihat instruksi dan tenggat, lalu lanjutkan tugasmu." eyebrow="PEMBELAJARAN" title="Tugas Saya" />
+      <div className="mb-[22px] flex flex-wrap items-end justify-between gap-3">
+        <label className="text-[9px] font-bold text-muted">Status
+          <select className="mt-1 block h-[40px] min-w-[190px] rounded-lg border border-line bg-surface px-[10px] text-[10px] text-ink" onChange={(event) => { setStatus(event.target.value); setPage(1) }} value={status}>
+            {statusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
         </label>
-        <select
-          className="h-[40px] rounded-lg border border-line bg-surface px-[10px] text-[10px] text-ink max-[760px]:w-full"
-          onChange={(event) => setSubject(event.target.value)}
-          value={subject}
-        >
-          <option>Semua Mapel</option>
-          <option>Pemrograman Dasar</option>
-          <option>Basis Data</option>
-        </select>
-        <div className="flex items-center gap-1 overflow-x-auto max-[760px]:order-2 max-[760px]:w-full">
-          {filters.map((item) => (
-            <button
-              className={
-                filter === item
-                  ? 'whitespace-nowrap rounded-[7px] border-0 bg-brand-soft px-[12px] py-[9px] text-[10px] font-bold text-brand'
-                  : 'whitespace-nowrap rounded-[7px] border-0 bg-transparent px-[12px] py-[9px] text-[10px] font-bold text-muted'
-              }
-              key={item}
-              onClick={() => setFilter(item)}
-              type="button"
-            >
-              {item}
-            </button>
-          ))}
-        </div>
+        <label className="text-[9px] font-bold text-muted">Mapel
+          <select className="mt-1 block h-[40px] min-w-[190px] rounded-lg border border-line bg-surface px-[10px] text-[10px] text-ink" onChange={(event) => { setSubjectId(event.target.value); setPage(1) }} value={subjectId}>
+            <option value="">Semua mapel</option>
+            {subjects.status === 'ready' ? subjects.data.subject_options.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>) : null}
+            {subjectId && subjects.status === 'ready' && !subjects.data.subject_options.some((subject) => String(subject.id) === subjectId) ? <option value={subjectId}>Mapel #{subjectId}</option> : null}
+          </select>
+        </label>
+        {subjects.status === 'error' ? <span className="text-[9px] text-muted">Daftar mapel tidak dapat dimuat. <button className="border-0 bg-transparent p-0 font-bold text-brand" onClick={subjects.retry} type="button">Coba lagi</button></span> : null}
       </div>
-
-      <div className="grid grid-cols-3 gap-[14px] max-[1080px]:grid-cols-2 max-[760px]:grid-cols-1">
-        {visible.map((task) => (
-          <article
-            className="flex min-h-[280px] flex-col rounded-[12px] border border-line bg-surface p-5"
-            key={task.id}
-          >
-            <div className="mb-[22px] flex items-start justify-between">
-              <TaskSymbol>PD</TaskSymbol>
-              <Badge tone={statusTone(task.status)}>{task.status}</Badge>
-            </div>
-            <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
-              {task.subject}
-            </span>
-            <h2 className="mb-4 mt-[5px] min-h-[45px] font-heading text-[16px] leading-[1.4]">
-              {task.title}
-            </h2>
-            <div className="mb-[17px] flex gap-4 border-y border-line py-3">
-              <span className="flex items-center gap-[5px] text-[9px] text-muted">
-                <Icon name="clock" size={15} /> {task.deadline}
-              </span>
-              <span className="flex items-center gap-[5px] text-[9px] text-muted">
-                <Icon name="task" size={15} /> {task.questions} soal
-              </span>
-            </div>
-            <Button
-              className="mt-auto w-full"
-              onClick={() =>
-                go(studentTaskTarget(task.status, task.id, task.submissionId))
-              }
-              variant="secondary"
-            >
-              {actionLabel(task.status)}
-              <Icon name="arrow" size={16} />
-            </Button>
+      {resource.status === 'loading' ? <LoadingState>Memuat tugas...</LoadingState> : resource.status === 'error' ? <ErrorState action={<Button onClick={resource.retry} variant="secondary">Coba lagi</Button>} title="Daftar tugas gagal dimuat.">{resource.error}</ErrorState> : resource.status === 'not_found' ? <ErrorState action={<Button onClick={resource.retry} variant="secondary">Coba lagi</Button>} title="Daftar tugas tidak ditemukan.">Coba muat ulang daftar tugas.</ErrorState> : resource.status === 'empty' || resource.data.items.length === 0 ? (
+        <EmptyState action={<Button onClick={resource.retry} variant="secondary">Muat ulang</Button>} description="Coba ubah filter status atau mapel." icon="task" title="Tidak ada tugas pada filter ini" />
+      ) : <>
+        <div className="grid grid-cols-3 gap-[14px] max-[1080px]:grid-cols-2 max-[760px]:grid-cols-1">
+          {resource.data.items.map((task) => {
+            const displayStatus = task.assignment_status === 'closed' ? 'closed' : task.status
+            return <article className="flex min-h-[280px] flex-col rounded-[12px] border border-line bg-surface p-5" key={task.id}>
+            <div className="mb-[22px] flex items-start justify-between"><TaskSymbol>{task.subject_name.slice(0, 2).toUpperCase()}</TaskSymbol><Badge tone={statusTone(displayStatus)}>{statusLabel(displayStatus)}</Badge></div>
+            <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">{task.subject_name}</span>
+            <h2 className="mb-4 mt-[5px] min-h-[45px] font-heading text-[16px] leading-[1.4]">{task.title}</h2>
+            <div className="mb-[17px] flex flex-wrap gap-4 border-y border-line py-3 text-[9px] text-muted"><span className="flex items-center gap-[5px]"><Icon name="clock" size={15} /> {formatDate(task.due_at)}</span><span className="flex items-center gap-[5px]"><Icon name="task" size={15} /> {task.question_count} soal</span></div>
+            <Button className="mt-auto w-full" onClick={() => openTask(task)} variant="secondary">{displayStatus === 'closed' && displayStatus !== task.status ? 'Lihat detail' : displayStatus === 'in_progress' ? 'Lanjutkan' : displayStatus === 'submitted' ? 'Lihat pengumpulan' : displayStatus === 'graded' ? 'Lihat hasil' : 'Lihat detail'} <Icon name="arrow" size={16} /></Button>
           </article>
-        ))}
-      </div>
-
-      {!visible.length && (
-        <EmptyState
-          description="Ubah kata pencarian, mapel, atau status yang dipilih."
-          title="Tidak ada tugas pada filter ini"
-        />
-      )}
+          })}
+        </div>
+        <div className="mt-4 flex items-center justify-between text-[9px] text-muted"><span>Menampilkan {resource.data.items.length} dari {resource.data.total} tugas</span><div className="flex items-center gap-2"><Button disabled={page <= 1} onClick={() => setPage((value) => value - 1)} variant="secondary">Sebelumnya</Button><span>Halaman {resource.data.page}</span><Button disabled={page * PAGE_SIZE >= resource.data.total} onClick={() => setPage((value) => value + 1)} variant="secondary">Berikutnya</Button></div></div>
+      </>}
     </Page>
   )
 }

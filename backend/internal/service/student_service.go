@@ -173,27 +173,39 @@ func (s *studentService) ListAssignments(userID int64, statusFilter *string, sub
 	if err != nil {
 		return nil, err
 	}
+	subjectOptions, err := s.repo.ListStudentSubjectOptions(student.ID)
+	if err != nil {
+		return nil, err
+	}
 
 	// Map ke DTO
 	dtoItems := make([]dto.StudentAssignmentListItem, len(items))
 	for i, item := range items {
 		dtoItems[i] = dto.StudentAssignmentListItem{
-			ID:            item.ID,
-			Title:         item.Title,
-			SubjectName:   item.SubjectName,
-			ClassName:     item.ClassName,
-			DueAt:         item.DueAt,
-			Status:        item.Status,
-			QuestionCount: item.QuestionCount,
-			Score:         item.Score,
+			ID:               item.ID,
+			Title:            item.Title,
+			SubjectID:        item.SubjectID,
+			SubjectName:      item.SubjectName,
+			ClassName:        item.ClassName,
+			DueAt:            item.DueAt,
+			Status:           item.Status,
+			AssignmentStatus: item.AssignmentStatus,
+			QuestionCount:    item.QuestionCount,
+			Score:            item.Score,
 		}
 	}
 
+	dtoSubjects := make([]dto.StudentSubjectOption, len(subjectOptions))
+	for i, subject := range subjectOptions {
+		dtoSubjects[i] = dto.StudentSubjectOption{ID: subject.ID, Name: subject.Name}
+	}
+
 	return &dto.StudentAssignmentListResponse{
-		Items: dtoItems,
-		Total: total,
-		Page:  page,
-		Limit: limit,
+		Items:          dtoItems,
+		SubjectOptions: dtoSubjects,
+		Total:          total,
+		Page:           page,
+		Limit:          limit,
 	}, nil
 }
 
@@ -222,8 +234,9 @@ func (s *studentService) GetAssignmentDetail(userID, assignmentID int64) (*dto.S
 		return nil, ErrAssignmentNotAccessible
 	}
 
-	// Tugas draf dan yang sudah ditutup tidak bisa dibuka siswa.
-	if access.Status != "published" {
+	// Draf tidak boleh dibuka siswa. Tugas tertutup tetap bisa dilihat agar
+	// siswa memahami statusnya dan dapat membaca pengerjaan yang sudah ada.
+	if access.Status != "published" && access.Status != "closed" {
 		return nil, ErrAssignmentNotAvailable
 	}
 
