@@ -56,12 +56,12 @@ export function AssignmentDetailPage() {
 
   const startAssignment = async () => {
     setStartError('')
-    if (!consent) {
-      setStartError('Centang persetujuan pencatatan sebelum mulai.')
-      return
-    }
     if (inProgress && assignment.submission_id) {
       go(paths.student.workspace(assignment.submission_id))
+      return
+    }
+    if (!consent) {
+      setStartError('Centang persetujuan pencatatan sebelum mulai.')
       return
     }
     setStarting(true)
@@ -205,10 +205,10 @@ export function AssignmentDetailPage() {
           {submitted ? <><p className="my-3 text-[9px] text-muted">Tugas ini sudah dikumpulkan. Buka halaman baca-saja untuk melihatnya.</p><Button className="w-full" onClick={() => go(paths.student.submitted(assignment.id))}>Lihat pengumpulan <Icon name="arrow" size={16} /></Button></> : graded ? <Button className="w-full" disabled={!assignment.submission_id} onClick={() => assignment.submission_id && go(paths.student.result(assignment.submission_id))}>Lihat hasil <Icon name="arrow" size={16} /></Button> : <>
             {inProgress ? <div className="my-3 flex items-start gap-[10px] rounded-[9px] border border-line bg-surface p-[13px] text-brand"><Icon name="check" size={17} /><span><b className="block text-[10px]">Persetujuan pencatatan sudah diberikan</b><small className="mt-[3px] block text-[8px] text-muted">Lanjutkan ke pengerjaan yang sedang berlangsung.</small></span></div> : null}
             {!inProgress && !closed && !deadlinePassed ? <label className="my-3 flex cursor-pointer items-start gap-[10px] rounded-[9px] border border-line bg-surface p-[13px] text-[9px] leading-[1.5] text-muted"><input checked={consent} className="mt-0.5 h-4 w-4 shrink-0 accent-brand" onChange={(event) => { setConsent(event.target.checked); setStartError('') }} type="checkbox" /><span>Saya telah membaca pemberitahuan di atas dan menyetujui pencatatan aktivitas selama mengerjakan tugas ini.</span></label> : null}
-            {closed ? <p className="my-3 rounded-lg bg-[#f3f4f3] p-3 text-[9px] text-muted">Tugas sudah ditutup oleh guru sehingga tidak dapat dikerjakan.</p> : null}
+            {closed && !inProgress ? <p className="my-3 rounded-lg bg-[#f3f4f3] p-3 text-[9px] text-muted">Tugas sudah ditutup oleh guru sehingga tidak dapat memulai pengerjaan baru.</p> : null}
             {!closed && deadlinePassed && !inProgress ? <p className="my-3 rounded-lg bg-amber-soft p-3 text-[9px] text-amber">Tenggat tugas sudah lewat sehingga pengerjaan baru tidak dapat dimulai.</p> : null}
             {startError ? <div className="my-3 rounded-lg bg-[#fbf0f1] p-3 text-[9px] text-[#8b4f5c]" role="alert">{startError}</div> : null}
-            <Button className="w-full" disabled={starting || closed || (!inProgress && (deadlinePassed || !consent)) || (inProgress && !assignment.submission_id)} onClick={() => void startAssignment()}>{starting ? 'Memulai...' : inProgress ? 'Lanjutkan mengerjakan' : 'Mulai mengerjakan'} <Icon name="arrow" size={16} /></Button>
+            <Button className="w-full" disabled={starting || (closed && !inProgress) || (!inProgress && (deadlinePassed || !consent)) || (inProgress && !assignment.submission_id)} onClick={() => void startAssignment()}>{starting ? 'Memulai...' : inProgress ? 'Lanjutkan mengerjakan' : 'Mulai mengerjakan'} <Icon name="arrow" size={16} /></Button>
           </>}
         </aside>
       </div>

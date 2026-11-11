@@ -8,7 +8,7 @@ import { Page, PageHeader } from '../../components/app/Page'
 import { EmptyState, ErrorState, LoadingState } from '../../components/app/states'
 import { TaskSymbol } from '../../components/app/TaskSymbol'
 import { endpoints } from '../../lib/endpoints'
-import type { Paginated, StudentAssignmentListItem } from '../../lib/types'
+import type { StudentAssignmentListItem, StudentAssignmentListResponse } from '../../lib/types'
 import { useResource } from '../../lib/useResource'
 
 const PAGE_SIZE = 20
@@ -46,10 +46,13 @@ export function StudentTasksPage() {
   const [status, setStatus] = useState('')
   const [subjectId, setSubjectId] = useState('')
   const [page, setPage] = useState(1)
+  const subjects = useResource<StudentAssignmentListResponse>(
+    `${endpoints.student.assignments}?page=1&limit=${PAGE_SIZE}`,
+  )
   const query = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) })
   if (status) query.set('status', status)
   if (subjectId) query.set('subject_id', subjectId)
-  const resource = useResource<Paginated<StudentAssignmentListItem>>(`${endpoints.student.assignments}?${query.toString()}`)
+  const resource = useResource<StudentAssignmentListResponse>(`${endpoints.student.assignments}?${query.toString()}`)
 
   const openTask = (task: StudentAssignmentListItem) => {
     if (task.status === 'submitted') go(paths.student.submitted(task.id))
@@ -65,25 +68,27 @@ export function StudentTasksPage() {
             {statusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
           </select>
         </label>
-        <label className="text-[9px] font-bold text-muted">ID mapel
-          <input className="mt-1 block h-[40px] w-[150px] rounded-lg border border-line bg-surface px-[10px] text-[10px] text-ink" min="1" onChange={(event) => { setSubjectId(event.target.value); setPage(1) }} placeholder="Semua mapel" type="number" value={subjectId} />
+        <label className="text-[9px] font-bold text-muted">Mapel
+          <select className="mt-1 block h-[40px] min-w-[190px] rounded-lg border border-line bg-surface px-[10px] text-[10px] text-ink" onChange={(event) => { setSubjectId(event.target.value); setPage(1) }} value={subjectId}>
+            <option value="">Semua mapel</option>
+            {subjects.status === 'ready' ? subjects.data.subject_options.map((subject) => <option key={subject.id} value={subject.id}>{subject.name}</option>) : null}
+            {subjectId && subjects.status === 'ready' && !subjects.data.subject_options.some((subject) => String(subject.id) === subjectId) ? <option value={subjectId}>Mapel #{subjectId}</option> : null}
+          </select>
         </label>
+        {subjects.status === 'error' ? <span className="text-[9px] text-muted">Daftar mapel tidak dapat dimuat. <button className="border-0 bg-transparent p-0 font-bold text-brand" onClick={subjects.retry} type="button">Coba lagi</button></span> : null}
       </div>
       {resource.status === 'loading' ? <LoadingState>Memuat tugas...</LoadingState> : resource.status === 'error' ? <ErrorState action={<Button onClick={resource.retry} variant="secondary">Coba lagi</Button>} title="Daftar tugas gagal dimuat.">{resource.error}</ErrorState> : resource.status === 'not_found' ? <ErrorState action={<Button onClick={resource.retry} variant="secondary">Coba lagi</Button>} title="Daftar tugas tidak ditemukan.">Coba muat ulang daftar tugas.</ErrorState> : resource.status === 'empty' || resource.data.items.length === 0 ? (
         <EmptyState action={<Button onClick={resource.retry} variant="secondary">Muat ulang</Button>} description="Coba ubah filter status atau mapel." icon="task" title="Tidak ada tugas pada filter ini" />
       ) : <>
         <div className="grid grid-cols-3 gap-[14px] max-[1080px]:grid-cols-2 max-[760px]:grid-cols-1">
           {resource.data.items.map((task) => {
-            // The current BE list query returns submission status even for closed tasks;
-            // when explicitly filtering closed, the filter itself identifies the assignment state.
-            const displayStatus = status === 'closed' ? 'closed' : task.status
+            const displayStatus = task.assignment_status === 'closed' ? 'closed' : task.status
             return <article className="flex min-h-[280px] flex-col rounded-[12px] border border-line bg-surface p-5" key={task.id}>
             <div className="mb-[22px] flex items-start justify-between"><TaskSymbol>{task.subject_name.slice(0, 2).toUpperCase()}</TaskSymbol><Badge tone={statusTone(displayStatus)}>{statusLabel(displayStatus)}</Badge></div>
             <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">{task.subject_name}</span>
             <h2 className="mb-4 mt-[5px] min-h-[45px] font-heading text-[16px] leading-[1.4]">{task.title}</h2>
             <div className="mb-[17px] flex flex-wrap gap-4 border-y border-line py-3 text-[9px] text-muted"><span className="flex items-center gap-[5px]"><Icon name="clock" size={15} /> {formatDate(task.due_at)}</span><span className="flex items-center gap-[5px]"><Icon name="task" size={15} /> {task.question_count} soal</span></div>
-            {displayStatus === 'closed' ? <Button className="mt-auto w-full" disabled variant="secondary">Tugas ditutup</Button> : <Button className="mt-auto w-full" onClick={() => openTask(task)} variant="secondary">{displayStatus === 'in_progress' ? 'Lanjutkan' : displayStatus === 'submitted' ? 'Lihat pengumpulan' : displayStatus === 'graded' ? 'Lihat hasil' : 'Lihat detail'} <Icon name="arrow" size={16} /></Button>}
-            {displayStatus === 'closed' ? <p className="mb-0 mt-2 text-[9px] text-muted">Tugas ini sudah ditutup oleh guru.</p> : null}
+            <Button className="mt-auto w-full" onClick={() => openTask(task)} variant="secondary">{displayStatus === 'closed' && displayStatus !== task.status ? 'Lihat detail' : displayStatus === 'in_progress' ? 'Lanjutkan' : displayStatus === 'submitted' ? 'Lihat pengumpulan' : displayStatus === 'graded' ? 'Lihat hasil' : 'Lihat detail'} <Icon name="arrow" size={16} /></Button>
           </article>
           })}
         </div>

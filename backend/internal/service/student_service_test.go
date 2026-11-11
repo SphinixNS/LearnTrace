@@ -20,6 +20,7 @@ type mockStudentRepository struct {
 	getDashboardCountsFunc             func(studentID int64) (*repository.DashboardCounts, error)
 	getNearestDeadlinesFunc            func(studentID int64, limit int) ([]repository.NearestDeadlineItem, error)
 	listAssignmentsFunc                func(studentID int64, statusFilter *string, subjectIDFilter *int64, page, limit int) ([]repository.StudentAssignmentItem, int64, error)
+	listStudentSubjectOptionsFunc      func(studentID int64) ([]repository.StudentSubjectOption, error)
 	findAssignmentDetailForStudentFunc func(assignmentID, studentID int64) (*repository.StudentAssignmentDetail, error)
 	getAssignmentAccessFunc            func(assignmentID int64) (*repository.AssignmentAccess, error)
 	findSubmissionFunc                 func(assignmentID, studentID int64) (*model.Submission, error)
@@ -31,7 +32,7 @@ type mockStudentRepository struct {
 	appendActivityEventsFunc           func(studentID, submissionID int64, events []model.ActivityEvent) (*repository.ActivityEventBatchResult, error)
 	findStudentSubmissionDetailFunc    func(submissionID int64) (*repository.StudentSubmissionContext, error)
 	findAnswerContextFunc              func(answerID int64) (*repository.AnswerContext, error)
-	updateAnswerContentFunc func(studentID, answerID int64, content string, now time.Time) (bool, error)
+	updateAnswerContentFunc            func(studentID, answerID int64, content string, now time.Time) (bool, error)
 }
 
 func (m *mockStudentRepository) FindStudentByUserID(userID int64) (*model.Student, int64, error) {
@@ -60,6 +61,13 @@ func (m *mockStudentRepository) ListAssignments(studentID int64, statusFilter *s
 		return m.listAssignmentsFunc(studentID, statusFilter, subjectIDFilter, page, limit)
 	}
 	return []repository.StudentAssignmentItem{}, 0, nil
+}
+
+func (m *mockStudentRepository) ListStudentSubjectOptions(studentID int64) ([]repository.StudentSubjectOption, error) {
+	if m.listStudentSubjectOptionsFunc != nil {
+		return m.listStudentSubjectOptionsFunc(studentID)
+	}
+	return []repository.StudentSubjectOption{}, nil
 }
 
 func (m *mockStudentRepository) FindAssignmentDetailForStudent(assignmentID, studentID int64) (*repository.StudentAssignmentDetail, error) {
@@ -216,9 +224,12 @@ func TestListAssignments_Success(t *testing.T) {
 		},
 		listAssignmentsFunc: func(studentID int64, statusFilter *string, subjectIDFilter *int64, page, limit int) ([]repository.StudentAssignmentItem, int64, error) {
 			return []repository.StudentAssignmentItem{
-				{ID: 1, Title: "Tugas 1", Status: "not_started", QuestionCount: 5},
-				{ID: 2, Title: "Tugas 2", Status: "in_progress", QuestionCount: 3},
+				{ID: 1, Title: "Tugas 1", SubjectID: 7, AssignmentStatus: "closed", Status: "not_started", QuestionCount: 5},
+				{ID: 2, Title: "Tugas 2", SubjectID: 8, AssignmentStatus: "published", Status: "in_progress", QuestionCount: 3},
 			}, 2, nil
+		},
+		listStudentSubjectOptionsFunc: func(studentID int64) ([]repository.StudentSubjectOption, error) {
+			return []repository.StudentSubjectOption{{ID: 7, Name: "Pemrograman Dasar"}}, nil
 		},
 	}
 
@@ -233,6 +244,12 @@ func TestListAssignments_Success(t *testing.T) {
 	}
 	if result.Total != 2 {
 		t.Errorf("Expected total 2, got %d", result.Total)
+	}
+	if result.Items[0].SubjectID != 7 || result.Items[0].AssignmentStatus != "closed" {
+		t.Errorf("Subject/assignment status must be present in list item: %+v", result.Items[0])
+	}
+	if len(result.SubjectOptions) != 1 || result.SubjectOptions[0].ID != 7 {
+		t.Errorf("Subject options must be present in list response: %+v", result.SubjectOptions)
 	}
 }
 
@@ -319,7 +336,7 @@ func TestGetAssignmentDetail_DraftNotAvailable(t *testing.T) {
 	}
 }
 
-func TestGetAssignmentDetail_ClosedNotAvailable(t *testing.T) {
+func TestGetAssignmentDetail_ClosedCanBeViewed(t *testing.T) {
 	mockRepo := &mockStudentRepository{
 		findStudentByUserIDFunc: func(userID int64) (*model.Student, int64, error) {
 			return &model.Student{ID: 1}, 1, nil
@@ -327,13 +344,19 @@ func TestGetAssignmentDetail_ClosedNotAvailable(t *testing.T) {
 		getAssignmentAccessFunc: func(assignmentID int64) (*repository.AssignmentAccess, error) {
 			return &repository.AssignmentAccess{Status: "closed", ClassID: 1}, nil
 		},
+		findAssignmentDetailForStudentFunc: func(assignmentID, studentID int64) (*repository.StudentAssignmentDetail, error) {
+			return &repository.StudentAssignmentDetail{ID: assignmentID, Status: "closed", Questions: []model.Question{}}, nil
+		},
 	}
 
 	svc := NewStudentService(mockRepo)
-	_, err := svc.GetAssignmentDetail(1, 1)
+	result, err := svc.GetAssignmentDetail(1, 1)
 
-	if !errors.Is(err, ErrAssignmentNotAvailable) {
-		t.Errorf("Expected ErrAssignmentNotAvailable, got %v", err)
+	if err != nil {
+		t.Fatalf("Closed assignment should be viewable to a student in the assigned class, got %v", err)
+	}
+	if result.Status != "closed" {
+		t.Errorf("Expected closed status, got %q", result.Status)
 	}
 }
 

@@ -24,14 +24,16 @@ type NearestDeadline struct {
 
 // StudentAssignmentListItem adalah satu baris daftar tugas siswa.
 type StudentAssignmentListItem struct {
-	ID            int64     `json:"id"`
-	Title         string    `json:"title"`
-	SubjectName   string    `json:"subject_name"`
-	ClassName     string    `json:"class_name"`
-	DueAt         time.Time `json:"due_at"`
-	Status        string    `json:"status"` // not_started | in_progress | submitted | graded | closed
-	QuestionCount int       `json:"question_count"`
-	Score         *float64  `json:"score,omitempty"` // hanya jika sudah dinilai
+	ID               int64     `json:"id"`
+	Title            string    `json:"title"`
+	SubjectID        int64     `json:"subject_id"`
+	SubjectName      string    `json:"subject_name"`
+	ClassName        string    `json:"class_name"`
+	DueAt            time.Time `json:"due_at"`
+	Status           string    `json:"status"`            // not_started | in_progress | submitted | graded
+	AssignmentStatus string    `json:"assignment_status"` // published | closed
+	QuestionCount    int       `json:"question_count"`
+	Score            *float64  `json:"score,omitempty"` // hanya jika sudah dinilai
 }
 
 // StudentQuestionResponse adalah soal yang ditampilkan ke siswa (TANPA answer_key/alt_keywords).
@@ -61,10 +63,16 @@ type StudentAssignmentDetailResponse struct {
 
 // StudentAssignmentListResponse adalah wrapper untuk daftar tugas siswa dengan paginasi.
 type StudentAssignmentListResponse struct {
-	Items []StudentAssignmentListItem `json:"items"`
-	Total int64                       `json:"total"`
-	Page  int                         `json:"page"`
-	Limit int                         `json:"limit"`
+	Items          []StudentAssignmentListItem `json:"items"`
+	SubjectOptions []StudentSubjectOption      `json:"subject_options"`
+	Total          int64                       `json:"total"`
+	Page           int                         `json:"page"`
+	Limit          int                         `json:"limit"`
+}
+
+type StudentSubjectOption struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 // StartAssignmentRequest adalah body POST /api/v1/student/assignments/:id/start.

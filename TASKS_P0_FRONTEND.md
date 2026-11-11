@@ -487,7 +487,7 @@
 
 **Catatan implementasi:** Dashboard, daftar, detail, dan mulai tugas terhubung ke endpoint FE-13. Konfirmasi mulai memakai checkbox wajib dan mengirim `consent: true`; respons mulai diarahkan ke workspace menggunakan `submission_id`. Implementasi hanya mengubah frontend.
 
-**Kendala kontrak/backend yang perlu ditindaklanjuti:** DTO daftar siswa saat ini tidak mengembalikan `subject_id` atau daftar opsi mapel, sehingga filter mapel frontend hanya bisa menerima ID mapel secara manual. Query daftar juga tidak membedakan tugas berstatus assignment `closed` dari `not_started`, sementara GET detail backend menolak assignment yang ditutup. Karena itu frontend belum bisa menampilkan detail tertutup atau alasan tenggat lewat secara lengkap dari server. Perlu perubahan backend/kontrak sebelum kriteria tersebut bisa dipastikan terpenuhi.
+**Catatan integrasi:** Respons daftar BE-10 kini menyertakan `subject_id` dan `assignment_status` agar mapel dapat dipilih dan tugas tertutup dapat dikenali tanpa mengacaukan status submission. Detail tugas tertutup tetap dapat dibaca oleh siswa yang berhak di kelasnya; draf tetap ditolak. Tombol mulai untuk tugas tutup/tenggat lewat nonaktif, sedangkan pengerjaan yang sudah berjalan tetap dapat dilanjutkan.
 
 **Dikerjakan oleh:** Frontend 3
 **Bisa dimulai setelah:** FE-04 dan BE-11
@@ -499,7 +499,7 @@
 | No | Jenis | Alamat | Kapan dipanggil | Data yang dikirim | Data yang dipakai |
 |---|---|---|---|---|---|
 | 1 | GET | `/api/v1/student/dashboard` | Saat dashboard siswa dibuka | Tidak ada | Jumlah tugas per status, `nearest_deadlines[]` |
-| 2 | GET | `/api/v1/student/assignments?status=&subject_id=&page=1&limit=20` | Saat halaman Tugas Saya dibuka dan filter diubah | `status`, `subject_id`, `page`, `limit` | `items[]`, `total` |
+| 2 | GET | `/api/v1/student/assignments?status=&subject_id=&page=1&limit=20` | Saat halaman Tugas Saya dibuka dan filter diubah | `status`, `subject_id`, `page`, `limit` | `items[]` (`subject_id`, `assignment_status`), `subject_options[]`, `total` |
 | 3 | GET | `/api/v1/student/assignments/:id` | Saat detail tugas dibuka | Tidak ada | Judul, instruksi, tenggat, batas waktu, `recording_notice`, `questions[]`, `submission_status`, `submission_id` |
 | 4 | POST | `/api/v1/student/assignments/:id/start` | Saat tombol "Mulai mengerjakan" ditekan | `consent: true` | `submission_id`, `expires_at`, `remaining_seconds`, `questions[]` |
 
@@ -513,6 +513,8 @@
 - Kalau tugas ditutup atau tenggat lewat, tombol dinonaktifkan dan alasannya ditampilkan.
 - Setelah mulai, arahkan ke `/siswa/workspace/:submissionId`.
 - Tampilkan kesalahan `CONSENT_REQUIRED`, `DEADLINE_PASSED`, dan `ALREADY_SUBMITTED`.
+
+**Catatan implementasi (11 Nov 2026):** Filter mapel memakai `subject_options[]` dari API; assignment dan status submission dibedakan, sehingga tugas tertutup tetap dapat dibuka secara baca-saja tanpa menawarkan mulai baru. BE-10 mengembalikan detail tugas tertutup hanya setelah memverifikasi kelas siswa.
 
 **Cara memastikan selesai:**
 - Siswa tidak bisa mulai tanpa mencentang persetujuan.

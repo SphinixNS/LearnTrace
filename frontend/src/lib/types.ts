@@ -183,14 +183,18 @@ export type StudentAssignmentDetail = {
 export type StudentAssignmentListItem = {
   id: number
   title: string
+  subject_id: number
   subject_name: string
   class_name: string
   due_at: ApiDate
   status: SubmissionStatus | 'closed'
+  assignment_status: AssignmentStatus
   question_count: number
   score?: number
-  // The current BE DTO omits this field, but the UI can use it if returned.
-  subject_id?: number
+}
+
+export type StudentAssignmentListResponse = Paginated<StudentAssignmentListItem> & {
+  subject_options: Array<{ id: number; name: string }>
 }
 
 export type StudentWorkspaceQuestion = {
