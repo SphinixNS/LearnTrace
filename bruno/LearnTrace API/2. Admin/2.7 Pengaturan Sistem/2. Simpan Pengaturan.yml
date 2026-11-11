@@ -1,0 +1,69 @@
+info:
+  name: 2. Simpan Pengaturan
+  type: http
+  seq: 2
+
+http:
+  method: PUT
+  url: "{{BaseUrl}}/api/v1/admin/settings"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "ai_base_url": "https://openrouter.ai/api/v1",
+        "ai_api_key": "sk-or-v1-ganti-dengan-kunci-anda",
+        "ai_models": [
+          "openai/gpt-4o-mini",
+          "openai/gpt-4o",
+          "anthropic/claude-3-5-sonnet",
+          "google/gemini-1.5-flash",
+          "meta-llama/llama-3.1-70b-instruct"
+        ],
+        "similarity_high": 90,
+        "similarity_medium": 80,
+        "paste_high": 70,
+        "paste_medium": 30
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menyimpan koneksi AI dan ambang default.
+
+  **Token:** `{{adminToken}}`.
+
+  **Body:**
+
+  | Field | Aturan |
+  |---|---|
+  | `ai_base_url` | wajib, diawali `http://` atau `https://` |
+  | `ai_api_key` | opsional; **kosong berarti kunci lama tetap dipakai** |
+  | `ai_models` | tepat 5 model, tidak ada yang kosong atau dobel |
+  | `similarity_high` / `similarity_medium` | 0–100, high harus > medium |
+  | `paste_high` / `paste_medium` | 0–100, high harus > medium |
+
+  **Hasil yang diharapkan — 200 OK:** data pengaturan terbaru, dengan
+  `ai_api_key_masked` berbentuk tersamar (mis. `sk-…anda`).
+
+  API key tersimpan terenkripsi di database. Nilainya tidak pernah
+  dikembalikan utuh oleh API mana pun, dan tidak ditulis ke log server.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `URL_INVALID` | base URL kosong atau bukan http/https |
+  | 400 | `MODEL_LIST_INVALID` | model bukan tepat 5, ada yang kosong/dobel |
+  | 400 | `SIMILARITY_RANGE_INVALID` | ambang kemiripan di luar 0–100 atau high ≤ medium |
+  | 400 | `PASTE_RANGE_INVALID` | ambang tempel di luar 0–100 atau high ≤ medium |
+  | 400 | `VALIDATION_ERROR` | body bukan JSON |
+  | 401/403 | token | `adminToken` belum diisi atau bukan admin |

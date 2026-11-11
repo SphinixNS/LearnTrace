@@ -2,6 +2,8 @@ package repository
 
 import (
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	"backend/internal/model"
@@ -21,12 +23,13 @@ var (
 	// ErrAssignmentNotFound dikembalikan saat tugas tidak ditemukan.
 	ErrAssignmentNotFound = errors.New("assignment not found")
 
-	ErrTeacherSubmissionNotFound     = errors.New("submission not found")
-	ErrTeacherSubmissionNotSubmitted = errors.New("submission has not been submitted")
-	ErrTeacherSubmissionForbidden    = errors.New("submission is not owned by teacher")
-	ErrTeacherAnswerNotInSubmission  = errors.New("answer is not in submission")
-	ErrTeacherInvalidScore           = errors.New("score must be a non-negative number")
-	ErrTeacherScoreExceedsWeight     = errors.New("score exceeds question weight")
+	ErrTeacherSubmissionNotFound      = errors.New("submission not found")
+	ErrTeacherSubmissionNotSubmitted  = errors.New("submission has not been submitted")
+	ErrTeacherSubmissionAlreadyGraded = errors.New("submission has already been graded")
+	ErrTeacherSubmissionForbidden     = errors.New("submission is not owned by teacher")
+	ErrTeacherAnswerNotInSubmission   = errors.New("answer is not in submission")
+	ErrTeacherInvalidScore            = errors.New("score must be a non-negative number")
+	ErrTeacherScoreExceedsWeight      = errors.New("score exceeds question weight")
 )
 
 // TeacherClassSummary adalah satu baris daftar kelas milik guru. Saat ini satu
@@ -131,35 +134,6 @@ type SubmissionBrief struct {
 	TotalScore  *float64
 }
 
-// GradeAnswerInput adalah nilai dan feedback yang diberikan guru untuk satu jawaban.
-type GradeAnswerInput struct {
-	AnswerID int64
-	Score    float64
-	Feedback *string
-}
-
-// GradedAnswer adalah nilai jawaban yang disimpan.
-type GradedAnswer struct {
-	AnswerID   int64
-	Score      float64
-	Feedback   *string
-	AutoGraded bool
-}
-
-// GradeSubmissionResult adalah hasil penyimpanan penilaian guru.
-type GradeSubmissionResult struct {
-	SubmissionID int64
-	TotalScore   float64
-	GradedAt     time.Time
-	Answers      []GradedAnswer
-}
-
-// AutoGradeSubmissionResult adalah hasil penilaian otomatis jawaban singkat.
-type AutoGradeSubmissionResult struct {
-	UpdatedCount int
-	Answers      []GradedAnswer
-}
-
 // TeacherRepository menyediakan data BE-07 dan BE-08: dashboard, kelas, dan tugas guru.
 //
 // Semua metode menerima ID profil Teacher (bukan ID akun User), kecuali
@@ -182,6 +156,10 @@ type TeacherRepository interface {
 	HasSubmissions(assignmentID int64) (bool, error)
 	GetAssignmentDefaults() (pasteHigh, pasteMedium float64, timeLimitMinutes *int)
 
+	// FindAssignmentPasteThresholds membaca ambang paste milik satu tugas
+	// tanpa memuat soal dan daftar pengerjaannya (dipakai ekspor BE-18).
+	FindAssignmentPasteThresholds(assignmentID int64) (pasteHigh, pasteMedium float64, err error)
+
 	// BE-09: Publish and Close
 	PublishAssignment(assignmentID int64, publishedAt time.Time) error
 	CloseAssignment(assignmentID int64) error
@@ -191,11 +169,25 @@ type TeacherRepository interface {
 	ListAssignmentSubmissions(assignmentID, classID int64, statusFilter *string, search string, page, limit int) ([]AssignmentSubmissionRow, int64, error)
 	FindTeacherSubmission(submissionID int64) (*TeacherSubmissionRow, error)
 	ListSubmissionMetricEvents(submissionIDs []int64) (map[int64][]model.ActivityEvent, error)
+	// BE-16: replay pengerjaan dan linimasa aktivitas. Replay dibatasi per
+	// jawaban yang bisa diputar ulang, tanpa memuat isi jawaban.
+	FindTeacherSubmissionForReplay(teacherID, submissionID int64) (*TeacherSubmissionReplayRow, error)
+	// ListSubmissionReplayEvents mengambil satu halaman event replay setelah
+	// seq tertentu. answerIDFilter membatasi ke jawaban yang boleh diputar
+	// ulang; includeSessionEvents menyertakan event sesi dengan answer_id
+	// NULL. Nilai kedua true berarti masih ada event berikutnya.
+	ListSubmissionReplayEvents(submissionID int64, answerIDFilter []int64, includeSessionEvents bool, afterSeq, limit int) ([]model.ActivityEvent, bool, error)
+	// ListTimelineEvents mengambil event linimasa satu pengerjaan tanpa
+	// payload ActivityEvent, khusus jenis event yang tampil di linimasa.
+	ListTimelineEvents(submissionID int64) ([]model.ActivityEvent, error)
 	SumAnswerContentLengths(submissionIDs []int64) (map[int64]int, error)
 
 	// BE-17: penilaian manual dan otomatis.
 	GradeSubmission(teacherID, submissionID int64, answers []GradeAnswerInput, generalFeedback *string, now time.Time) (*GradeSubmissionResult, error)
 	AutoGradeSubmission(teacherID, submissionID int64, now time.Time) (*AutoGradeSubmissionResult, error)
+
+	// BE-18: ekspor nilai CSV.
+	ListAssignmentExportRows(assignmentID int64) ([]ExportSubmissionRow, error)
 }
 
 type gormTeacherRepository struct {
@@ -580,8 +572,38 @@ func (r *gormTeacherRepository) HasSubmissions(assignmentID int64) (bool, error)
 }
 
 // GetAssignmentDefaults mengembalikan nilai default untuk pembuatan tugas.
+// Ambang tempel diambil dari Pengaturan Sistem (BE-19); kalau belum pernah
+// diatur atau nilainya tidak sah, memakai default brief §8.4 (70/30).
 func (r *gormTeacherRepository) GetAssignmentDefaults() (pasteHigh, pasteMedium float64, timeLimitMinutes *int) {
-	return 70.0, 30.0, nil
+	pasteHigh = 70.0
+	pasteMedium = 30.0
+
+	if value, _, _, found, err := GetSettingAsString(r.db, "paste_high"); err == nil && found {
+		if parsed, parseErr := strconv.ParseFloat(strings.TrimSpace(value), 64); parseErr == nil && parsed > 0 && parsed <= 100 {
+			pasteHigh = parsed
+		}
+	}
+	if value, _, _, found, err := GetSettingAsString(r.db, "paste_medium"); err == nil && found {
+		if parsed, parseErr := strconv.ParseFloat(strings.TrimSpace(value), 64); parseErr == nil && parsed >= 0 && parsed < pasteHigh {
+			pasteMedium = parsed
+		}
+	}
+
+	return pasteHigh, pasteMedium, nil
+}
+
+// FindAssignmentPasteThresholds membaca ambang paste milik satu tugas.
+// ErrAssignmentNotFound dikembalikan bila tugas tidak ada.
+func (r *gormTeacherRepository) FindAssignmentPasteThresholds(assignmentID int64) (float64, float64, error) {
+	var assignment model.Assignment
+	err := r.db.Select("id", "paste_high", "paste_medium").First(&assignment, assignmentID).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, 0, ErrAssignmentNotFound
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	return assignment.PasteHigh, assignment.PasteMedium, nil
 }
 
 // PublishAssignment mengubah status tugas menjadi published dan set published_at.

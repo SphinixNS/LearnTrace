@@ -23,12 +23,17 @@ docs {
   salah satu `alt_keywords`. Jawaban cocok mendapat nilai penuh sesuai bobot;
   jawaban lain mendapat 0.
 
-  Nilai yang sebelumnya ditimpa guru tidak akan diganti. Endpoint ini memperbarui
-  total nilai yang tersimpan, tetapi status tetap `submitted` sampai guru
-  menyimpan penilaian manual.
+  `answers[]` hanya memuat jawaban yang berubah; soal `short` tanpa
+  `answer_key` dilewati tanpa dinilai. Nilai yang sebelumnya ditimpa guru tidak
+  akan diganti. Endpoint ini memperbarui total nilai yang tersimpan, tetapi
+  status tetap `submitted` sampai guru menyimpan penilaian manual.
+
+  Endpoint ini tidak berlaku untuk pengerjaan yang sudah dinilai agar nilai
+  resmi tidak berubah tanpa aksi guru; simpan perubahan lewat penilaian manual.
 
   **Gagal:**
   - `404 SUBMISSION_NOT_FOUND` — pengerjaan tidak ada
   - `403 FORBIDDEN` — pengerjaan bukan milik guru ini
   - `409 SUBMISSION_NOT_SUBMITTED` — pengerjaan belum dikumpulkan
+  - `409 SUBMISSION_ALREADY_GRADED` — pengerjaan sudah dinilai
 }

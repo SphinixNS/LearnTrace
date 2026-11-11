@@ -211,6 +211,67 @@ func TestUpdateAnswerContent_AtomicRules_Integration(t *testing.T) {
 // startedAtPtr adalah helper kecil untuk *time.Time pada seed.
 func startedAtPtr(t time.Time) *time.Time { return &t }
 
+// TestSubmitSubmission_RoundsTotalScore_Integration memastikan total_score
+// hasil auto-grade dibulatkan ke dua desimal, bukan 0.30000000000000004.
+func TestSubmitSubmission_RoundsTotalScore_Integration(t *testing.T) {
+	db := newIntegrationDB(t)
+	teacher := createTeacher(t, db, "guru-bulat@repo.test", "Guru Bulat")
+
+	subject := model.Subject{Name: "Mapel Bulat"}
+	mustCreate(t, db, &subject)
+	mustCreate(t, db, &model.TeacherSubject{TeacherID: teacher.ID, SubjectID: subject.ID})
+	class := model.Class{Name: "Kelas Bulat"}
+	mustCreate(t, db, &class)
+	mustCreate(t, db, &model.ClassSubject{ClassID: class.ID, SubjectID: subject.ID, TeacherID: teacher.ID})
+
+	assignment := model.Assignment{
+		ClassSubjectID: class.ID,
+		CreatedBy:      teacher.ID,
+		Title:          "Tugas Bulat",
+		DueAt:          time.Now().Add(24 * time.Hour),
+		Status:         "published",
+	}
+	mustCreate(t, db, &assignment)
+	keySatu := "satu"
+	keyDua := "dua"
+	mustCreate(t, db, &model.Question{AssignmentID: assignment.ID, OrderNo: 1, Type: "short", Prompt: "Soal 1", Weight: 0.1, AnswerKey: &keySatu})
+	mustCreate(t, db, &model.Question{AssignmentID: assignment.ID, OrderNo: 2, Type: "short", Prompt: "Soal 2", Weight: 0.2, AnswerKey: &keyDua})
+
+	student := createActivityStudent(t, db, "bulat@repo.test", "Siswa Bulat")
+	mustCreate(t, db, &model.ClassStudent{ClassID: class.ID, StudentID: student.ID})
+
+	submission := model.Submission{
+		AssignmentID: assignment.ID,
+		StudentID:    student.ID,
+		Status:       "in_progress",
+		StartedAt:    startedAtPtr(time.Now().Add(-5 * time.Minute)),
+	}
+	mustCreate(t, db, &submission)
+
+	questions := []model.Question{}
+	if err := db.Where("assignment_id = ?", assignment.ID).Order("order_no ASC").Find(&questions).Error; err != nil {
+		t.Fatalf("gagal membaca soal: %v", err)
+	}
+	contentSatu := "satu"
+	contentDua := "dua"
+	mustCreate(t, db, &model.Answer{SubmissionID: submission.ID, QuestionID: questions[0].ID, Content: &contentSatu})
+	mustCreate(t, db, &model.Answer{SubmissionID: submission.ID, QuestionID: questions[1].ID, Content: &contentDua})
+
+	repo := repository.NewStudentRepository(db)
+	result, err := repo.SubmitSubmission(submission.ID, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("SubmitSubmission gagal: %v", err)
+	}
+	if result.AutoGradedCount != 2 {
+		t.Fatalf("kedua jawaban short harus dinilai otomatis: %+v", result)
+	}
+	// 0.1 + 0.2 pada float menghasilkan 0.30000000000000004; total yang
+	// dikembalikan API harus sudah dibulatkan ke 0.3.
+	if result.Submission.TotalScore == nil || *result.Submission.TotalScore != 0.3 {
+		t.Fatalf("total nilai harus dibulatkan ke 0.3, didapat %+v", result.Submission.TotalScore)
+	}
+}
+
 // TestUpdateAnswerContent_LongContentNoTruncation_Integration memastikan
 // jawaban sepanjang batas API 100.000 karakter tersimpan penuh, bukan terpotong
 // senyap ke 65.535 byte oleh kolom lama.

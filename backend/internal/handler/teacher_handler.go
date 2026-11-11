@@ -327,6 +327,12 @@ func writeTeacherError(c *gin.Context, err error) {
 		response.Error(c, http.StatusBadRequest, err.Error(), "ANSWER_NOT_IN_SUBMISSION")
 	case errors.Is(err, service.ErrSubmissionNotSubmitted):
 		response.Error(c, http.StatusConflict, err.Error(), "SUBMISSION_NOT_SUBMITTED")
+	case errors.Is(err, service.ErrSubmissionAlreadyGraded):
+		response.Error(c, http.StatusConflict, err.Error(), "SUBMISSION_ALREADY_GRADED")
+	case errors.Is(err, service.ErrDuplicateAnswer):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+	case errors.Is(err, service.ErrInvalidReplayCursor):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
 	case errors.Is(err, service.ErrGradeAnswersRequired):
 		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
 

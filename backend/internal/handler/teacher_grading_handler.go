@@ -1,8 +1,11 @@
 package handler
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"backend/internal/dto"
 	"backend/internal/response"
@@ -25,6 +28,13 @@ func (h *TeacherHandler) GradeSubmission(c *gin.Context) {
 
 	var request dto.GradeSubmissionRequest
 	if err := c.ShouldBindJSON(&request); err != nil {
+		// Nilai yang bukan angka tetap dilaporkan sebagai INVALID_SCORE agar
+		// frontend bisa menandai field nilai, bukan sebagai body rusak.
+		var typeErr *json.UnmarshalTypeError
+		if errors.As(err, &typeErr) && strings.Contains(typeErr.Field, "score") {
+			response.Error(c, http.StatusBadRequest, "Nilai harus berupa angka", "INVALID_SCORE")
+			return
+		}
 		response.Error(c, http.StatusBadRequest, "Body penilaian tidak valid", "VALIDATION_ERROR")
 		return
 	}

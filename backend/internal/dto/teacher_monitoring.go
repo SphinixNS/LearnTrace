@@ -113,11 +113,16 @@ type TeacherSubmissionReplayEvent struct {
 }
 
 // TeacherSubmissionReplayResponse adalah respons GET
-// /api/v1/teacher/submissions/:id/replay.
+// /api/v1/teacher/submissions/:id/replay. HasMore true berarti masih ada event
+// berikutnya yang bisa diambil dengan after_seq = seq event terakhir.
+// ReplayUnavailable true berarti seluruh soal pengerjaan ini tidak bisa
+// diputar ulang (semuanya short), sehingga answers kosong memang wajar.
 type TeacherSubmissionReplayResponse struct {
-	SubmissionID int64                           `json:"submission_id"`
-	Answers      []TeacherSubmissionReplayAnswer `json:"answers"`
-	Events       []TeacherSubmissionReplayEvent  `json:"events"`
+	SubmissionID      int64                           `json:"submission_id"`
+	Answers           []TeacherSubmissionReplayAnswer `json:"answers"`
+	Events            []TeacherSubmissionReplayEvent  `json:"events"`
+	HasMore           bool                            `json:"has_more"`
+	ReplayUnavailable bool                            `json:"replay_unavailable"`
 }
 
 // TeacherSubmissionTimelineItem adalah satu kejadian penting pada linimasa.

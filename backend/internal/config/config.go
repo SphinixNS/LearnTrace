@@ -20,6 +20,11 @@ type Config struct {
 
 	JWTSecret      string
 	AllowedOrigins string
+
+	// AppEncryptionKey dipakai mengenkripsi data rahasia yang disimpan di
+	// database, misalnya API key penyedia AI (BE-19). Kosong berarti data
+	// rahasia disimpan apa adanya; API tetap tidak pernah mengembalikannya.
+	AppEncryptionKey string
 }
 
 // Load memuat konfigurasi dari file .env (kalau ada) dan environment variable.
@@ -42,6 +47,8 @@ func Load() *Config {
 
 		JWTSecret:      getEnv("JWT_SECRET", "learntrace-secret-key-change-in-prod"),
 		AllowedOrigins: getEnv("ALLOWED_ORIGINS", "http://localhost:5173,http://localhost:3000"),
+
+		AppEncryptionKey: getEnv("APP_ENCRYPTION_KEY", ""),
 	}
 }
 

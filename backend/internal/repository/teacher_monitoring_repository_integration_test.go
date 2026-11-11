@@ -2,6 +2,7 @@ package repository_test
 
 import (
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -233,6 +234,147 @@ func TestFindTeacherSubmission_Integration(t *testing.T) {
 
 	if _, err := repo.FindTeacherSubmission(999999); err != gorm.ErrRecordNotFound {
 		t.Fatalf("pengerjaan tidak ada harus gorm.ErrRecordNotFound, didapat %v", err)
+	}
+}
+
+func TestListSubmissionReplayEvents_Integration(t *testing.T) {
+	db := newIntegrationDB(t)
+	fixture := seedMonitoringFixture(t, db)
+	repo := repository.NewTeacherRepository(db)
+	answers := loadSubmissionAnswers(t, db, fixture.submitted.ID)
+	essayAnswer := answers[fixture.questions[0].ID]
+	shortAnswer := answers[fixture.questions[1].ID]
+
+	events := []model.ActivityEvent{
+		{SubmissionID: fixture.submitted.ID, Seq: 6, Type: "type", AnswerID: &essayAnswer.ID, ClientOffsetMs: 60000, Payload: json.RawMessage(`{"length":3}`)},
+		{SubmissionID: fixture.submitted.ID, Seq: 7, Type: "paste", AnswerID: &essayAnswer.ID, ClientOffsetMs: 61000, Payload: json.RawMessage(`{"length":9}`)},
+		{SubmissionID: fixture.submitted.ID, Seq: 8, Type: "type", AnswerID: &shortAnswer.ID, ClientOffsetMs: 62000, Payload: json.RawMessage(`{"length":1}`)},
+	}
+	for i := range events {
+		mustCreate(t, db, &events[i])
+	}
+
+	// Replay seluruh pengerjaan: event sesi (answer_id NULL) dan event essay ikut,
+	// event short dikecualikan.
+	rows, hasMore, err := repo.ListSubmissionReplayEvents(fixture.submitted.ID, []int64{essayAnswer.ID}, true, 0, 100)
+	if err != nil {
+		t.Fatalf("ListSubmissionReplayEvents gagal: %v", err)
+	}
+	if hasMore || len(rows) != 7 {
+		t.Fatalf("expected 7 event (5 sesi + 2 essay), got %d (has_more=%v)", len(rows), hasMore)
+	}
+	for i, row := range rows {
+		if row.Seq != i+1 {
+			t.Fatalf("event harus urut seq, posisi %d berisi seq %d", i, row.Seq)
+		}
+		if row.Seq == 8 {
+			t.Fatalf("event jawaban short tidak boleh ikut replay: %+v", row)
+		}
+	}
+
+	// Filter satu jawaban: hanya event essay, tanpa event sesi.
+	rows, hasMore, err = repo.ListSubmissionReplayEvents(fixture.submitted.ID, []int64{essayAnswer.ID}, false, 0, 100)
+	if err != nil {
+		t.Fatalf("ListSubmissionReplayEvents per jawaban gagal: %v", err)
+	}
+	if hasMore || len(rows) != 2 || rows[0].Seq != 6 || rows[1].Seq != 7 {
+		t.Fatalf("filter jawaban tidak sesuai: %+v", rows)
+	}
+
+	// Paginasi: after_seq melewati event yang sudah diterima dan limit memotong
+	// halaman berikutnya.
+	rows, hasMore, err = repo.ListSubmissionReplayEvents(fixture.submitted.ID, []int64{essayAnswer.ID}, true, 5, 1)
+	if err != nil {
+		t.Fatalf("ListSubmissionReplayEvents berhalaman gagal: %v", err)
+	}
+	if !hasMore || len(rows) != 1 || rows[0].Seq != 6 {
+		t.Fatalf("halaman replay tidak sesuai: %+v (has_more=%v)", rows, hasMore)
+	}
+
+	// Tanpa jawaban replayable dan tanpa event sesi, hasilnya kosong.
+	rows, hasMore, err = repo.ListSubmissionReplayEvents(fixture.submitted.ID, nil, false, 0, 100)
+	if err != nil || len(rows) != 0 || hasMore {
+		t.Fatalf("filter kosong harus menghasilkan halaman kosong: %+v %v %v", rows, hasMore, err)
+	}
+}
+
+func TestListTimelineEvents_Integration(t *testing.T) {
+	db := newIntegrationDB(t)
+	fixture := seedMonitoringFixture(t, db)
+	repo := repository.NewTeacherRepository(db)
+
+	events, err := repo.ListTimelineEvents(fixture.submitted.ID)
+	if err != nil {
+		t.Fatalf("ListTimelineEvents gagal: %v", err)
+	}
+	// Fixture Andi punya 5 event; hanya session_start, tab_hidden, dan
+	// tab_visible yang termasuk linimasa. Event type dan paste dikecualikan.
+	if len(events) != 3 {
+		t.Fatalf("expected 3 event linimasa, got %d: %+v", len(events), events)
+	}
+	wantSeqs := []int{1, 3, 4}
+	wantTypes := []string{"session_start", "tab_hidden", "tab_visible"}
+	for i, event := range events {
+		if event.Seq != wantSeqs[i] {
+			t.Fatalf("event harus urut seq, posisi %d ekspektasi seq %d didapat %d", i, wantSeqs[i], event.Seq)
+		}
+		if event.Type != wantTypes[i] {
+			t.Fatalf("event %d ekspektasi %s, didapat %s", i, wantTypes[i], event.Type)
+		}
+		// Payload sengaja tidak dimuat untuk linimasa.
+		if event.Payload != nil {
+			t.Fatalf("payload tidak boleh dimuat pada event linimasa: %+v", event)
+		}
+	}
+
+	// Pengerjaan Budi hanya punya event type, jadi linimasanya kosong.
+	budiEvents, err := repo.ListTimelineEvents(fixture.inProgress.ID)
+	if err != nil {
+		t.Fatalf("ListTimelineEvents in_progress gagal: %v", err)
+	}
+	if len(budiEvents) != 0 {
+		t.Fatalf("linimasa tanpa event linimasa harus kosong: %+v", budiEvents)
+	}
+
+	ghostEvents, err := repo.ListTimelineEvents(999999)
+	if err != nil || len(ghostEvents) != 0 {
+		t.Fatalf("pengerjaan tidak ada harus menghasilkan daftar kosong: %+v %v", ghostEvents, err)
+	}
+}
+
+func TestFindTeacherSubmissionForReplay_Integration(t *testing.T) {
+	db := newIntegrationDB(t)
+	fixture := seedMonitoringFixture(t, db)
+	repo := repository.NewTeacherRepository(db)
+	answers := loadSubmissionAnswers(t, db, fixture.submitted.ID)
+	essayAnswer := answers[fixture.questions[0].ID]
+	shortAnswer := answers[fixture.questions[1].ID]
+
+	row, err := repo.FindTeacherSubmissionForReplay(fixture.teacher.ID, fixture.submitted.ID)
+	if err != nil {
+		t.Fatalf("FindTeacherSubmissionForReplay gagal: %v", err)
+	}
+	if row.SubmissionID != fixture.submitted.ID || row.Status != "submitted" ||
+		row.StartedAt == nil || row.SubmittedAt == nil {
+		t.Fatalf("data pengerjaan tidak sesuai: %+v", row)
+	}
+	if len(row.Answers) != 2 {
+		t.Fatalf("expected 2 jawaban, got %d", len(row.Answers))
+	}
+	if row.Answers[0].AnswerID != essayAnswer.ID || row.Answers[0].QuestionID != fixture.questions[0].ID || row.Answers[0].Type != "essay" {
+		t.Errorf("jawaban pertama tidak sesuai: %+v", row.Answers[0])
+	}
+	if row.Answers[1].AnswerID != shortAnswer.ID || row.Answers[1].Type != "short" {
+		t.Errorf("jawaban kedua tidak sesuai: %+v", row.Answers[1])
+	}
+
+	if _, err := repo.FindTeacherSubmissionForReplay(fixture.teacher.ID, 999999); err != gorm.ErrRecordNotFound {
+		t.Fatalf("pengerjaan tidak ada harus gorm.ErrRecordNotFound, didapat %v", err)
+	}
+
+	otherTeacher := createTeacher(t, db, "guru-replay-lain@repo.test", "Guru Replay Lain")
+	if _, err := repo.FindTeacherSubmissionForReplay(otherTeacher.ID, fixture.submitted.ID); !errors.Is(err, repository.ErrTeacherSubmissionForbidden) {
+		t.Fatalf("guru lain harus ditolak, didapat: %v", err)
 	}
 }
 

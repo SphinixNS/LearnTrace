@@ -3,6 +3,7 @@ package service_test
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"testing"
 	"time"
 
@@ -18,6 +19,10 @@ type mockTeacherRepository struct {
 	teacher       *model.Teacher
 	teacherErr    error
 	teacherUserID int64
+
+	// Ambang default dari Pengaturan Sistem (BE-19) untuk test fallback.
+	defaultPasteHigh   float64
+	defaultPasteMedium float64
 
 	snapshot           *repository.TeacherDashboardSnapshot
 	dashboardErr       error
@@ -108,6 +113,18 @@ func (m *mockTeacherRepository) FindAssignmentByID(assignmentID int64) (*reposit
 	return nil, repository.ErrAssignmentNotFound
 }
 
+func (m *mockTeacherRepository) FindAssignmentPasteThresholds(assignmentID int64) (float64, float64, error) {
+	// Mock ekspor memakai ambang dari detail yang disiapkan test; tugas
+	// tidak ada mengikuti perilaku FindAssignmentByID.
+	if m.assignmentErr != nil {
+		return 0, 0, m.assignmentErr
+	}
+	if m.assignmentDetail != nil {
+		return m.assignmentDetail.Assignment.PasteHigh, m.assignmentDetail.Assignment.PasteMedium, nil
+	}
+	return 0, 0, repository.ErrAssignmentNotFound
+}
+
 func (m *mockTeacherRepository) CheckAssignmentOwnership(assignmentID, teacherID int64) (bool, error) {
 	return m.ownerResult, m.ownerErr
 }
@@ -147,6 +164,10 @@ func (m *mockTeacherRepository) HasSubmissions(assignmentID int64) (bool, error)
 }
 
 func (m *mockTeacherRepository) GetAssignmentDefaults() (pasteHigh, pasteMedium float64, timeLimitMinutes *int) {
+	// Nilai default dari Pengaturan Sistem (BE-19); test bisa menimpanya.
+	if m.defaultPasteHigh > 0 || m.defaultPasteMedium > 0 {
+		return m.defaultPasteHigh, m.defaultPasteMedium, nil
+	}
 	return 70.0, 30.0, nil
 }
 
@@ -206,6 +227,80 @@ func (m *mockTeacherRepository) ListSubmissionMetricEvents(submissionIDs []int64
 	return m.metricEvents, nil
 }
 
+func (m *mockTeacherRepository) FindTeacherSubmissionForReplay(teacherID, submissionID int64) (*repository.TeacherSubmissionReplayRow, error) {
+	if m.teacherSubmissionErr != nil {
+		return nil, m.teacherSubmissionErr
+	}
+	if m.teacherSubmission == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+	if !m.ownerResult {
+		return nil, repository.ErrTeacherSubmissionForbidden
+	}
+	row := &repository.TeacherSubmissionReplayRow{
+		SubmissionID: m.teacherSubmission.SubmissionID,
+		Status:       m.teacherSubmission.Status,
+		StartedAt:    m.teacherSubmission.StartedAt,
+		SubmittedAt:  m.teacherSubmission.SubmittedAt,
+	}
+	for _, answer := range m.teacherSubmission.Answers {
+		row.Answers = append(row.Answers, repository.TeacherSubmissionReplayAnswerRow{
+			AnswerID:   answer.AnswerID,
+			QuestionID: answer.QuestionID,
+			Type:       answer.Type,
+		})
+	}
+	return row, nil
+}
+
+// timelineEventTypes mencerminkan filter ListTimelineEvents pada repository.
+var timelineEventTypes = map[string]struct{}{
+	"session_start": {}, "question_switch": {}, "tab_hidden": {},
+	"tab_visible": {}, "blur": {}, "focus": {}, "submit": {},
+}
+
+func (m *mockTeacherRepository) ListTimelineEvents(submissionID int64) ([]model.ActivityEvent, error) {
+	if m.metricEventsErr != nil {
+		return nil, m.metricEventsErr
+	}
+	var events []model.ActivityEvent
+	for _, event := range m.metricEvents[submissionID] {
+		if _, ok := timelineEventTypes[event.Type]; ok {
+			events = append(events, event)
+		}
+	}
+	return events, nil
+}
+
+func (m *mockTeacherRepository) ListSubmissionReplayEvents(submissionID int64, answerIDFilter []int64, includeSessionEvents bool, afterSeq, limit int) ([]model.ActivityEvent, bool, error) {
+	if m.metricEventsErr != nil {
+		return nil, false, m.metricEventsErr
+	}
+	allowed := make(map[int64]struct{}, len(answerIDFilter))
+	for _, id := range answerIDFilter {
+		allowed[id] = struct{}{}
+	}
+	var events []model.ActivityEvent
+	for _, event := range m.metricEvents[submissionID] {
+		if event.Seq <= afterSeq {
+			continue
+		}
+		if event.AnswerID == nil {
+			if !includeSessionEvents {
+				continue
+			}
+		} else if _, ok := allowed[*event.AnswerID]; !ok {
+			continue
+		}
+		events = append(events, event)
+	}
+	hasMore := len(events) > limit
+	if hasMore {
+		events = events[:limit]
+	}
+	return events, hasMore, nil
+}
+
 func (m *mockTeacherRepository) SumAnswerContentLengths(submissionIDs []int64) (map[int64]int, error) {
 	if m.answerChars == nil {
 		return map[int64]int{}, nil
@@ -237,6 +332,10 @@ func (m *mockTeacherRepository) AutoGradeSubmission(teacherID, submissionID int6
 		return m.autoGradeResult, nil
 	}
 	return &repository.AutoGradeSubmissionResult{Answers: []repository.GradedAnswer{}}, nil
+}
+
+func (m *mockTeacherRepository) ListAssignmentExportRows(assignmentID int64) ([]repository.ExportSubmissionRow, error) {
+	return []repository.ExportSubmissionRow{}, nil
 }
 
 func (m *mockTeacherRepository) FindClassDetail(teacherID, classID int64) (*repository.TeacherClassDetail, error) {
@@ -906,7 +1005,7 @@ func TestTeacherService_GetSubmissionReplay_FiltersShortAndOrdersEvents(t *testi
 		},
 	}
 
-	result, err := service.NewTeacherService(repo).GetSubmissionReplay(11, 100, nil)
+	result, err := service.NewTeacherService(repo).GetSubmissionReplay(11, 100, nil, 0, 0)
 	if err != nil {
 		t.Fatalf("Ekspektasi tanpa error, didapat: %v", err)
 	}
@@ -945,7 +1044,7 @@ func TestTeacherService_GetSubmissionReplay_FiltersByAnswer(t *testing.T) {
 		},
 	}
 
-	result, err := service.NewTeacherService(repo).GetSubmissionReplay(11, 100, &queryAnswerID)
+	result, err := service.NewTeacherService(repo).GetSubmissionReplay(11, 100, &queryAnswerID, 0, 0)
 	if err != nil {
 		t.Fatalf("Ekspektasi tanpa error, didapat: %v", err)
 	}
@@ -954,6 +1053,47 @@ func TestTeacherService_GetSubmissionReplay_FiltersByAnswer(t *testing.T) {
 	}
 	if len(result.Events) != 1 || result.Events[0].AnswerID == nil || *result.Events[0].AnswerID != queryAnswerID {
 		t.Fatalf("hanya event jawaban yang diminta yang boleh dikembalikan: %+v", result.Events)
+	}
+}
+
+func TestTeacherService_GetSubmissionReplay_PaginatesEvents(t *testing.T) {
+	essayAnswerID := int64(10)
+	repo := &mockTeacherRepository{
+		ownerResult: true,
+		teacherSubmission: &repository.TeacherSubmissionRow{
+			SubmissionID: 100,
+			AssignmentID: 1,
+			Answers: []repository.TeacherSubmissionAnswerRow{
+				{AnswerID: essayAnswerID, QuestionID: 1, Type: "essay"},
+			},
+		},
+		metricEvents: map[int64][]model.ActivityEvent{
+			100: {
+				{Seq: 1, Type: "session_start"},
+				{Seq: 2, Type: "type", AnswerID: &essayAnswerID},
+				{Seq: 3, Type: "type", AnswerID: &essayAnswerID},
+			},
+		},
+	}
+
+	first, err := service.NewTeacherService(repo).GetSubmissionReplay(11, 100, nil, 0, 2)
+	if err != nil {
+		t.Fatalf("Ekspektasi tanpa error, didapat: %v", err)
+	}
+	if len(first.Events) != 2 || !first.HasMore || first.Events[1].Seq != 2 {
+		t.Fatalf("halaman pertama tidak sesuai: %+v", first.Events)
+	}
+
+	second, err := service.NewTeacherService(repo).GetSubmissionReplay(11, 100, nil, 2, 2)
+	if err != nil {
+		t.Fatalf("Ekspektasi tanpa error, didapat: %v", err)
+	}
+	if len(second.Events) != 1 || second.HasMore || second.Events[0].Seq != 3 {
+		t.Fatalf("halaman kedua tidak sesuai: %+v", second.Events)
+	}
+
+	if _, err := service.NewTeacherService(repo).GetSubmissionReplay(11, 100, nil, -1, 2); !errors.Is(err, service.ErrInvalidReplayCursor) {
+		t.Fatalf("after_seq negatif harus ditolak, didapat: %v", err)
 	}
 }
 
@@ -1020,7 +1160,7 @@ func TestTeacherService_GetSubmissionReplay_Errors(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := service.NewTeacherService(tt.repo).GetSubmissionReplay(11, 100, &tt.id)
+			_, err := service.NewTeacherService(tt.repo).GetSubmissionReplay(11, 100, &tt.id, 0, 0)
 			if err == nil || err.Error() != tt.want.Error() {
 				t.Fatalf("Ekspektasi error %v, didapat %v", tt.want, err)
 			}
@@ -1066,6 +1206,9 @@ func TestTeacherService_GetSubmissionTimeline_SummarizesEvents(t *testing.T) {
 	if result.Items[2].Type != "tab_hidden" || result.Items[2].DurationMs != 40000 {
 		t.Errorf("durasi keluar tab tidak sesuai: %+v", result.Items[2])
 	}
+	if !result.Items[2].At.Equal(startedAt.Add(5 * time.Second)) {
+		t.Errorf("waktu kejadian harus dihitung dari started_at + client_offset_ms: %+v", result.Items[2])
+	}
 	if result.Items[3].Type != "tab_visible" || result.Items[3].Label != "Kembali ke tab" {
 		t.Errorf("event kembali ke tab tidak sesuai: %+v", result.Items[3])
 	}
@@ -1093,8 +1236,148 @@ func TestTeacherService_GetSubmissionTimeline_UsesSessionStartEvent(t *testing.T
 	if err != nil {
 		t.Fatalf("Ekspektasi tanpa error, didapat: %v", err)
 	}
-	if len(result.Items) != 1 || result.Items[0].Type != "session_start" || !result.Items[0].At.Equal(eventAt) {
+	if len(result.Items) != 1 || result.Items[0].Type != "session_start" {
 		t.Fatalf("event session_start tidak boleh diduplikasi: %+v", result.Items)
+	}
+	// session_start punya offset 0, jadi waktunya sama dengan started_at.
+	if !result.Items[0].At.Equal(startedAt) || result.Items[0].At.Equal(eventAt) {
+		t.Fatalf("waktu session_start harus diturunkan dari started_at: %+v", result.Items[0])
+	}
+}
+
+func TestTeacherService_GetSubmissionReplay_ReplayUnavailable(t *testing.T) {
+	shortAnswerID := int64(11)
+	essayAnswerID := int64(10)
+	tests := []struct {
+		name string
+		repo *mockTeacherRepository
+		want bool
+	}{
+		{
+			// Seluruh soal short: tidak ada jawaban yang bisa diputar ulang,
+			// respons harus memberi tanda replay_unavailable.
+			name: "semua soal short",
+			repo: &mockTeacherRepository{
+				ownerResult: true,
+				teacherSubmission: &repository.TeacherSubmissionRow{
+					SubmissionID: 100, AssignmentID: 1,
+					Answers: []repository.TeacherSubmissionAnswerRow{{AnswerID: shortAnswerID, QuestionID: 2, Type: "short"}},
+				},
+				metricEvents: map[int64][]model.ActivityEvent{
+					100: {{Seq: 1, Type: "session_start"}},
+				},
+			},
+			want: true,
+		},
+		{
+			name: "ada soal essay",
+			repo: &mockTeacherRepository{
+				ownerResult: true,
+				teacherSubmission: &repository.TeacherSubmissionRow{
+					SubmissionID: 100, AssignmentID: 1,
+					Answers: []repository.TeacherSubmissionAnswerRow{
+						{AnswerID: essayAnswerID, QuestionID: 1, Type: "essay"},
+						{AnswerID: shortAnswerID, QuestionID: 2, Type: "short"},
+					},
+				},
+			},
+			want: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := service.NewTeacherService(tt.repo).GetSubmissionReplay(11, 100, nil, 0, 0)
+			if err != nil {
+				t.Fatalf("Ekspektasi tanpa error, didapat: %v", err)
+			}
+			if result.ReplayUnavailable != tt.want {
+				t.Fatalf("replay_unavailable ekspektasi %v, didapat %v", tt.want, result.ReplayUnavailable)
+			}
+		})
+	}
+}
+
+func TestTeacherService_GetSubmissionTimeline_PairingAndEmptyEdges(t *testing.T) {
+	startedAt := time.Date(2026, 11, 10, 10, 0, 0, 0, time.UTC)
+	submittedAt := startedAt.Add(30 * time.Minute)
+	answerID := int64(10)
+	blurAnswerID := int64(11)
+	tests := []struct {
+		name      string
+		repo      *mockTeacherRepository
+		wantTypes []string
+		wantCheck func(t *testing.T, items []dto.TeacherSubmissionTimelineItem)
+	}{
+		{
+			// blur/focus di antara tab_hidden dan tab_visible tidak boleh
+			// memutus pasangan; durasi tetap dihitung sampai tab_visible.
+			name: "blur dan focus di tengah pasangan tab",
+			repo: &mockTeacherRepository{
+				ownerResult: true,
+				teacherSubmission: &repository.TeacherSubmissionRow{
+					SubmissionID: 100, AssignmentID: 1, StartedAt: &startedAt,
+				},
+				metricEvents: map[int64][]model.ActivityEvent{
+					100: {
+						{Seq: 1, Type: "tab_hidden", AnswerID: &answerID, ClientOffsetMs: 5000},
+						{Seq: 2, Type: "blur", AnswerID: &blurAnswerID, ClientOffsetMs: 10000},
+						{Seq: 3, Type: "focus", AnswerID: &blurAnswerID, ClientOffsetMs: 12000},
+						{Seq: 4, Type: "tab_visible", AnswerID: &answerID, ClientOffsetMs: 45000},
+					},
+				},
+			},
+			wantTypes: []string{"session_start", "tab_hidden", "blur", "focus", "tab_visible"},
+			wantCheck: func(t *testing.T, items []dto.TeacherSubmissionTimelineItem) {
+				t.Helper()
+				// session_start disintesis karena tidak ada event session_start.
+				if items[0].Type != "session_start" || !items[0].At.Equal(startedAt) {
+					t.Fatalf("session_start harus disintesis dari started_at: %+v", items[0])
+				}
+				if items[1].Type != "tab_hidden" || items[1].DurationMs != 40000 {
+					t.Fatalf("durasi tab_hidden harus 40000 (45000-5000): %+v", items[1])
+				}
+			},
+		},
+		{
+			// Tanpa event sama sekali, linimasa tetap punya mulai dan kumpul.
+			name: "tanpa event",
+			repo: &mockTeacherRepository{
+				ownerResult: true,
+				teacherSubmission: &repository.TeacherSubmissionRow{
+					SubmissionID: 100, AssignmentID: 1,
+					StartedAt:   &startedAt,
+					SubmittedAt: &submittedAt,
+				},
+				metricEvents: map[int64][]model.ActivityEvent{100: nil},
+			},
+			wantTypes: []string{"session_start", "submit"},
+			wantCheck: func(t *testing.T, items []dto.TeacherSubmissionTimelineItem) {
+				t.Helper()
+				if !items[0].At.Equal(startedAt) {
+					t.Fatalf("session_start harus memakai started_at: %+v", items[0])
+				}
+				if !items[1].At.Equal(submittedAt) {
+					t.Fatalf("submit harus memakai submitted_at: %+v", items[1])
+				}
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := service.NewTeacherService(tt.repo).GetSubmissionTimeline(11, 100)
+			if err != nil {
+				t.Fatalf("Ekspektasi tanpa error, didapat: %v", err)
+			}
+			if len(result.Items) != len(tt.wantTypes) {
+				t.Fatalf("jumlah item ekspektasi %d, didapat %d: %+v", len(tt.wantTypes), len(result.Items), result.Items)
+			}
+			for i, want := range tt.wantTypes {
+				if result.Items[i].Type != want {
+					t.Fatalf("item %d ekspektasi %s, didapat %s", i, want, result.Items[i].Type)
+				}
+			}
+			tt.wantCheck(t, result.Items)
+		})
 	}
 }
 
@@ -1145,7 +1428,9 @@ func TestTeacherService_GradeSubmission_ValidatesRequest(t *testing.T) {
 		{name: "answer id tidak valid", request: dto.GradeSubmissionRequest{Answers: []dto.GradeSubmissionAnswerRequest{{AnswerID: 0, Score: teacherFloat64Ptr(1)}}}, want: service.ErrAnswerNotInSubmission},
 		{name: "score wajib ada", request: dto.GradeSubmissionRequest{Answers: []dto.GradeSubmissionAnswerRequest{{AnswerID: 1}}}, want: service.ErrInvalidScore},
 		{name: "score negatif", request: dto.GradeSubmissionRequest{Answers: []dto.GradeSubmissionAnswerRequest{{AnswerID: 1, Score: teacherFloat64Ptr(-1)}}}, want: service.ErrInvalidScore},
-		{name: "answer id duplikat", request: dto.GradeSubmissionRequest{Answers: []dto.GradeSubmissionAnswerRequest{{AnswerID: 1, Score: teacherFloat64Ptr(1)}, {AnswerID: 1, Score: teacherFloat64Ptr(1)}}}, want: service.ErrAnswerNotInSubmission},
+		{name: "score NaN", request: dto.GradeSubmissionRequest{Answers: []dto.GradeSubmissionAnswerRequest{{AnswerID: 1, Score: teacherFloat64Ptr(math.NaN())}}}, want: service.ErrInvalidScore},
+		{name: "score +Inf", request: dto.GradeSubmissionRequest{Answers: []dto.GradeSubmissionAnswerRequest{{AnswerID: 1, Score: teacherFloat64Ptr(math.Inf(1))}}}, want: service.ErrInvalidScore},
+		{name: "answer id duplikat", request: dto.GradeSubmissionRequest{Answers: []dto.GradeSubmissionAnswerRequest{{AnswerID: 1, Score: teacherFloat64Ptr(1)}, {AnswerID: 1, Score: teacherFloat64Ptr(1)}}}, want: service.ErrDuplicateAnswer},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -1165,6 +1450,7 @@ func TestTeacherService_GradeSubmission_MapsRepositoryErrors(t *testing.T) {
 		{repository.ErrTeacherSubmissionNotFound, service.ErrSubmissionNotFound},
 		{repository.ErrTeacherSubmissionForbidden, service.ErrTeacherSubmissionForbidden},
 		{repository.ErrTeacherSubmissionNotSubmitted, service.ErrSubmissionNotSubmitted},
+		{repository.ErrTeacherSubmissionAlreadyGraded, service.ErrSubmissionAlreadyGraded},
 		{repository.ErrTeacherAnswerNotInSubmission, service.ErrAnswerNotInSubmission},
 		{repository.ErrTeacherInvalidScore, service.ErrInvalidScore},
 		{repository.ErrTeacherScoreExceedsWeight, service.ErrScoreExceedsWeight},

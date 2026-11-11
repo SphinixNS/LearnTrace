@@ -38,13 +38,15 @@ docs {
   Setelah disimpan, server menghitung `total_score` dari nilai yang tersimpan,
   mengubah status menjadi `graded`, serta mengisi `graded_at` dan `graded_by`.
   Jawaban yang tidak disertakan tidak diubah; jawaban tanpa nilai berkontribusi
-  0 ke total.
+  0 ke total. Minimal satu `answer_id` harus dikirim. `answer_id` ganda
+  ditolak. `general_feedback` yang tidak dikirim tidak menghapus feedback yang
+  sudah tersimpan.
 
   **Gagal:**
   - `404 SUBMISSION_NOT_FOUND` — pengerjaan tidak ada
   - `403 FORBIDDEN` — pengerjaan bukan milik guru ini
   - `409 SUBMISSION_NOT_SUBMITTED` — pengerjaan belum dikumpulkan
-  - `400 INVALID_SCORE` — nilai negatif atau tidak valid
+  - `400 INVALID_SCORE` — nilai bukan angka, negatif, atau tidak valid
   - `400 SCORE_EXCEEDS_WEIGHT` — nilai melebihi bobot
   - `400 ANSWER_NOT_IN_SUBMISSION` — jawaban bukan bagian dari pengerjaan
 }
