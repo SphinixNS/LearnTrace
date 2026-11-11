@@ -768,7 +768,7 @@
 
 | No | Jenis | Alamat | Akses | Isi permintaan | Isi jawaban |
 |---|---|---|---|---|---|
-| 1 | GET | `/api/v1/teacher/submissions/:id/replay` | Guru | Parameter opsional: `answer_id` | `submission_id`, `answers[]` (`answer_id`, `question_id`, `type`), `events[]` (`seq`, `type`, `answer_id`, `client_offset_ms`, `payload`, `created_at`) |
+| 1 | GET | `/api/v1/teacher/submissions/:id/replay` | Guru | Parameter opsional: `answer_id`, `after_seq`, `limit` | `submission_id`, `answers[]` (`answer_id`, `question_id`, `type`), `events[]` (`seq`, `type`, `answer_id`, `client_offset_ms`, `payload`, `created_at`), `has_more` |
 | 2 | GET | `/api/v1/teacher/submissions/:id/timeline` | Guru | Tidak ada | `items[]` (`at`, `type`, `label`, `duration_ms`, `answer_id`) |
 
 **Kemungkinan jawaban gagal:**
@@ -778,6 +778,7 @@
 | `SUBMISSION_NOT_FOUND` | Pengerjaan tidak ada |
 | `FORBIDDEN` | Pengerjaan bukan milik guru ini |
 | `ANSWER_NOT_FOUND` | Soal yang diminta tidak ada di pengerjaan ini |
+| `REPLAY_UNAVAILABLE` | Soal yang diminta tidak mendukung replay (`short`) |
 
 **Yang harus diperhatikan:**
 - Replay hanya untuk soal `essay`, `code`, dan `query`. Soal `short` dikecualikan.
@@ -816,6 +817,7 @@
 | `SCORE_EXCEEDS_WEIGHT` | Nilai lebih besar dari bobot soal |
 | `ANSWER_NOT_IN_SUBMISSION` | Jawaban bukan milik pengerjaan ini |
 | `SUBMISSION_NOT_SUBMITTED` | Pengerjaan belum dikumpulkan |
+| `SUBMISSION_ALREADY_GRADED` | Pengerjaan sudah dinilai (auto-grade ditolak) |
 | `FORBIDDEN` | Pengerjaan bukan milik guru ini |
 
 **Aturan penilaian otomatis:**
@@ -836,7 +838,11 @@
   diubah, dan jawaban tanpa nilai dihitung 0 pada `total_score`.
 - Endpoint auto-grade hanya memperbarui nilai jawaban singkat dan total nilai;
   status pengerjaan tetap `submitted` sampai guru menyimpan penilaian manual.
+- Auto-grade ditolak setelah pengerjaan berstatus `graded` supaya nilai resmi
+  tidak berubah tanpa aksi guru.
 - Nilai yang sudah ditetapkan manual tidak ditimpa oleh pemanggilan auto-grade.
+- Penilaian manual wajib mengirim minimal satu jawaban; `general_feedback` yang
+  tidak dikirim tidak menghapus feedback yang sudah tersimpan.
 
 **Cara memastikan selesai:**
 - Guru bisa menyimpan nilai dan feedback, lalu siswa melihatnya.

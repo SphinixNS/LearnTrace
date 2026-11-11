@@ -84,7 +84,27 @@ func (h *TeacherHandler) GetSubmissionReplay(c *gin.Context) {
 		answerID = &parsedAnswerID
 	}
 
-	result, err := h.teacherService.GetSubmissionReplay(userID, submissionID, answerID)
+	afterSeq := 0
+	if rawAfterSeq, exists := c.GetQuery("after_seq"); exists {
+		parsedAfterSeq, err := strconv.Atoi(rawAfterSeq)
+		if err != nil || parsedAfterSeq < 0 {
+			response.Error(c, http.StatusBadRequest, "after_seq tidak valid", "VALIDATION_ERROR")
+			return
+		}
+		afterSeq = parsedAfterSeq
+	}
+
+	limit := 0
+	if rawLimit, exists := c.GetQuery("limit"); exists {
+		parsedLimit, err := strconv.Atoi(rawLimit)
+		if err != nil || parsedLimit < 1 {
+			response.Error(c, http.StatusBadRequest, "limit tidak valid", "VALIDATION_ERROR")
+			return
+		}
+		limit = parsedLimit
+	}
+
+	result, err := h.teacherService.GetSubmissionReplay(userID, submissionID, answerID, afterSeq, limit)
 	if err != nil {
 		writeTeacherError(c, err)
 		return

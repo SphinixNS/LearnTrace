@@ -45,13 +45,16 @@ var (
 	// BE-16 errors
 	ErrTeacherAnswerNotFound      = errors.New("jawaban tidak ditemukan dalam pengerjaan ini")
 	ErrReplayQuestionNotSupported = errors.New("replay hanya tersedia untuk soal essay, code, dan query")
+	ErrInvalidReplayCursor        = errors.New("after_seq dan limit harus berupa angka yang valid")
 
 	// BE-17 errors
-	ErrInvalidScore           = errors.New("nilai harus berupa angka nol atau lebih")
-	ErrScoreExceedsWeight     = errors.New("nilai tidak boleh melebihi bobot soal")
-	ErrAnswerNotInSubmission  = errors.New("jawaban bukan bagian dari pengerjaan ini")
-	ErrSubmissionNotSubmitted = errors.New("pengerjaan belum dikumpulkan")
-	ErrGradeAnswersRequired   = errors.New("minimal satu jawaban harus dinilai")
+	ErrInvalidScore            = errors.New("nilai harus berupa angka nol atau lebih")
+	ErrScoreExceedsWeight      = errors.New("nilai tidak boleh melebihi bobot soal")
+	ErrAnswerNotInSubmission   = errors.New("jawaban bukan bagian dari pengerjaan ini")
+	ErrDuplicateAnswer         = errors.New("answer_id tidak boleh duplikat")
+	ErrSubmissionNotSubmitted  = errors.New("pengerjaan belum dikumpulkan")
+	ErrSubmissionAlreadyGraded = errors.New("pengerjaan sudah dinilai; simpan ulang lewat penilaian manual")
+	ErrGradeAnswersRequired    = errors.New("minimal satu jawaban harus dinilai")
 )
 
 // TeacherDeadlineItem adalah satu baris nearest_deadlines di dashboard guru.
@@ -143,13 +146,17 @@ type TeacherService interface {
 	ListAssignmentSubmissions(userID, assignmentID int64, statusFilter *string, search string, page, limit int) (*dto.TeacherSubmissionListResponse, error)
 	GetSubmissionDetail(userID, submissionID int64) (*dto.TeacherSubmissionDetailResponse, error)
 
-	// BE-16: replay pengerjaan dan linimasa aktivitas.
-	GetSubmissionReplay(userID, submissionID int64, answerID *int64) (*dto.TeacherSubmissionReplayResponse, error)
+	// BE-16: replay pengerjaan dan linimasa aktivitas. Replay dibatasi per
+	// halaman lewat afterSeq (seq terakhir yang sudah diterima) dan limit.
+	GetSubmissionReplay(userID, submissionID int64, answerID *int64, afterSeq, limit int) (*dto.TeacherSubmissionReplayResponse, error)
 	GetSubmissionTimeline(userID, submissionID int64) (*dto.TeacherSubmissionTimelineResponse, error)
 
 	// BE-17: penilaian manual dan otomatis.
 	GradeSubmission(userID, submissionID int64, request dto.GradeSubmissionRequest) (*dto.GradeSubmissionResponse, error)
 	AutoGradeSubmission(userID, submissionID int64) (*dto.AutoGradeSubmissionResponse, error)
+
+	// BE-18: ekspor nilai CSV.
+	ExportAssignmentGrades(userID, assignmentID int64) ([]byte, error)
 }
 
 type teacherService struct {
@@ -426,6 +433,8 @@ func (s *teacherService) GetAssignmentDefaults() *dto.AssignmentDefaultsResponse
 }
 
 // CreateAssignment membuat tugas baru dengan validasi lengkap.
+// Ambang tempel bersifat opsional: bila guru tidak mengisinya (keduanya 0),
+// server memakai ambang default dari Pengaturan Sistem (BE-19).
 func (s *teacherService) CreateAssignment(userID int64, req *dto.CreateAssignmentRequest) (*dto.AssignmentDetailResponse, error) {
 	teacher, err := s.repo.FindTeacherByUserID(userID)
 	if err != nil {
@@ -435,8 +444,14 @@ func (s *teacherService) CreateAssignment(userID int64, req *dto.CreateAssignmen
 		return nil, err
 	}
 
+	// Ambang tidak diisi → pakai default Pengaturan Sistem.
+	pasteHigh, pasteMedium := req.PasteHigh, req.PasteMedium
+	if pasteHigh == 0 && pasteMedium == 0 {
+		pasteHigh, pasteMedium, _ = s.repo.GetAssignmentDefaults()
+	}
+
 	// Validasi paste thresholds
-	if req.PasteHigh <= req.PasteMedium {
+	if pasteHigh <= pasteMedium {
 		return nil, ErrPasteThresholdInvalid
 	}
 
@@ -463,8 +478,8 @@ func (s *teacherService) CreateAssignment(userID int64, req *dto.CreateAssignmen
 		DueAt:            req.DueAt,
 		TimeLimitMinutes: req.TimeLimitMinutes,
 		Status:           "draft",
-		PasteHigh:        req.PasteHigh,
-		PasteMedium:      req.PasteMedium,
+		PasteHigh:        pasteHigh,
+		PasteMedium:      pasteMedium,
 	}
 
 	// Buat questions

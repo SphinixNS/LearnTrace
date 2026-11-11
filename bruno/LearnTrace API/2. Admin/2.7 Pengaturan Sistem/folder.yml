@@ -1,0 +1,64 @@
+info:
+  name: 2.7 Pengaturan Sistem
+  type: folder
+  seq: 7
+
+request:
+  auth: inherit
+
+docs: |-
+  # 2.7 Pengaturan Sistem (BE-19)
+
+  Endpoint untuk admin mengatur koneksi AI dan ambang default. Semuanya
+  **hanya untuk peran admin**.
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | GET | `/api/v1/admin/settings` | baca pengaturan saat ini |
+  | 2 | PUT | `/api/v1/admin/settings` | simpan pengaturan |
+  | 3 | POST | `/api/v1/admin/settings/test-connection` | uji koneksi ke penyedia AI |
+
+  ## Isi pengaturan
+
+  | Field | Arti |
+  |---|---|
+  | `ai_base_url` | alamat penyedia AI (gaya OpenAI-compatible), mis. `https://openrouter.ai/api/v1` |
+  | `ai_api_key_set` | `true` bila API key sudah tersimpan |
+  | `ai_api_key_masked` | bentuk tersamar, mis. `sk-…f4c2` |
+  | `ai_models` | daftar model, **tepat 5**, tanpa duplikat |
+  | `similarity_high` / `similarity_medium` | ambang kemiripan default (0–100, high > medium) |
+  | `paste_high` / `paste_medium` | ambang tempel default untuk tugas baru (0–100, high > medium) |
+  | `updated_at`, `updated_by_name` | kapan dan oleh siapa terakhir diubah |
+
+  Nilai default bila belum pernah diatur: `similarity_high=90`,
+  `similarity_medium=80`, `paste_high=70`, `paste_medium=30`.
+
+  **API key tidak pernah dikembalikan utuh** oleh API mana pun. Di database
+  tersimpan terenkripsi (APP_ENCRYPTION_KEY); bila kunci enkripsi berubah,
+  kunci AI dianggap belum dipasang dan admin perlu mengisinya lagi.
+
+  ## Menyimpan (PUT)
+
+  - `ai_api_key` kosong berarti kunci lama tetap dipakai.
+  - Validasi gagal:
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `URL_INVALID` | base URL kosong / bukan http(s) |
+  | 400 | `MODEL_LIST_INVALID` | model bukan tepat 5, ada kosong/dobel |
+  | 400 | `SIMILARITY_RANGE_INVALID` | ambang di luar 0–100 atau high ≤ medium |
+  | 400 | `PASTE_RANGE_INVALID` | idem, untuk ambang tempel |
+  | 400 | `VALIDATION_ERROR` | body bukan JSON |
+
+  ## Uji koneksi (POST)
+
+  Mengirim pesan kecil ke model pertama dan mengukur waktu jawabnya.
+
+  - Sukses: `ok=true`, `latency_ms`, `message`.
+  - Kegagalan saat mencoba: tetap HTTP 200 dengan `ok=false`, `latency_ms`,
+    `message` yang jelas, dan kode penyebab di field `error`:
+    `AI_CONNECT_FAILED`, `AI_AUTH_FAILED`, `AI_TIMEOUT`.
+  - Pengaturan belum lengkap: `400 AI_NOT_CONFIGURED`.
+
+  Mengganti penyedia (mis. OpenRouter ke lainnya) cukup ubah base URL, key,
+  dan daftar model di sini — tidak perlu mengubah kode backend.

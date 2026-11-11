@@ -1042,6 +1042,7 @@ Keputusan potong diambil oleh Backend 1 dan Frontend 1 di akhir hari ke-6, lalu 
 | `SUBMISSION_NOT_FOUND` | Pengerjaan tidak ada |
 | `FORBIDDEN` | Pengerjaan bukan milik guru ini |
 | `ANSWER_NOT_FOUND` | Soal yang diminta tidak ada di pengerjaan ini |
+| `REPLAY_UNAVAILABLE` | Soal yang diminta tidak mendukung replay (`short`) |
 
 **Yang harus diperhatikan:**
 - Replay hanya untuk soal `essay`, `code`, dan `query`. Soal `short` dikecualikan.
@@ -1080,6 +1081,7 @@ Keputusan potong diambil oleh Backend 1 dan Frontend 1 di akhir hari ke-6, lalu 
 | `SCORE_EXCEEDS_WEIGHT` | Nilai lebih besar dari bobot soal |
 | `ANSWER_NOT_IN_SUBMISSION` | Jawaban bukan milik pengerjaan ini |
 | `SUBMISSION_NOT_SUBMITTED` | Pengerjaan belum dikumpulkan |
+| `SUBMISSION_ALREADY_GRADED` | Pengerjaan sudah dinilai (auto-grade ditolak) |
 | `FORBIDDEN` | Pengerjaan bukan milik guru ini |
 
 **Aturan penilaian otomatis:**

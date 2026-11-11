@@ -1,15 +1,11 @@
 package repository
 
 import (
-	"errors"
-	"math"
 	"time"
 
-	"backend/internal/grading"
 	"backend/internal/model"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 // AssignmentSubmissionRow adalah satu baris tabel monitoring satu tugas.
@@ -157,6 +153,37 @@ func (r *gormTeacherRepository) FindTeacherSubmission(submissionID int64) (*Teac
 	return &row, nil
 }
 
+// ExportSubmissionRow adalah satu baris ekspor CSV nilai satu tugas (BE-18).
+// Hanya siswa yang sudah mengumpulkan (submitted) atau dinilai (graded) yang
+// ikut diekspor; siswa belum mulai atau masih mengerjakan tidak muncul.
+type ExportSubmissionRow struct {
+	SubmissionID    int64
+	StudentName     string
+	StudentEmail    string
+	Status          string
+	TotalScore      *float64
+	GeneralFeedback *string
+	SubmittedAt     *time.Time
+}
+
+// ListAssignmentExportRows mengambil seluruh pengerjaan satu tugas yang sudah
+// dikumpulkan atau dinilai, beserta identitas siswanya, untuk diekspor CSV.
+// Pemilik tugas diperiksa service sebelum metode ini dipanggil.
+func (r *gormTeacherRepository) ListAssignmentExportRows(assignmentID int64) ([]ExportSubmissionRow, error) {
+	var rows []ExportSubmissionRow
+	err := r.db.Table("`Submission` AS s").
+		Select(
+			"s.id AS submission_id, st.name AS student_name, u.email AS student_email, "+
+				"s.status, s.total_score, s.general_feedback, s.submitted_at",
+		).
+		Joins("JOIN `Student` AS st ON st.id = s.student_id").
+		Joins("JOIN `User` AS u ON u.id = st.user_id").
+		Where("s.assignment_id = ? AND s.status IN ('submitted', 'graded')", assignmentID).
+		Order("st.name ASC, st.id ASC").
+		Scan(&rows).Error
+	return rows, err
+}
+
 // ListSubmissionMetricEvents mengambil seluruh ActivityEvent milik beberapa
 // pengerjaan sekaligus, dikelompokkan per submission dan diurutkan per seq.
 func (r *gormTeacherRepository) ListSubmissionMetricEvents(submissionIDs []int64) (map[int64][]model.ActivityEvent, error) {
@@ -177,6 +204,122 @@ func (r *gormTeacherRepository) ListSubmissionMetricEvents(submissionIDs []int64
 		result[event.SubmissionID] = append(result[event.SubmissionID], event)
 	}
 	return result, nil
+}
+
+// timelineEventTypes adalah jenis event yang muncul pada linimasa pengerjaan.
+// Harus tetap sinkron dengan switch di service GetSubmissionTimeline.
+var timelineEventTypes = []string{
+	"session_start", "question_switch", "tab_hidden", "tab_visible", "blur", "focus", "submit",
+}
+
+// ListTimelineEvents mengambil event linimasa satu pengerjaan tanpa payload.
+// Payload ActivityEvent bisa besar, padahal linimasa hanya butuh jenis event,
+// jawabannya, dan waktunya.
+func (r *gormTeacherRepository) ListTimelineEvents(submissionID int64) ([]model.ActivityEvent, error) {
+	var events []model.ActivityEvent
+	err := r.db.
+		Select("seq", "type", "answer_id", "client_offset_ms", "created_at").
+		Where("submission_id = ? AND type IN ?", submissionID, timelineEventTypes).
+		Order("submission_id ASC, seq ASC").
+		Find(&events).Error
+	return events, err
+}
+
+// TeacherSubmissionReplayAnswerRow adalah identitas jawaban untuk replay,
+// tanpa prompt, isi jawaban, dan nilai.
+type TeacherSubmissionReplayAnswerRow struct {
+	AnswerID   int64
+	QuestionID int64
+	Type       string
+}
+
+// TeacherSubmissionReplayRow adalah data ringkas pengerjaan untuk replay.
+// Isi jawaban (content) sengaja tidak diambil karena replay hanya membaca
+// ActivityEvent; kolom itu bisa mencapai 100KB per jawaban.
+type TeacherSubmissionReplayRow struct {
+	SubmissionID int64
+	Status       string
+	StartedAt    *time.Time
+	SubmittedAt  *time.Time
+	// Answers hanya identitas jawaban, diurutkan per urutan soal.
+	Answers []TeacherSubmissionReplayAnswerRow `gorm:"-"`
+}
+
+// FindTeacherSubmissionForReplay mengambil data ringkas pengerjaan untuk
+// replay. Pemilik tugas diperiksa di sini dengan predikat yang sama dengan
+// CheckAssignmentOwnership; pengerjaan milik guru lain dikembalikan
+// ErrTeacherSubmissionForbidden.
+func (r *gormTeacherRepository) FindTeacherSubmissionForReplay(teacherID, submissionID int64) (*TeacherSubmissionReplayRow, error) {
+	var row TeacherSubmissionReplayRow
+	err := r.db.Table("`Submission` AS s").
+		Select("s.id AS submission_id, s.status, s.started_at, s.submitted_at").
+		Where("s.id = ?", submissionID).
+		Scan(&row).Error
+	if err != nil {
+		return nil, err
+	}
+	if row.SubmissionID == 0 {
+		return nil, gorm.ErrRecordNotFound
+	}
+
+	var ownershipCount int64
+	if err := r.db.Table("`Assignment` AS a").
+		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
+		Joins("JOIN `Submission` AS s ON s.assignment_id = a.id").
+		Where("s.id = ? AND cs.teacher_id = ?", submissionID, teacherID).
+		Count(&ownershipCount).Error; err != nil {
+		return nil, err
+	}
+	if ownershipCount == 0 {
+		return nil, ErrTeacherSubmissionForbidden
+	}
+
+	var answers []TeacherSubmissionReplayAnswerRow
+	err = r.db.Table("`Answer` AS ans").
+		Select("ans.id AS answer_id, ans.question_id, q.type").
+		Joins("JOIN `Question` AS q ON q.id = ans.question_id").
+		Where("ans.submission_id = ?", submissionID).
+		Order("q.order_no ASC").
+		Scan(&answers).Error
+	if err != nil {
+		return nil, err
+	}
+	row.Answers = answers
+
+	return &row, nil
+}
+
+// ListSubmissionReplayEvents mengambil event replay satu pengerjaan dalam
+// urutan seq. Hanya jawaban pada answerIDFilter yang diambil; event sesi dengan
+// answer_id NULL ikut hanya kalau includeSessionEvents true. Satu baris
+// tambahan diambil untuk mengetahui apakah masih ada halaman berikutnya.
+func (r *gormTeacherRepository) ListSubmissionReplayEvents(submissionID int64, answerIDFilter []int64, includeSessionEvents bool, afterSeq, limit int) ([]model.ActivityEvent, bool, error) {
+	// Defensive guard: kombinasi ini tidak dipakai service saat ini, tapi
+	// tanpa guard query akan mengambil event sesi pada filter kosong.
+	if !includeSessionEvents && len(answerIDFilter) == 0 {
+		return []model.ActivityEvent{}, false, nil
+	}
+
+	query := r.db.Where("submission_id = ? AND seq > ?", submissionID, afterSeq)
+	if len(answerIDFilter) == 0 {
+		query = query.Where("answer_id IS NULL")
+	} else if includeSessionEvents {
+		// Tanda kurung wajib: tanpa itu OR bisa lolos dari filter submission.
+		query = query.Where("(answer_id IN ? OR answer_id IS NULL)", answerIDFilter)
+	} else {
+		query = query.Where("answer_id IN ?", answerIDFilter)
+	}
+
+	var events []model.ActivityEvent
+	if err := query.Order("seq ASC").Limit(limit + 1).Find(&events).Error; err != nil {
+		return nil, false, err
+	}
+
+	hasMore := len(events) > limit
+	if hasMore {
+		events = events[:limit]
+	}
+	return events, hasMore, nil
 }
 
 // SumAnswerContentLengths menjumlahkan karakter isi jawaban per pengerjaan.
@@ -205,186 +348,3 @@ func (r *gormTeacherRepository) SumAnswerContentLengths(submissionIDs []int64) (
 	return result, nil
 }
 
-func (r *gormTeacherRepository) GradeSubmission(teacherID, submissionID int64, inputs []GradeAnswerInput, generalFeedback *string, now time.Time) (*GradeSubmissionResult, error) {
-	result := &GradeSubmissionResult{SubmissionID: submissionID, GradedAt: now, Answers: make([]GradedAnswer, 0, len(inputs))}
-	err := r.db.Transaction(func(tx *gorm.DB) error {
-		submission, answers, err := lockSubmissionForTeacher(tx, teacherID, submissionID)
-		if err != nil {
-			return err
-		}
-		if submission.Status != "submitted" && submission.Status != "graded" {
-			return ErrTeacherSubmissionNotSubmitted
-		}
-
-		answersByID := make(map[int64]int, len(answers))
-		for i := range answers {
-			answersByID[answers[i].ID] = i
-		}
-		seen := make(map[int64]struct{}, len(inputs))
-		for _, input := range inputs {
-			if input.AnswerID < 1 {
-				return ErrTeacherAnswerNotInSubmission
-			}
-			if _, duplicate := seen[input.AnswerID]; duplicate {
-				return ErrTeacherAnswerNotInSubmission
-			}
-			seen[input.AnswerID] = struct{}{}
-
-			answerIndex, exists := answersByID[input.AnswerID]
-			if !exists {
-				return ErrTeacherAnswerNotInSubmission
-			}
-			question := answers[answerIndex].Question
-			score := input.Score
-			if math.IsNaN(score) || math.IsInf(score, 0) || score < 0 {
-				return ErrTeacherInvalidScore
-			}
-			score = math.Round(score*100) / 100
-			if score > question.Weight {
-				return ErrTeacherScoreExceedsWeight
-			}
-
-			answer := &answers[answerIndex]
-			answer.Score = &score
-			answer.Feedback = input.Feedback
-			answer.AutoGraded = false
-			answer.UpdatedAt = now
-			if err := tx.Model(answer).Updates(map[string]interface{}{
-				"score":       score,
-				"feedback":    input.Feedback,
-				"auto_graded": false,
-				"updated_at":  now,
-			}).Error; err != nil {
-				return err
-			}
-			result.Answers = append(result.Answers, GradedAnswer{
-				AnswerID: input.AnswerID,
-				Score:    score,
-				Feedback: input.Feedback,
-			})
-		}
-
-		totalScore := 0.0
-		for _, answer := range answers {
-			if answer.Score != nil {
-				totalScore += *answer.Score
-			}
-		}
-		if err := tx.Model(&submission).Updates(map[string]interface{}{
-			"status":           "graded",
-			"total_score":      totalScore,
-			"general_feedback": generalFeedback,
-			"graded_at":        now,
-			"graded_by":        teacherID,
-			"updated_at":       now,
-		}).Error; err != nil {
-			return err
-		}
-
-		result.TotalScore = totalScore
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
-}
-
-func (r *gormTeacherRepository) AutoGradeSubmission(teacherID, submissionID int64, now time.Time) (*AutoGradeSubmissionResult, error) {
-	result := &AutoGradeSubmissionResult{Answers: make([]GradedAnswer, 0)}
-	err := r.db.Transaction(func(tx *gorm.DB) error {
-		submission, answers, err := lockSubmissionForTeacher(tx, teacherID, submissionID)
-		if err != nil {
-			return err
-		}
-		if submission.Status != "submitted" && submission.Status != "graded" {
-			return ErrTeacherSubmissionNotSubmitted
-		}
-
-		for i := range answers {
-			answer := &answers[i]
-			if answer.Question.Type != "short" {
-				continue
-			}
-			if answer.Score != nil && !answer.AutoGraded {
-				continue
-			}
-
-			score, graded := grading.ShortAnswerScore(
-				answer.Question.Weight,
-				answer.Question.AnswerKey,
-				answer.Question.AltKeywords,
-				answer.Content,
-			)
-			if !graded {
-				continue
-			}
-
-			answer.Score = &score
-			answer.AutoGraded = true
-			answer.UpdatedAt = now
-			if err := tx.Model(answer).Updates(map[string]interface{}{
-				"score":       score,
-				"auto_graded": true,
-				"updated_at":  now,
-			}).Error; err != nil {
-				return err
-			}
-			result.Answers = append(result.Answers, GradedAnswer{
-				AnswerID:   answer.ID,
-				Score:      score,
-				AutoGraded: true,
-			})
-		}
-
-		totalScore := 0.0
-		for _, answer := range answers {
-			if answer.Score != nil {
-				totalScore += *answer.Score
-			}
-		}
-		if err := tx.Model(&submission).Updates(map[string]interface{}{
-			"total_score": totalScore,
-			"updated_at":  now,
-		}).Error; err != nil {
-			return err
-		}
-		result.UpdatedCount = len(result.Answers)
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return result, nil
-}
-
-func lockSubmissionForTeacher(tx *gorm.DB, teacherID, submissionID int64) (*model.Submission, []model.Answer, error) {
-	var submission model.Submission
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&submission, submissionID).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, nil, ErrTeacherSubmissionNotFound
-		}
-		return nil, nil, err
-	}
-
-	var ownershipCount int64
-	if err := tx.Table("`Assignment` AS a").
-		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
-		Where("a.id = ? AND cs.teacher_id = ?", submission.AssignmentID, teacherID).
-		Count(&ownershipCount).Error; err != nil {
-		return nil, nil, err
-	}
-	if ownershipCount == 0 {
-		return nil, nil, ErrTeacherSubmissionForbidden
-	}
-
-	var answers []model.Answer
-	if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-		Preload("Question").
-		Where("submission_id = ?", submissionID).
-		Order("id ASC").
-		Find(&answers).Error; err != nil {
-		return nil, nil, err
-	}
-	return &submission, answers, nil
-}

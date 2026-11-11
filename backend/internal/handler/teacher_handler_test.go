@@ -41,6 +41,8 @@ type mockTeacherServiceForHandler struct {
 	submissionReplay    *dto.TeacherSubmissionReplayResponse
 	submissionReplayErr error
 	replayAnswerID      *int64
+	replayAfterSeq      int
+	replayLimit         int
 	submissionTimeline  *dto.TeacherSubmissionTimelineResponse
 	submissionTimeErr   error
 	gradeResult         *dto.GradeSubmissionResponse
@@ -48,6 +50,8 @@ type mockTeacherServiceForHandler struct {
 	gradeRequest        dto.GradeSubmissionRequest
 	autoGradeResult     *dto.AutoGradeSubmissionResponse
 	autoGradeErr        error
+	exportErr           error
+	exportAssignmentID  int64
 }
 
 func (m *mockTeacherServiceForHandler) GetDashboard(userID int64) (*service.TeacherDashboardResponse, error) {
@@ -126,8 +130,10 @@ func (m *mockTeacherServiceForHandler) GetSubmissionDetail(userID, submissionID 
 	return &dto.TeacherSubmissionDetailResponse{}, nil
 }
 
-func (m *mockTeacherServiceForHandler) GetSubmissionReplay(userID, submissionID int64, answerID *int64) (*dto.TeacherSubmissionReplayResponse, error) {
+func (m *mockTeacherServiceForHandler) GetSubmissionReplay(userID, submissionID int64, answerID *int64, afterSeq, limit int) (*dto.TeacherSubmissionReplayResponse, error) {
 	m.replayAnswerID = answerID
+	m.replayAfterSeq = afterSeq
+	m.replayLimit = limit
 	if m.submissionReplayErr != nil {
 		return nil, m.submissionReplayErr
 	}
@@ -166,6 +172,14 @@ func (m *mockTeacherServiceForHandler) AutoGradeSubmission(userID, submissionID 
 		return m.autoGradeResult, nil
 	}
 	return &dto.AutoGradeSubmissionResponse{Answers: []dto.GradedSubmissionAnswer{}}, nil
+}
+
+func (m *mockTeacherServiceForHandler) ExportAssignmentGrades(userID, assignmentID int64) ([]byte, error) {
+	m.exportAssignmentID = assignmentID
+	if m.exportErr != nil {
+		return nil, m.exportErr
+	}
+	return []byte("csv"), nil
 }
 
 func (m *mockTeacherServiceForHandler) GetClassDetail(userID, classID int64) (*service.TeacherClassDetailResponse, error) {
@@ -208,6 +222,7 @@ func setupTeacherHandlerTest(mock *mockTeacherServiceForHandler) *gin.Engine {
 	r.GET("/api/v1/teacher/submissions/:id/timeline", h.GetSubmissionTimeline)
 	r.PUT("/api/v1/teacher/submissions/:id/grade", h.GradeSubmission)
 	r.POST("/api/v1/teacher/submissions/:id/auto-grade", h.AutoGradeSubmission)
+	r.GET("/api/v1/teacher/assignments/:id/export.csv", h.ExportAssignmentGrades)
 	return r
 }
 
@@ -618,13 +633,16 @@ func TestTeacherHandler_GetSubmissionReplaySuccess(t *testing.T) {
 	}
 	r := setupTeacherHandlerTest(mock)
 	rec := httptest.NewRecorder()
-	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/teacher/submissions/100/replay?answer_id=22", nil))
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/teacher/submissions/100/replay?answer_id=22&after_seq=3&limit=10", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("Ekspektasi HTTP 200, didapat %d: %s", rec.Code, rec.Body.String())
 	}
 	if mock.replayAnswerID == nil || *mock.replayAnswerID != answerID {
 		t.Fatalf("answer_id harus diteruskan ke service, didapat %v", mock.replayAnswerID)
+	}
+	if mock.replayAfterSeq != 3 || mock.replayLimit != 10 {
+		t.Fatalf("after_seq/limit harus diteruskan ke service, didapat %d/%d", mock.replayAfterSeq, mock.replayLimit)
 	}
 	var response struct {
 		Data dto.TeacherSubmissionReplayResponse `json:"data"`
@@ -646,6 +664,8 @@ func TestTeacherHandler_GetSubmissionReplayValidatesQueryAndMapsErrors(t *testin
 		wantCode   string
 	}{
 		{name: "invalid answer id", path: "/api/v1/teacher/submissions/100/replay?answer_id=abc", wantStatus: http.StatusBadRequest, wantCode: "VALIDATION_ERROR"},
+		{name: "invalid after seq", path: "/api/v1/teacher/submissions/100/replay?after_seq=-1", wantStatus: http.StatusBadRequest, wantCode: "VALIDATION_ERROR"},
+		{name: "invalid limit", path: "/api/v1/teacher/submissions/100/replay?limit=0", wantStatus: http.StatusBadRequest, wantCode: "VALIDATION_ERROR"},
 		{name: "missing answer", path: "/api/v1/teacher/submissions/100/replay?answer_id=22", serviceErr: service.ErrTeacherAnswerNotFound, wantStatus: http.StatusNotFound, wantCode: "ANSWER_NOT_FOUND"},
 		{name: "short question", path: "/api/v1/teacher/submissions/100/replay?answer_id=22", serviceErr: service.ErrReplayQuestionNotSupported, wantStatus: http.StatusBadRequest, wantCode: "REPLAY_UNAVAILABLE"},
 		{name: "other teacher submission", path: "/api/v1/teacher/submissions/100/replay", serviceErr: service.ErrTeacherSubmissionForbidden, wantStatus: http.StatusForbidden, wantCode: "FORBIDDEN"},
@@ -735,6 +755,7 @@ func TestTeacherHandler_GradeSubmissionErrors(t *testing.T) {
 		wantCode   string
 	}{
 		{name: "invalid json", body: `{`, wantStatus: http.StatusBadRequest, wantCode: "VALIDATION_ERROR"},
+		{name: "score bukan angka", body: `{"answers":[{"answer_id":22,"score":"abc"}]}`, wantStatus: http.StatusBadRequest, wantCode: "INVALID_SCORE"},
 		{name: "invalid score", body: `{"answers":[{"answer_id":22,"score":-1}]}`, serviceErr: service.ErrInvalidScore, wantStatus: http.StatusBadRequest, wantCode: "INVALID_SCORE"},
 		{name: "score exceeds weight", body: `{"answers":[{"answer_id":22,"score":20}]}`, serviceErr: service.ErrScoreExceedsWeight, wantStatus: http.StatusBadRequest, wantCode: "SCORE_EXCEEDS_WEIGHT"},
 		{name: "answer not in submission", body: `{"answers":[{"answer_id":99,"score":1}]}`, serviceErr: service.ErrAnswerNotInSubmission, wantStatus: http.StatusBadRequest, wantCode: "ANSWER_NOT_IN_SUBMISSION"},
@@ -753,6 +774,19 @@ func TestTeacherHandler_GradeSubmissionErrors(t *testing.T) {
 				t.Errorf("Kode %s tidak ditemukan: %s", tt.wantCode, rec.Body.String())
 			}
 		})
+	}
+}
+
+func TestTeacherHandler_AutoGradeSubmissionRejectsGradedSubmission(t *testing.T) {
+	r := setupTeacherHandlerTest(&mockTeacherServiceForHandler{autoGradeErr: service.ErrSubmissionAlreadyGraded})
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/teacher/submissions/100/auto-grade", nil))
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("Ekspektasi HTTP 409, didapat %d: %s", rec.Code, rec.Body.String())
+	}
+	if !containsCode(rec.Body.String(), "SUBMISSION_ALREADY_GRADED") {
+		t.Errorf("Kode SUBMISSION_ALREADY_GRADED tidak ditemukan: %s", rec.Body.String())
 	}
 }
 
@@ -778,5 +812,49 @@ func TestTeacherHandler_AutoGradeSubmissionSuccess(t *testing.T) {
 	}
 	if response.Data.UpdatedCount != 1 || len(response.Data.Answers) != 1 || !response.Data.Answers[0].AutoGraded {
 		t.Fatalf("respons auto-grade tidak sesuai: %+v", response.Data)
+	}
+}
+
+func TestTeacherHandler_ExportAssignmentGradesSuccess(t *testing.T) {
+	r := setupTeacherHandlerTest(&mockTeacherServiceForHandler{})
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/teacher/assignments/7/export.csv", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("Ekspektasi HTTP 200, didapat %d: %s", rec.Code, rec.Body.String())
+	}
+	if contentType := rec.Header().Get("Content-Type"); contentType != "text/csv; charset=utf-8" {
+		t.Errorf("Content-Type tidak sesuai: %q", contentType)
+	}
+	if disposition := rec.Header().Get("Content-Disposition"); disposition != `attachment; filename="nilai-tugas-7.csv"` {
+		t.Errorf("Content-Disposition tidak sesuai: %q", disposition)
+	}
+	if rec.Body.String() != "csv" {
+		t.Errorf("isi berkas tidak sesuai: %q", rec.Body.String())
+	}
+}
+
+func TestTeacherHandler_ExportAssignmentGradesErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		serviceErr error
+		wantStatus int
+		wantCode   string
+	}{
+		{name: "tugas tidak ada", serviceErr: service.ErrAssignmentNotFound, wantStatus: http.StatusNotFound, wantCode: "ASSIGNMENT_NOT_FOUND"},
+		{name: "tugas bukan milik guru", serviceErr: service.ErrAssignmentForbidden, wantStatus: http.StatusForbidden, wantCode: "FORBIDDEN"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r := setupTeacherHandlerTest(&mockTeacherServiceForHandler{exportErr: tt.serviceErr})
+			rec := httptest.NewRecorder()
+			r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/teacher/assignments/7/export.csv", nil))
+			if rec.Code != tt.wantStatus {
+				t.Fatalf("Ekspektasi HTTP %d, didapat %d: %s", tt.wantStatus, rec.Code, rec.Body.String())
+			}
+			if !containsCode(rec.Body.String(), tt.wantCode) {
+				t.Errorf("Kode %s tidak ditemukan: %s", tt.wantCode, rec.Body.String())
+			}
+		})
 	}
 }

@@ -23,6 +23,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	var activeCheckers []func(userID int64) (bool, string, error)
 	var adminClassHandler *handler.AdminClassHandler
 	var adminDashboardHandler *handler.AdminDashboardHandler
+	var adminSettingsHandler *handler.AdminSettingsHandler
 	var teacherHandler *handler.TeacherHandler
 	var studentHandler *handler.StudentHandler
 	if db != nil {
@@ -48,6 +49,11 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		adminDashboardService := service.NewAdminDashboardService(adminDashboardRepo)
 		adminDashboardHandler = handler.NewAdminDashboardHandler(adminDashboardService)
 
+		// BE-19: Pengaturan Sistem dan pintu tunggal memanggil AI (aigateway).
+		systemSettingRepo := repository.NewSystemSettingRepository(db)
+		systemSettingService := service.NewSystemSettingService(systemSettingRepo, cfg.AppEncryptionKey)
+		adminSettingsHandler = handler.NewAdminSettingsHandler(systemSettingService)
+
 		// BE-07: dashboard dan kelas milik guru yang sedang login.
 		teacherRepo := repository.NewTeacherRepository(db)
 		teacherService := service.NewTeacherService(teacherRepo)
@@ -59,7 +65,7 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		studentHandler = handler.NewStudentHandler(studentService)
 	}
 
-	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, adminDashboardHandler, teacherHandler, studentHandler, activeCheckers...)
+	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, adminDashboardHandler, adminSettingsHandler, teacherHandler, studentHandler, activeCheckers...)
 }
 
 // NewWithHandler membuat instance router Gin dengan authHandler yang di-inject langsung (berguna untuk testing).
@@ -77,10 +83,16 @@ func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, admin
 
 // NewWithHandlersAndClass also registers BE-03 class routes when adminClassHandler is provided.
 func NewWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
-	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, nil, nil, nil, activeCheckers...)
+	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, nil, nil, nil, nil, activeCheckers...)
 }
 
-func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, adminDashboardHandler *handler.AdminDashboardHandler, teacherHandler *handler.TeacherHandler, studentHandler *handler.StudentHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
+// NewWithAdminSettings membuat router dengan hanya route Pengaturan Sistem
+// (BE-19) yang didaftarkan. Dipakai untuk menguji khusus route settings.
+func NewWithAdminSettings(cfg *config.Config, adminSettingsHandler *handler.AdminSettingsHandler) *gin.Engine {
+	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, adminSettingsHandler, nil, nil)
+}
+
+func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, adminDashboardHandler *handler.AdminDashboardHandler, adminSettingsHandler *handler.AdminSettingsHandler, teacherHandler *handler.TeacherHandler, studentHandler *handler.StudentHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
 	r := gin.Default()
 
 	// Pasang middleware CORS secara global
@@ -114,7 +126,7 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 		}
 
 		// Rute admin BE-02, BE-03, dan BE-04 memakai autentikasi dan role yang sama.
-		if adminUserHandler != nil || adminSubjectHandler != nil || adminClassHandler != nil {
+		if adminUserHandler != nil || adminSubjectHandler != nil || adminClassHandler != nil || adminSettingsHandler != nil {
 			admin := api.Group("/admin")
 			admin.Use(requireAuth, middleware.RequireRoles("admin"))
 			if adminUserHandler != nil {
@@ -149,6 +161,12 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 				admin.DELETE("/classes/:id", adminClassHandler.Delete)
 				admin.POST("/classes/:id/students", adminClassHandler.AddStudent)
 				admin.DELETE("/classes/:id/students/:studentId", adminClassHandler.RemoveStudent)
+			}
+			// BE-19: Pengaturan Sistem (koneksi AI dan ambang default).
+			if adminSettingsHandler != nil {
+				admin.GET("/settings", adminSettingsHandler.GetSettings)
+				admin.PUT("/settings", adminSettingsHandler.UpdateSettings)
+				admin.POST("/settings/test-connection", adminSettingsHandler.TestConnection)
 			}
 		}
 		if adminDashboardHandler != nil {
@@ -189,6 +207,9 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			// BE-17: penilaian manual dan otomatis.
 			teacher.PUT("/submissions/:id/grade", teacherHandler.GradeSubmission)
 			teacher.POST("/submissions/:id/auto-grade", teacherHandler.AutoGradeSubmission)
+
+			// BE-18: ekspor nilai tugas dalam bentuk CSV.
+			teacher.GET("/assignments/:id/export.csv", teacherHandler.ExportAssignmentGrades)
 		}
 
 		// BE-10: endpoint siswa untuk melihat tugas

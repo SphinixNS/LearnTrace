@@ -2,6 +2,7 @@ package repository
 
 import (
 	"errors"
+	"math"
 	"time"
 
 	"backend/internal/grading"
@@ -675,6 +676,9 @@ func (r *studentRepository) SubmitSubmission(submissionID int64, now time.Time) 
 				totalScore += *answer.Score
 			}
 		}
+		// Pembulatan dua desimal supaya total resmi sama dengan nilai yang
+		// tersimpan di kolom DECIMAL, bukan hasil float seperti 0.30000000000000004.
+		totalScore = math.Round(totalScore*100) / 100
 
 		submission.Status = "submitted"
 		submission.SubmittedAt = &now

@@ -3,12 +3,20 @@ package service
 import (
 	"errors"
 	"strings"
+	"time"
 
 	"backend/internal/analytics"
 	"backend/internal/dto"
 	"backend/internal/repository"
 
 	"gorm.io/gorm"
+)
+
+const (
+	// defaultReplayEventLimit membatasi satu halaman replay supaya payload
+	// tidak membengkak pada sesi panjang. Sisa event diambil lewat after_seq.
+	defaultReplayEventLimit = 5000
+	maxReplayEventLimit     = 10000
 )
 
 var replayableQuestionTypes = map[string]struct{}{
@@ -212,14 +220,44 @@ func (s *teacherService) GetSubmissionDetail(userID, submissionID int64) (*dto.T
 	}, nil
 }
 
-func (s *teacherService) GetSubmissionReplay(userID, submissionID int64, answerID *int64) (*dto.TeacherSubmissionReplayResponse, error) {
-	row, err := s.findOwnedSubmission(userID, submissionID)
+func (s *teacherService) GetSubmissionReplay(userID, submissionID int64, answerID *int64, afterSeq, limit int) (*dto.TeacherSubmissionReplayResponse, error) {
+	teacher, err := s.repo.FindTeacherByUserID(userID)
 	if err != nil {
+		if errors.Is(err, repository.ErrTeacherProfileNotFound) {
+			return nil, ErrTeacherProfileNotFound
+		}
 		return nil, err
 	}
 
+	if submissionID < 1 {
+		return nil, ErrSubmissionNotFound
+	}
+
+	// Replay tidak butuh isi jawaban, jadi pakai metode ringkas yang tidak
+	// memuat kolom content.
+	row, err := s.repo.FindTeacherSubmissionForReplay(teacher.ID, submissionID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrSubmissionNotFound
+		}
+		if errors.Is(err, repository.ErrTeacherSubmissionForbidden) {
+			return nil, ErrTeacherSubmissionForbidden
+		}
+		return nil, err
+	}
+
+	if afterSeq < 0 {
+		return nil, ErrInvalidReplayCursor
+	}
+	if limit < 1 {
+		limit = defaultReplayEventLimit
+	}
+	if limit > maxReplayEventLimit {
+		limit = maxReplayEventLimit
+	}
+
 	answers := make([]dto.TeacherSubmissionReplayAnswer, 0, len(row.Answers))
-	replayableAnswerIDs := make(map[int64]struct{}, len(row.Answers))
+	replayableAnswerIDs := make([]int64, 0, len(row.Answers))
 	for _, answer := range row.Answers {
 		if answerID != nil && answer.AnswerID != *answerID {
 			continue
@@ -236,27 +274,20 @@ func (s *teacherService) GetSubmissionReplay(userID, submissionID int64, answerI
 			QuestionID: answer.QuestionID,
 			Type:       answer.Type,
 		})
-		replayableAnswerIDs[answer.AnswerID] = struct{}{}
+		replayableAnswerIDs = append(replayableAnswerIDs, answer.AnswerID)
 	}
 	if answerID != nil && len(answers) == 0 {
 		return nil, ErrTeacherAnswerNotFound
 	}
 
-	eventsBySubmission, err := s.repo.ListSubmissionMetricEvents([]int64{submissionID})
+	// Event sesi (answer_id NULL) hanya ikut saat replay seluruh pengerjaan.
+	eventRows, hasMore, err := s.repo.ListSubmissionReplayEvents(submissionID, replayableAnswerIDs, answerID == nil, afterSeq, limit)
 	if err != nil {
 		return nil, err
 	}
 
-	events := make([]dto.TeacherSubmissionReplayEvent, 0, len(eventsBySubmission[submissionID]))
-	for _, event := range eventsBySubmission[submissionID] {
-		if event.AnswerID == nil {
-			if answerID != nil {
-				continue
-			}
-		} else if _, ok := replayableAnswerIDs[*event.AnswerID]; !ok {
-			continue
-		}
-
+	events := make([]dto.TeacherSubmissionReplayEvent, 0, len(eventRows))
+	for _, event := range eventRows {
 		events = append(events, dto.TeacherSubmissionReplayEvent{
 			Seq:            event.Seq,
 			Type:           event.Type,
@@ -271,6 +302,10 @@ func (s *teacherService) GetSubmissionReplay(userID, submissionID int64, answerI
 		SubmissionID: row.SubmissionID,
 		Answers:      answers,
 		Events:       events,
+		HasMore:      hasMore,
+		// Seluruh soal tidak bisa diputar ulang (misal semuanya short);
+		// frontend memakai tanda ini untuk menyembunyikan pemutar.
+		ReplayUnavailable: answerID == nil && len(replayableAnswerIDs) == 0,
 	}, nil
 }
 
@@ -280,11 +315,11 @@ func (s *teacherService) GetSubmissionTimeline(userID, submissionID int64) (*dto
 		return nil, err
 	}
 
-	eventsBySubmission, err := s.repo.ListSubmissionMetricEvents([]int64{submissionID})
+	// Linimasa hanya butuh jenis event dan waktunya, bukan payload.
+	events, err := s.repo.ListTimelineEvents(submissionID)
 	if err != nil {
 		return nil, err
 	}
-	events := eventsBySubmission[submissionID]
 	items := make([]dto.TeacherSubmissionTimelineItem, 0, len(events)+1)
 	hasSessionStart := false
 	hasSubmit := false
@@ -292,8 +327,15 @@ func (s *teacherService) GetSubmissionTimeline(userID, submissionID int64) (*dto
 	hiddenOffset := 0
 
 	for _, event := range events {
+		// created_at adalah waktu event diterima server, bukan waktu kejadian.
+		// Waktu sebenarnya dihitung dari awal pengerjaan + offset klien supaya
+		// event yang dikirim dalam satu batch tidak berdesakan.
+		at := event.CreatedAt
+		if row.StartedAt != nil {
+			at = row.StartedAt.Add(time.Duration(event.ClientOffsetMs) * time.Millisecond)
+		}
 		item := dto.TeacherSubmissionTimelineItem{
-			At:       event.CreatedAt,
+			At:       at,
 			Type:     event.Type,
 			AnswerID: event.AnswerID,
 		}

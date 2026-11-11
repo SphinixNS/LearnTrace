@@ -31,7 +31,7 @@ func (s *teacherService) GradeSubmission(userID, submissionID int64, request dto
 			return nil, ErrAnswerNotInSubmission
 		}
 		if _, exists := seen[answer.AnswerID]; exists {
-			return nil, ErrAnswerNotInSubmission
+			return nil, ErrDuplicateAnswer
 		}
 		seen[answer.AnswerID] = struct{}{}
 		if answer.Score == nil || math.IsNaN(*answer.Score) || math.IsInf(*answer.Score, 0) || *answer.Score < 0 {
@@ -106,6 +106,8 @@ func mapTeacherGradingError(err error) error {
 		return ErrTeacherSubmissionForbidden
 	case errors.Is(err, repository.ErrTeacherSubmissionNotSubmitted):
 		return ErrSubmissionNotSubmitted
+	case errors.Is(err, repository.ErrTeacherSubmissionAlreadyGraded):
+		return ErrSubmissionAlreadyGraded
 	case errors.Is(err, repository.ErrTeacherAnswerNotInSubmission):
 		return ErrAnswerNotInSubmission
 	case errors.Is(err, repository.ErrTeacherInvalidScore):

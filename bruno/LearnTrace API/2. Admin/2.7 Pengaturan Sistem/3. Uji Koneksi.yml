@@ -1,0 +1,53 @@
+info:
+  name: 3. Uji Koneksi
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/settings/test-connection"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memastikan koneksi AI benar-benar bisa dipakai sebelum fitur AI
+  dijalankan. Server mengirim pesan kecil ("Balas satu kata: siap") ke model
+  pertama memakai key tersimpan, lalu melaporkan waktu jawabnya. Panggilan
+  kecil dan murah.
+
+  **Token:** `{{adminToken}}`. **Body:** tidak ada.
+
+  **Hasil sukses — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Uji koneksi berhasil",
+    "data": {
+      "ok": true,
+      "latency_ms": 850,
+      "message": "Koneksi berhasil. Model openai/gpt-4o-mini menjawab dalam 850 ms."
+    }
+  }
+  ```
+
+  **Kegagalan saat mencoba** tetap berupa HTTP 200 dengan `ok=false`, pesan
+  yang jelas, dan kode penyebab di field `error`:
+
+  | Kode | Arti |
+  |---|---|
+  | `AI_CONNECT_FAILED` | server AI tidak bisa dihubungi (base URL salah / internet mati) |
+  | `AI_AUTH_FAILED` | API key ditolak penyedia |
+  | `AI_TIMEOUT` | penyedia tidak menjawab dalam batas waktu |
+
+  Pengaturan belum lengkap (base URL / key / model kosong) dijawab
+  `400 AI_NOT_CONFIGURED` — isi dulu lewat `2. Simpan Pengaturan`.

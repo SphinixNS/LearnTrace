@@ -7,7 +7,7 @@ request:
   auth: inherit
 
 docs: |-
-  # 3.4 Monitoring, Replay, dan Penilaian Pengerjaan (BE-15, BE-16, BE-17)
+  # 3.4 Monitoring, Replay, Penilaian, dan Ekspor Nilai (BE-15, BE-16, BE-17, BE-18)
 
   Endpoint untuk guru melihat tabel pengerjaan satu tugas beserta indikator
   proses yang dihitung server dari `ActivityEvent`:
@@ -20,8 +20,9 @@ docs: |-
   | 4 | GET | `/api/v1/teacher/submissions/:id/timeline` | linimasa kejadian pengerjaan |
   | 5 | PUT | `/api/v1/teacher/submissions/:id/grade` | menyimpan nilai dan feedback |
   | 6 | POST | `/api/v1/teacher/submissions/:id/auto-grade` | menilai jawaban singkat otomatis |
+  | 7 | GET | `/api/v1/teacher/assignments/:id/export.csv` | unduh nilai dalam berkas CSV |
 
-  Keduanya **hanya untuk peran guru**. Guru hanya bisa membuka tugas yang dia
+  Semuanya **hanya untuk peran guru**. Guru hanya bisa membuka tugas yang dia
   pegang (`ClassSubject.teacher_id`); tugas guru lain dijawab `403 FORBIDDEN`.
 
   ## Isi tabel monitoring
@@ -97,3 +98,14 @@ docs: |-
     sudah ditimpa guru tidak ditimpa kembali oleh auto-grade.
   - Hanya guru pemilik tugas dan pengerjaan berstatus `submitted` atau `graded`
     yang dapat melakukan penilaian.
+
+  ## Ekspor nilai CSV (BE-18)
+
+  - `GET .../assignments/:id/export.csv` mengembalikan berkas CSV (bukan JSON)
+    dengan header `No,Nama Siswa,Email,Status,Nilai,Feedback Umum,Waktu
+    Submit,Indikator` dan diawali UTF-8 BOM agar terbaca di Excel.
+  - Hanya pengerjaan berstatus `submitted` atau `graded` yang ikut; kolom
+    `Nilai` kosong selama belum dinilai (bukan 0), dan `Indikator` berisi level
+    proses (`rendah`/`sedang`/`tinggi`) yang dihitung dari `ActivityEvent`.
+  - Sel yang diawali `=`, `+`, `-`, `@` diberi awalan `'` untuk mencegah rumus.
+  - Admin dan siswa yang memanggil endpoint ini dijawab `403 FORBIDDEN`.
