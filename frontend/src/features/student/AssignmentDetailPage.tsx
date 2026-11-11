@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { paths, parseRecordId } from '../../app/paths'
 import { useGo } from '../../app/useGo'
@@ -5,8 +6,9 @@ import { Badge } from '../../components/app/Badge'
 import { Button } from '../../components/app/Button'
 import { Icon } from '../../components/app/Icon'
 import { BackLink } from '../../components/app/links'
-import { ContentCard, Page } from '../../components/app/Page'
+import { ContentCard, Page, PageHeader } from '../../components/app/Page'
 import { EmptyState, ResourceState } from '../../components/app/states'
+import { ApiError, api, errorMessage } from '../../lib/api'
 import { endpoints } from '../../lib/endpoints'
 import type { ApiQuestion, StudentAssignmentDetail } from '../../lib/types'
 import { useResource } from '../../lib/useResource'
@@ -32,6 +34,9 @@ export function AssignmentDetailPage() {
   const { assignmentId } = useParams()
   const id = parseRecordId(assignmentId)
   const go = useGo()
+  const [consent, setConsent] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [startError, setStartError] = useState('')
   const resource = useResource<StudentAssignmentDetail>(
     id ? endpoints.student.assignment(id) : null,
   )
@@ -41,6 +46,42 @@ export function AssignmentDetailPage() {
   }
 
   const assignment = resource.data
+  // The displayed availability must reflect the current wall clock, not a build-time value.
+  // oxlint-disable-next-line react/purity
+  const deadlinePassed = new Date(assignment.due_at).getTime() <= Date.now()
+  const submitted = assignment.submission_status === 'submitted'
+  const graded = assignment.submission_status === 'graded'
+  const inProgress = assignment.submission_status === 'in_progress'
+  const closed = assignment.status === 'closed'
+
+  const startAssignment = async () => {
+    setStartError('')
+    if (!consent) {
+      setStartError('Centang persetujuan pencatatan sebelum mulai.')
+      return
+    }
+    if (inProgress && assignment.submission_id) {
+      go(paths.student.workspace(assignment.submission_id))
+      return
+    }
+    setStarting(true)
+    try {
+      const started = await api.post<{ submission_id: number }>(
+        endpoints.student.assignmentStart(assignment.id),
+        { consent: true },
+      )
+      go(paths.student.workspace(started.submission_id))
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'CONSENT_REQUIRED') setStartError('Persetujuan pencatatan wajib diberikan sebelum mulai.')
+      else if (error instanceof ApiError && error.code === 'DEADLINE_PASSED') setStartError('Tenggat tugas sudah lewat. Kamu tidak dapat memulai pengerjaan baru.')
+      else if (error instanceof ApiError && error.code === 'ALREADY_SUBMITTED') {
+        if (assignment.submission_id) go(paths.student.submitted(assignment.id))
+        else setStartError('Tugas ini sudah dikumpulkan dan tidak dapat dimulai kembali.')
+      } else setStartError(errorMessage(error))
+    } finally {
+      setStarting(false)
+    }
+  }
 
   return (
     <Page>
@@ -48,13 +89,12 @@ export function AssignmentDetailPage() {
         Kembali ke Tugas Saya
       </BackLink>
 
+      <PageHeader copy={`${assignment.class_name ?? 'Kelas'} · ${assignment.subject_name ?? 'Tugas kelas'} · ${assignment.questions.length} soal`} eyebrow="DETAIL TUGAS" title={assignment.title} />
       <section className="mb-[18px] flex items-center justify-between rounded-[13px] bg-dark p-[30px] text-white max-[760px]:flex-col max-[760px]:items-start max-[760px]:p-[22px]">
         <div>
           <div className="flex items-center gap-[10px] text-[11px] text-[#b9c9c3]">
             <Badge tone="blue">
-              {assignment.submission_status === 'in_progress'
-                ? 'Sedang Dikerjakan'
-                : 'Belum Mulai'}
+              {inProgress ? 'Sedang Dikerjakan' : closed ? 'Ditutup' : 'Belum Mulai'}
             </Badge>
             <span>
               {assignment.class_name} · {assignment.subject_name}
@@ -162,39 +202,14 @@ export function AssignmentDetailPage() {
             </p>
           </section>
 
-          {assignment.consent_at && (
-            <div className="my-3 flex items-start gap-[10px] rounded-[9px] border border-line bg-surface p-[13px] text-brand">
-              <Icon name="check" size={17} />
-              <span>
-                <b className="block text-[10px]">
-                  Persetujuan diberikan {formatDate(assignment.consent_at)}
-                </b>
-                <small className="mt-[3px] block text-[8px] text-muted">
-                  Pencatatan berlaku selama tugas ini dikerjakan.
-                </small>
-              </span>
-            </div>
-          )}
-
-          <Button
-            className="w-full"
-            disabled={!assignment.submission_id}
-            onClick={() => {
-              if (assignment.submission_id) {
-                go(paths.student.workspace(assignment.submission_id))
-              }
-            }}
-          >
-            {assignment.submission_status === 'in_progress'
-              ? 'Lanjutkan'
-              : 'Mulai mengerjakan'}{' '}
-            <Icon name="arrow" size={16} />
-          </Button>
-          {!assignment.submission_id && (
-            <p className="text-[9px] text-muted">
-              Alur memulai tugas belum tersedia.
-            </p>
-          )}
+          {submitted ? <><p className="my-3 text-[9px] text-muted">Tugas ini sudah dikumpulkan. Buka halaman baca-saja untuk melihatnya.</p><Button className="w-full" onClick={() => go(paths.student.submitted(assignment.id))}>Lihat pengumpulan <Icon name="arrow" size={16} /></Button></> : graded ? <Button className="w-full" disabled={!assignment.submission_id} onClick={() => assignment.submission_id && go(paths.student.result(assignment.submission_id))}>Lihat hasil <Icon name="arrow" size={16} /></Button> : <>
+            {inProgress ? <div className="my-3 flex items-start gap-[10px] rounded-[9px] border border-line bg-surface p-[13px] text-brand"><Icon name="check" size={17} /><span><b className="block text-[10px]">Persetujuan pencatatan sudah diberikan</b><small className="mt-[3px] block text-[8px] text-muted">Lanjutkan ke pengerjaan yang sedang berlangsung.</small></span></div> : null}
+            {!inProgress && !closed && !deadlinePassed ? <label className="my-3 flex cursor-pointer items-start gap-[10px] rounded-[9px] border border-line bg-surface p-[13px] text-[9px] leading-[1.5] text-muted"><input checked={consent} className="mt-0.5 h-4 w-4 shrink-0 accent-brand" onChange={(event) => { setConsent(event.target.checked); setStartError('') }} type="checkbox" /><span>Saya telah membaca pemberitahuan di atas dan menyetujui pencatatan aktivitas selama mengerjakan tugas ini.</span></label> : null}
+            {closed ? <p className="my-3 rounded-lg bg-[#f3f4f3] p-3 text-[9px] text-muted">Tugas sudah ditutup oleh guru sehingga tidak dapat dikerjakan.</p> : null}
+            {!closed && deadlinePassed && !inProgress ? <p className="my-3 rounded-lg bg-amber-soft p-3 text-[9px] text-amber">Tenggat tugas sudah lewat sehingga pengerjaan baru tidak dapat dimulai.</p> : null}
+            {startError ? <div className="my-3 rounded-lg bg-[#fbf0f1] p-3 text-[9px] text-[#8b4f5c]" role="alert">{startError}</div> : null}
+            <Button className="w-full" disabled={starting || closed || (!inProgress && (deadlinePassed || !consent)) || (inProgress && !assignment.submission_id)} onClick={() => void startAssignment()}>{starting ? 'Memulai...' : inProgress ? 'Lanjutkan mengerjakan' : 'Mulai mengerjakan'} <Icon name="arrow" size={16} /></Button>
+          </>}
         </aside>
       </div>
     </Page>

@@ -168,8 +168,8 @@ export type StudentAssignmentDetail = {
   id: number
   title: string
   instructions: string | null
-  class_name: string
-  subject_name: string
+  class_name?: string
+  subject_name?: string
   due_at: ApiDate
   time_limit_minutes: number | null
   status: AssignmentStatus
@@ -178,6 +178,19 @@ export type StudentAssignmentDetail = {
   consent_at: ApiDate | null
   recording_notice: string
   questions: ApiQuestion[]
+}
+
+export type StudentAssignmentListItem = {
+  id: number
+  title: string
+  subject_name: string
+  class_name: string
+  due_at: ApiDate
+  status: SubmissionStatus | 'closed'
+  question_count: number
+  score?: number
+  // The current BE DTO omits this field, but the UI can use it if returned.
+  subject_id?: number
 }
 
 export type StudentWorkspaceQuestion = {
@@ -538,11 +551,10 @@ export type TeacherDashboardData = {
 }
 
 export type StudentDashboardDeadline = {
-  id: number
+  assignment_id: number
   title: string
   subject_name: string
   due_at: ApiDate
-  status: SubmissionStatus
 }
 
 export type StudentDashboardData = {

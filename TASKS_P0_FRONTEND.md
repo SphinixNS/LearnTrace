@@ -485,6 +485,10 @@
 
 ### FE-13 — Siswa Melihat Tugas dan Memberi Persetujuan
 
+**Catatan implementasi:** Dashboard, daftar, detail, dan mulai tugas terhubung ke endpoint FE-13. Konfirmasi mulai memakai checkbox wajib dan mengirim `consent: true`; respons mulai diarahkan ke workspace menggunakan `submission_id`. Implementasi hanya mengubah frontend.
+
+**Kendala kontrak/backend yang perlu ditindaklanjuti:** DTO daftar siswa saat ini tidak mengembalikan `subject_id` atau daftar opsi mapel, sehingga filter mapel frontend hanya bisa menerima ID mapel secara manual. Query daftar juga tidak membedakan tugas berstatus assignment `closed` dari `not_started`, sementara GET detail backend menolak assignment yang ditutup. Karena itu frontend belum bisa menampilkan detail tertutup atau alasan tenggat lewat secara lengkap dari server. Perlu perubahan backend/kontrak sebelum kriteria tersebut bisa dipastikan terpenuhi.
+
 **Dikerjakan oleh:** Frontend 3
 **Bisa dimulai setelah:** FE-04 dan BE-11
 
