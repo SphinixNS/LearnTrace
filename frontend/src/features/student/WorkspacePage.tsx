@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { parseRecordId, paths } from '../../app/paths'
 import { useGo } from '../../app/useGo'
@@ -10,12 +10,20 @@ import { cn } from '../../lib/cn'
 import { ApiError, api, errorMessage } from '../../lib/api'
 import { endpoints } from '../../lib/endpoints'
 import type {
+  ActivityType,
   StudentSaveAnswerResponse,
   StudentSubmissionSubmitResponse,
   StudentWorkspace,
 } from '../../lib/types'
 import { useResource } from '../../lib/useResource'
 import { EmptyState, ResourceState } from '../../components/app/states'
+import { ActivityRecorder } from './activityRecorder'
+
+const CodeAnswerEditor = lazy(() =>
+  import('../../components/app/CodeAnswerEditor').then((module) => ({
+    default: module.CodeAnswerEditor,
+  })),
+)
 
 type SaveStatus = 'saving' | 'retrying' | 'saved' | 'error' | 'blocked'
 
@@ -55,6 +63,65 @@ function savedTime(value: string): string | null {
   }).format(date)
 }
 
+function textChanges(before: string, after: string) {
+  let start = 0
+  while (
+    start < before.length &&
+    start < after.length &&
+    before[start] === after[start]
+  ) {
+    start += 1
+  }
+
+  let beforeEnd = before.length
+  let afterEnd = after.length
+  while (
+    beforeEnd > start &&
+    afterEnd > start &&
+    before[beforeEnd - 1] === after[afterEnd - 1]
+  ) {
+    beforeEnd -= 1
+    afterEnd -= 1
+  }
+
+  const changes: Array<
+    | { type: 'delete'; payload: { position: number; length: number } }
+    | { type: 'type'; payload: { position: number; text: string; length: number } }
+  > = []
+  const deletedLength = beforeEnd - start
+  const insertedText = after.slice(start, afterEnd)
+  if (deletedLength > 0) {
+    changes.push({ type: 'delete', payload: { position: start, length: deletedLength } })
+  }
+  if (insertedText.length > 0) {
+    changes.push({
+      type: 'type',
+      payload: { position: start, text: insertedText, length: insertedText.length },
+    })
+  }
+  return changes
+}
+
+function textChunks(text: string) {
+  const chunks: Array<{ text: string; offset: number }> = []
+  let start = 0
+  while (start < text.length) {
+    let end = Math.min(start + 10000, text.length)
+    if (
+      end < text.length &&
+      text.charCodeAt(end - 1) >= 0xd800 &&
+      text.charCodeAt(end - 1) <= 0xdbff &&
+      text.charCodeAt(end) >= 0xdc00 &&
+      text.charCodeAt(end) <= 0xdfff
+    ) {
+      end -= 1
+    }
+    chunks.push({ text: text.slice(start, end), offset: start })
+    start = end
+  }
+  return chunks
+}
+
 export function WorkspacePage() {
   const { submissionId } = useParams()
   const id = parseRecordId(submissionId)
@@ -74,6 +141,7 @@ export function WorkspacePage() {
   const [active, setActive] = useState(0)
   const [pastes, setPastes] = useState(0)
   const [leaves, setLeaves] = useState(0)
+  const [activityError, setActivityError] = useState('')
   const [saveStatuses, setSaveStatuses] = useState<Record<number, SaveStatus>>({})
   const [saveErrors, setSaveErrors] = useState<Record<number, string>>({})
   const [savedTimes, setSavedTimes] = useState<Record<number, string>>({})
@@ -99,7 +167,94 @@ export function WorkspacePage() {
   const initializedSubmissionRef = useRef<number | null>(null)
   const submitInFlightRef = useRef(false)
   const timeExpiredRef = useRef(false)
-  const hiddenAt = useRef(false)
+  const activityRecorderRef = useRef<ActivityRecorder | null>(null)
+  const specialInputRef = useRef<string | null>(null)
+
+  const flushActivity = useCallback(async () => {
+    const recorder = activityRecorderRef.current
+    if (!recorder) {
+      setActivityError('Pencatat aktivitas belum siap.')
+      return false
+    }
+    try {
+      await recorder.flush()
+      setActivityError('')
+      return true
+    } catch (error) {
+      setActivityError(errorMessage(error))
+      return false
+    }
+  }, [])
+
+  const recordActivity = useCallback(
+    (
+      type: ActivityType,
+      answerId: number | null = null,
+      payload: Record<string, unknown> = {},
+    ) => {
+      const recorder = activityRecorderRef.current
+      if (!recorder) {
+        setActivityError('Pencatat aktivitas belum siap.')
+        return false
+      }
+      try {
+        recorder.record(type, answerId, payload)
+        if (recorder.pendingCount >= 20) void flushActivity()
+        return true
+      } catch (error) {
+        setActivityError(errorMessage(error))
+        return false
+      }
+    },
+    [flushActivity],
+  )
+
+  useEffect(() => {
+    if (!loadedWorkspace) return
+    try {
+      const recorder = new ActivityRecorder(
+        loadedWorkspace.submission_id,
+        loadedWorkspace.started_at,
+      )
+      activityRecorderRef.current = recorder
+      // oxlint-disable-next-line react/set-state-in-effect
+      setActivityError('')
+    } catch (error) {
+      activityRecorderRef.current = null
+      setActivityError(errorMessage(error))
+    }
+    return () => {
+      if (
+        activityRecorderRef.current?.submissionId ===
+        loadedWorkspace.submission_id
+      ) {
+        activityRecorderRef.current = null
+      }
+    }
+  }, [loadedWorkspace, flushActivity])
+
+  useEffect(() => {
+    if (!loadedWorkspace) return
+    const timer = window.setInterval(() => void flushActivity(), 3000)
+    return () => window.clearInterval(timer)
+  }, [loadedWorkspace, flushActivity])
+
+  useEffect(() => {
+    if (!loadedWorkspace) return
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        setLeaves((value) => value + 1)
+        setToast('Kamu meninggalkan halaman tugas. Aktivitas ini dicatat.')
+        recordActivity('tab_hidden')
+        void flushActivity()
+      } else {
+        recordActivity('tab_visible')
+      }
+    }
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    return () =>
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+  }, [loadedWorkspace, recordActivity, flushActivity])
 
   useEffect(() => {
     if (!loadedWorkspace) return
@@ -172,40 +327,10 @@ export function WorkspacePage() {
   }, [])
 
   useEffect(() => {
-    const registerLeave = () => {
-      if (hiddenAt.current) return
-      hiddenAt.current = true
-      setLeaves((value) => value + 1)
-    }
-    const registerReturn = () => {
-      if (!hiddenAt.current) return
-      hiddenAt.current = false
-      setToast('Kamu meninggalkan halaman tugas. Aktivitas ini dicatat.')
-    }
-    const onVisibility = () =>
-      document.hidden ? registerLeave() : registerReturn()
-    const onBlur = () => registerLeave()
-    const onFocus = () => registerReturn()
-    document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('blur', onBlur)
-    window.addEventListener('focus', onFocus)
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('blur', onBlur)
-      window.removeEventListener('focus', onFocus)
-    }
-  }, [])
-
-  useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(''), 3200)
     return () => window.clearTimeout(timer)
   }, [toast])
-
-  const onPaste = () => {
-    setPastes((value) => value + 1)
-    setToast('Teks tempelan terdeteksi dan dicatat.')
-  }
 
   useEffect(
     () => () => {
@@ -391,6 +516,84 @@ export function WorkspacePage() {
     scheduleSave(answerId, value)
   }
 
+  const handleAnswerChange = (value: string) => {
+    if (specialInputRef.current === value) {
+      specialInputRef.current = null
+    } else {
+      specialInputRef.current = null
+      for (const change of textChanges(answerValues[active], value)) {
+        if (change.type === 'type') {
+          recordTextActivity(
+            'type',
+            answerId,
+            change.payload.position,
+            change.payload.text,
+          )
+        } else {
+          recordActivity(change.type, answerId, change.payload)
+        }
+      }
+    }
+    updateAnswer(value)
+  }
+
+  const recordTextActivity = (
+    type: 'type' | 'paste' | 'drop',
+    eventAnswerId: number,
+    position: number,
+    text: string,
+  ) => {
+    const chunks = textChunks(text)
+    if (chunks.length === 0) {
+      return recordActivity(type, eventAnswerId, {
+        position,
+        text,
+        length: text.length,
+      })
+    }
+    let recorded = true
+    for (const chunk of chunks) {
+      if (
+        !recordActivity(type, eventAnswerId, {
+          position: position + chunk.offset,
+          text: chunk.text,
+          length: chunk.text.length,
+        })
+      ) {
+        recorded = false
+      }
+    }
+    return recorded
+  }
+
+  const recordTextTransfer = (
+    type: 'paste' | 'drop',
+    text: string,
+    from: number,
+    to: number,
+  ) => {
+    const currentValue = answerValues[active]
+    const position = Math.max(0, Math.min(from, currentValue.length))
+    const end = Math.max(position, Math.min(to, currentValue.length))
+    specialInputRef.current =
+      currentValue.slice(0, position) + text + currentValue.slice(end)
+    const recorded = recordTextActivity(type, answerId, position, text)
+    if (type === 'paste' && recorded) {
+      setPastes((value) => value + 1)
+      setToast('Teks tempelan terdeteksi dan dicatat.')
+    }
+  }
+
+  const switchQuestion = (nextIndex: number) => {
+    if (nextIndex === active || !questions[nextIndex]) return
+    recordActivity('question_switch', null, {
+      from_question_id: current.question_id,
+      to_question_id: questions[nextIndex].question_id,
+    })
+    specialInputRef.current = null
+    setActive(nextIndex)
+  }
+
   const retrySave = () => {
     const currentDraft = draftsRef.current.get(answerId) ?? answerValues[active]
     void saveAnswer(answerId, currentDraft)
@@ -419,6 +622,15 @@ export function WorkspacePage() {
       if (!savesComplete && !timeExpiredRef.current && seconds > 0) {
         setSubmitState('error')
         setSubmitError('Jawaban belum tersimpan. Periksa status simpan lalu coba lagi.')
+        return
+      }
+
+      const submitEventRecorded = recordActivity('submit')
+      if (!submitEventRecorded || !(await flushActivity())) {
+        setSubmitState('error')
+        setSubmitError(
+          'Catatan aktivitas belum terkirim. Periksa koneksi lalu coba kumpulkan lagi.',
+        )
         return
       }
 
@@ -539,7 +751,7 @@ export function WorkspacePage() {
                   'max-[760px]:min-w-[58px] max-[760px]:p-[7px]',
                 )}
                 key={question.question_id}
-                onClick={() => setActive(index)}
+                onClick={() => switchQuestion(index)}
                 type="button"
               >
                 <span
@@ -602,6 +814,21 @@ export function WorkspacePage() {
             <Badge tone="purple">Ditempel: {pastes} kali</Badge>
             <Badge tone="amber">Keluar tab: {leaves} kali</Badge>
           </div>
+          {activityError && (
+            <div
+              className="flex items-center justify-between gap-3 border-b border-[#ecd3d8] bg-[#fbf0f1] px-[25px] py-[9px] text-[10px] text-[#8b4f5c] max-[760px]:px-[14px]"
+              role="alert"
+            >
+              <span>Catatan aktivitas belum terkirim: {activityError}</span>
+              <button
+                className="shrink-0 border-0 bg-transparent p-0 font-bold text-brand underline"
+                onClick={() => void flushActivity()}
+                type="button"
+              >
+                Coba lagi
+              </button>
+            </div>
+          )}
 
           <article className="mx-auto max-w-[900px] px-[clamp(22px,5vw,65px)] pb-[70px] pt-[38px] max-[760px]:p-[26px_15px_55px]">
             <div className="flex items-center gap-2">
@@ -630,8 +857,25 @@ export function WorkspacePage() {
               <textarea
                 className="min-h-[340px] w-full resize-y rounded-[10px] border border-line bg-surface p-[17px] outline-none focus:border-brand focus:shadow-[0_0_0_3px_rgba(23,107,74,0.08)] read-only:cursor-not-allowed read-only:bg-[#f2f4f3] read-only:text-muted max-[760px]:min-h-[330px]"
                 id="answer"
-                onChange={(event) => updateAnswer(event.target.value)}
-                onPaste={onPaste}
+                onBlur={() => recordActivity('blur', answerId)}
+                onChange={(event) => handleAnswerChange(event.target.value)}
+                onDrop={(event) =>
+                  recordTextTransfer(
+                    'drop',
+                    event.dataTransfer.getData('text/plain'),
+                    event.currentTarget.selectionStart ?? 0,
+                    event.currentTarget.selectionEnd ?? 0,
+                  )
+                }
+                onFocus={() => recordActivity('focus', answerId)}
+                onPaste={(event) =>
+                  recordTextTransfer(
+                    'paste',
+                    event.clipboardData.getData('text/plain'),
+                    event.currentTarget.selectionStart ?? 0,
+                    event.currentTarget.selectionEnd ?? 0,
+                  )
+                }
                 placeholder="Tulis jawabanmu di sini..."
                 readOnly={answerLocked}
                 value={answerValues[active]}
@@ -648,25 +892,33 @@ export function WorkspacePage() {
                     Editor jawaban
                   </small>
                 </div>
-                <div className="grid min-h-[340px] grid-cols-[42px_1fr]">
-                  <div className="flex flex-col border-r border-[#2c3c35] px-[11px] py-[15px] text-right font-mono text-[11px] leading-[1.75] text-[#63746c]">
-                    {Array.from(
-                      { length: Math.max(8, answerValues[active].split('\n').length) },
-                      (_, index) => (
-                        <span key={index}>{index + 1}</span>
-                      ),
-                    )}
-                  </div>
-                  <textarea
-                    className="min-h-[340px] w-full resize-none border-0 bg-transparent p-[15px] font-mono text-[13px] leading-[1.48] text-[#d8e8e1] outline-none read-only:cursor-not-allowed"
-                    id="answer"
-                    onChange={(event) => updateAnswer(event.target.value)}
-                    onPaste={onPaste}
+                <Suspense
+                  fallback={
+                    <div className="min-h-[340px] p-[15px] font-mono text-[11px] text-[#9aada4]">
+                      Memuat editor...
+                    </div>
+                  }
+                >
+                  <CodeAnswerEditor
+                    language={
+                      current.type === 'query' ||
+                      current.language?.toLowerCase().includes('sql')
+                        ? 'sql'
+                        : 'python'
+                    }
+                    onBlur={() => recordActivity('blur', answerId)}
+                    onChange={handleAnswerChange}
+                    onDropText={(text, from, to) =>
+                      recordTextTransfer('drop', text, from, to)
+                    }
+                    onFocus={() => recordActivity('focus', answerId)}
+                    onPasteText={(text, from, to) =>
+                      recordTextTransfer('paste', text, from, to)
+                    }
                     readOnly={answerLocked}
-                    spellCheck={false}
                     value={answerValues[active]}
                   />
-                </div>
+                </Suspense>
               </div>
             )}
 
@@ -674,8 +926,25 @@ export function WorkspacePage() {
               <input
                 className="w-full rounded-[10px] border border-line bg-surface p-[17px] text-[15px] outline-none focus:border-brand focus:shadow-[0_0_0_3px_rgba(23,107,74,0.08)] read-only:cursor-not-allowed read-only:bg-[#f2f4f3] read-only:text-muted"
                 id="answer"
-                onChange={(event) => updateAnswer(event.target.value)}
-                onPaste={onPaste}
+                onBlur={() => recordActivity('blur', answerId)}
+                onChange={(event) => handleAnswerChange(event.target.value)}
+                onDrop={(event) =>
+                  recordTextTransfer(
+                    'drop',
+                    event.dataTransfer.getData('text/plain'),
+                    event.currentTarget.selectionStart ?? 0,
+                    event.currentTarget.selectionEnd ?? 0,
+                  )
+                }
+                onFocus={() => recordActivity('focus', answerId)}
+                onPaste={(event) =>
+                  recordTextTransfer(
+                    'paste',
+                    event.clipboardData.getData('text/plain'),
+                    event.currentTarget.selectionStart ?? 0,
+                    event.currentTarget.selectionEnd ?? 0,
+                  )
+                }
                 placeholder="Ketik jawaban singkat..."
                 readOnly={answerLocked}
                 value={answerValues[active]}
@@ -685,7 +954,7 @@ export function WorkspacePage() {
             <div className="mt-[18px] flex justify-between">
               <Button
                 disabled={active === 0}
-                onClick={() => setActive((value) => value - 1)}
+                onClick={() => switchQuestion(active - 1)}
                 variant="secondary"
               >
                 <Icon name="back" size={16} /> Sebelumnya
@@ -693,7 +962,7 @@ export function WorkspacePage() {
               {active < questions.length - 1 && (
                 <Button
                   className="ml-auto"
-                  onClick={() => setActive((value) => value + 1)}
+                  onClick={() => switchQuestion(active + 1)}
                 >
                   Soal berikutnya <Icon name="arrow" size={16} />
                 </Button>
