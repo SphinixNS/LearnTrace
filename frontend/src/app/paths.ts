@@ -24,7 +24,8 @@ export const paths = {
     result: (id: RecordId) => recordPath('/siswa/hasil', id),
     workspacePattern: '/siswa/workspace/:submissionId',
     workspace: (id: RecordId) => recordPath('/siswa/workspace', id),
-    success: '/siswa/sukses',
+    successPattern: '/siswa/sukses/:assignmentId',
+    success: (id: RecordId) => recordPath('/siswa/sukses', id),
     profile: '/siswa/profil',
   },
   teacher: {

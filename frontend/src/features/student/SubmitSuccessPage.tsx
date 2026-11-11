@@ -1,9 +1,12 @@
-import { paths } from '../../app/paths'
+import { useParams } from 'react-router-dom'
+import { parseRecordId, paths } from '../../app/paths'
 import { useGo } from '../../app/useGo'
 import { Button } from '../../components/app/Button'
 import { Icon } from '../../components/app/Icon'
 
 export function SubmitSuccessPage() {
+  const { assignmentId } = useParams()
+  const id = parseRecordId(assignmentId)
   const go = useGo()
 
   return (
@@ -18,32 +21,23 @@ export function SubmitSuccessPage() {
         Tugas berhasil dikumpulkan
       </h1>
       <p className="max-w-[470px] text-[12px] text-muted">
-        Jawabanmu sudah dikirim kepada Dr. Budi Santoso dan tidak dapat diubah
+        Pengumpulanmu sudah tersimpan di server. Jawaban tidak dapat diubah
         lagi.
       </p>
-      <div className="my-[14px] mb-5 rounded-[10px] border border-line bg-surface p-[17px_25px]">
-        <b className="block font-heading text-[12px]">
-          Latihan Struktur Kontrol dan Perulangan
-        </b>
-        <span className="mt-[3px] block text-[9px] text-muted">
-          Kelas A · Pemrograman Dasar
-        </span>
-        <small className="mt-[3px] block text-[9px] text-muted">
-          Dikumpulkan 12 Mei, 14:48
-        </small>
-      </div>
       <Button
         className="mb-[5px] min-w-[210px]"
-        onClick={() => go(paths.student.tasks)}
+        onClick={() =>
+          go(id ? paths.student.submitted(id) : paths.student.tasks)
+        }
       >
-        Kembali ke Tugas Saya
+        Lihat jawaban
       </Button>
       <Button
         className="mb-[5px] min-w-[210px]"
         onClick={() => go(paths.student.dashboard)}
         variant="ghost"
       >
-        Ke Dashboard
+        Kembali ke Dashboard
       </Button>
     </div>
   )

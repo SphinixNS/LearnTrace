@@ -218,6 +218,20 @@ export type StudentWorkspace = {
   questions: StudentWorkspaceQuestion[]
 }
 
+export type StudentSaveAnswerResponse = {
+  answer_id: number
+  saved_at: ApiDate
+  length: number
+}
+
+export type StudentSubmissionSubmitResponse = {
+  submission_id: number
+  status: SubmissionStatus
+  submitted_at: ApiDate
+  total_score: number
+  auto_graded_count: number
+}
+
 export type StudentSubmissionDetail = Submission & {
   assignment: Assignment
   answers: Answer[]

@@ -560,6 +560,8 @@
 - Halaman hasil menampilkan nilai setelah guru menilai.
 - `npm run build` dan `npm run lint` lulus.
 
+**Catatan implementasi FE-14:** Workspace memakai GET workspace untuk soal, jawaban, dan timer; PUT answer untuk autosave 800 ms (maksimal tiga retry otomatis dan retry manual); serta POST submit sebelum membuka halaman sukses dan baca-saja. Timer disegarkan ulang dari server saat tab aktif kembali. Kode `TIME_EXPIRED`, `SUBMISSION_LOCKED`, dan `ALREADY_SUBMITTED` ditangani pada alur simpan/kumpul.
+
 ---
 
 ### FE-15 — Pencatat Aktivitas dan CodeMirror
