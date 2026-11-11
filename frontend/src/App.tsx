@@ -151,7 +151,7 @@ function AppRoutes() {
 
         <Route element={<RoleOnly role="student" />}>
           <Route element={<WorkspacePage />} path={paths.student.workspacePattern} />
-          <Route element={<SubmitSuccessPage />} path={paths.student.success} />
+          <Route element={<SubmitSuccessPage />} path={paths.student.successPattern} />
         </Route>
 
         <Route element={<AccessDeniedPage />} path={paths.accessDenied} />

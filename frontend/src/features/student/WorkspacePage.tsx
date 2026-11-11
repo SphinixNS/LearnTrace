@@ -7,16 +7,52 @@ import { Button } from '../../components/app/Button'
 import { Icon } from '../../components/app/Icon'
 import { Modal } from '../../components/app/Modal'
 import { cn } from '../../lib/cn'
+import { ApiError, api, errorMessage } from '../../lib/api'
 import { endpoints } from '../../lib/endpoints'
-import type { StudentWorkspace } from '../../lib/types'
+import type {
+  StudentSaveAnswerResponse,
+  StudentSubmissionSubmitResponse,
+  StudentWorkspace,
+} from '../../lib/types'
 import { useResource } from '../../lib/useResource'
 import { EmptyState, ResourceState } from '../../components/app/states'
+
+type SaveStatus = 'saving' | 'retrying' | 'saved' | 'error' | 'blocked'
 
 function questionType(type: StudentWorkspace['questions'][number]['type']) {
   if (type === 'code') return 'Kode'
   if (type === 'query') return 'Query'
   if (type === 'short') return 'Jawaban Singkat'
   return 'Essay'
+}
+
+function saveErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.code === 'TIME_EXPIRED') return 'Waktu pengerjaan habis. Jawaban tidak dapat disimpan lagi.'
+    if (error.code === 'SUBMISSION_LOCKED') return 'Pengumpulan sudah terkunci dan tidak dapat diubah.'
+    if (error.code === 'ALREADY_SUBMITTED') return 'Tugas sudah dikumpulkan dan tidak dapat diubah.'
+  }
+  return errorMessage(error)
+}
+
+function submitErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.code === 'TIME_EXPIRED') return 'Waktu pengerjaan habis. Kamu tetap dapat mencoba mengumpulkan jawaban yang tersimpan.'
+    if (error.code === 'SUBMISSION_LOCKED') return 'Pengumpulan sudah terkunci.'
+    if (error.code === 'ALREADY_SUBMITTED') return 'Tugas sudah pernah dikumpulkan.'
+  }
+  return errorMessage(error)
+}
+
+function savedTime(value: string): string | null {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return null
+  return new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(date)
 }
 
 export function WorkspacePage() {
@@ -27,6 +63,10 @@ export function WorkspacePage() {
     id ? endpoints.student.submissionWorkspace(id) : null,
   )
   const loadedWorkspace = resource.status === 'ready' ? resource.data : null
+  const retryWorkspaceRef = useRef(resource.retry)
+  useEffect(() => {
+    retryWorkspaceRef.current = resource.retry
+  })
   const [editedAnswers, setEditedAnswers] = useState<{
     submissionId: number
     values: string[]
@@ -34,12 +74,16 @@ export function WorkspacePage() {
   const [active, setActive] = useState(0)
   const [pastes, setPastes] = useState(0)
   const [leaves, setLeaves] = useState(0)
-  const [saveState, setSaveState] = useState('Jawaban dimuat dari server')
+  const [saveStatuses, setSaveStatuses] = useState<Record<number, SaveStatus>>({})
+  const [saveErrors, setSaveErrors] = useState<Record<number, string>>({})
+  const [savedTimes, setSavedTimes] = useState<Record<number, string>>({})
   const [toast, setToast] = useState('')
   const [confirm, setConfirm] = useState(false)
   const [submitState, setSubmitState] = useState<'idle' | 'loading' | 'error'>(
     'idle',
   )
+  const [submitError, setSubmitError] = useState('')
+  const [lockedMessage, setLockedMessage] = useState('')
   const [timer, setTimer] = useState<{
     submissionId: number
     seconds: number
@@ -48,9 +92,48 @@ export function WorkspacePage() {
     loadedWorkspace && timer?.submissionId === loadedWorkspace.submission_id
       ? timer.seconds
       : (loadedWorkspace?.remaining_seconds ?? 0)
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const saveAttempts = useRef(0)
+  const saveTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>())
+  const draftsRef = useRef(new Map<number, string>())
+  const persistedRef = useRef(new Map<number, string>())
+  const saveInFlightRef = useRef(new Map<number, Promise<boolean>>())
+  const initializedSubmissionRef = useRef<number | null>(null)
+  const submitInFlightRef = useRef(false)
+  const timeExpiredRef = useRef(false)
   const hiddenAt = useRef(false)
+
+  useEffect(() => {
+    if (!loadedWorkspace) return
+    // Keep the displayed countdown aligned with each fresh server response.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setTimer({
+      submissionId: loadedWorkspace.submission_id,
+      seconds: loadedWorkspace.remaining_seconds,
+    })
+    timeExpiredRef.current = loadedWorkspace.remaining_seconds === 0
+    if (initializedSubmissionRef.current !== loadedWorkspace.submission_id) {
+      initializedSubmissionRef.current = loadedWorkspace.submission_id
+      const answers = loadedWorkspace.questions.map(
+        (question) => question.content ?? '',
+      )
+      draftsRef.current.clear()
+      persistedRef.current.clear()
+      loadedWorkspace.questions.forEach((question, index) => {
+        if (question.answer_id > 0) {
+          draftsRef.current.set(question.answer_id, answers[index])
+          persistedRef.current.set(question.answer_id, answers[index])
+        }
+      })
+      setEditedAnswers({
+        submissionId: loadedWorkspace.submission_id,
+        values: answers,
+      })
+      setActive(0)
+      setSaveStatuses({})
+      setSaveErrors({})
+      setSavedTimes({})
+      setLockedMessage('')
+    }
+  }, [loadedWorkspace])
 
   useEffect(() => {
     if (!loadedWorkspace) return
@@ -72,25 +155,21 @@ export function WorkspacePage() {
   }, [loadedWorkspace])
 
   useEffect(() => {
-    const timeout = () => {
-      if (loadedWorkspace) {
-        setTimer({
-          submissionId: loadedWorkspace.submission_id,
-          seconds: 0,
-        })
-      }
+    let refreshedAt = 0
+    const refreshWorkspace = () => {
+      if (document.visibilityState !== 'visible') return
+      const now = Date.now()
+      if (now - refreshedAt < 1000) return
+      refreshedAt = now
+      retryWorkspaceRef.current()
     }
-    const submitError = () => {
-      setConfirm(true)
-      setSubmitState('error')
-    }
-    window.addEventListener('demo-timeout', timeout)
-    window.addEventListener('demo-submit-error', submitError)
+    document.addEventListener('visibilitychange', refreshWorkspace)
+    window.addEventListener('focus', refreshWorkspace)
     return () => {
-      window.removeEventListener('demo-timeout', timeout)
-      window.removeEventListener('demo-submit-error', submitError)
+      document.removeEventListener('visibilitychange', refreshWorkspace)
+      window.removeEventListener('focus', refreshWorkspace)
     }
-  }, [loadedWorkspace])
+  }, [])
 
   useEffect(() => {
     const registerLeave = () => {
@@ -128,46 +207,19 @@ export function WorkspacePage() {
     setToast('Teks tempelan terdeteksi dan dicatat.')
   }
 
+  useEffect(
+    () => () => {
+      saveTimers.current.forEach((timeout) => clearTimeout(timeout))
+      saveTimers.current.clear()
+    },
+    [],
+  )
+
   if (resource.status !== 'ready') {
     return <ResourceState emptyTitle="Workspace kosong" resource={resource} />
   }
 
   const workspace = resource.data
-  const updateAnswer = (value: string) => {
-    setEditedAnswers({
-      submissionId: workspace.submission_id,
-      values: answerValues.map((answer, index) =>
-        index === active ? value : answer,
-      ),
-    })
-    saveAttempts.current += 1
-    setSaveState('Menyimpan...')
-    if (saveTimer.current) clearTimeout(saveTimer.current)
-    if (saveAttempts.current % 6 === 0) {
-      saveTimer.current = setTimeout(() => {
-        setSaveState('Gagal menyimpan, mencoba lagi...')
-        saveTimer.current = setTimeout(() => {
-          setSaveState('Menyimpan...')
-          saveTimer.current = setTimeout(() => {
-            setSaveState(
-              `Tersimpan otomatis ${new Date().toLocaleTimeString('id-ID', {
-                hour12: false,
-              })}`,
-            )
-          }, 700)
-        }, 1000)
-      }, 650)
-      return
-    }
-    saveTimer.current = setTimeout(() => {
-      setSaveState(
-        `Tersimpan otomatis ${new Date().toLocaleTimeString('id-ID', {
-          hour12: false,
-        })}`,
-      )
-    }, 800)
-  }
-
   const questions = workspace.questions
   if (!questions.length) {
     return (
@@ -186,6 +238,7 @@ export function WorkspacePage() {
         : (question.content ?? ''),
   )
   const current = questions[active]
+  const answerId = current.answer_id
   const answered = answerValues.filter((answer) => answer.trim()).length
   const count =
     current.type === 'essay'
@@ -194,6 +247,213 @@ export function WorkspacePage() {
   const timerText = `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(
     seconds % 60,
   ).padStart(2, '0')}`
+  const saveState =
+    saveStatuses[answerId] === 'saving'
+      ? 'Menyimpan...'
+      : saveStatuses[answerId] === 'retrying'
+        ? 'Gagal menyimpan, mencoba lagi...'
+        : saveStatuses[answerId] === 'saved'
+          ? `Tersimpan pukul ${savedTimes[answerId] ?? ''}`
+          : saveStatuses[answerId] === 'error'
+            ? 'Gagal menyimpan'
+            : saveStatuses[answerId] === 'blocked'
+              ? 'Simpanan terkunci'
+              : 'Jawaban dimuat dari server'
+  const answerLocked =
+    seconds === 0 || workspace.status !== 'in_progress' || Boolean(lockedMessage)
+
+  const setAnswerSaveStatus = (
+    id: number,
+    status: SaveStatus,
+    message = '',
+  ) => {
+    setSaveStatuses((currentStatuses) => ({ ...currentStatuses, [id]: status }))
+    setSaveErrors((currentErrors) => {
+      if (!message) {
+        const nextErrors = { ...currentErrors }
+        delete nextErrors[id]
+        return nextErrors
+      }
+      return { ...currentErrors, [id]: message }
+    })
+  }
+
+  const saveAnswer = (id: number, content: string): Promise<boolean> => {
+    const inFlight = saveInFlightRef.current.get(id)
+    if (inFlight) return inFlight
+
+    const operation = (async () => {
+      let nextContent = content
+      let retries = 0
+      while (true) {
+        if (id < 1) {
+          setLockedMessage(
+            'ID jawaban tidak tersedia dari server; jawaban tidak dapat disimpan.',
+          )
+          setAnswerSaveStatus(
+            id,
+            'blocked',
+            'ID jawaban tidak tersedia dari server.',
+          )
+          return false
+        }
+        setAnswerSaveStatus(id, 'saving')
+        try {
+          const result = await api.put<StudentSaveAnswerResponse>(
+            endpoints.student.answer(id),
+            { content: nextContent },
+          )
+          const formattedSavedTime = savedTime(result.saved_at)
+          if (!formattedSavedTime) {
+            throw new ApiError(
+              'Respons server berisi waktu penyimpanan yang tidak valid.',
+              502,
+              'INVALID_RESPONSE',
+            )
+          }
+          persistedRef.current.set(id, nextContent)
+          const latestContent = draftsRef.current.get(id)
+          if (latestContent !== undefined && latestContent !== nextContent) {
+            nextContent = latestContent
+            retries = 0
+            continue
+          }
+          setSavedTimes((currentTimes) => ({
+            ...currentTimes,
+            [id]: formattedSavedTime,
+          }))
+          setAnswerSaveStatus(id, 'saved')
+          return true
+        } catch (error) {
+          const latestContent = draftsRef.current.get(id)
+          if (latestContent !== undefined && latestContent !== nextContent) {
+            nextContent = latestContent
+            retries = 0
+            continue
+          }
+          const code = error instanceof ApiError ? error.code : ''
+          if (code === 'TIME_EXPIRED') {
+            timeExpiredRef.current = true
+            setTimer({ submissionId: workspace.submission_id, seconds: 0 })
+          }
+          if (code === 'SUBMISSION_LOCKED' || code === 'ALREADY_SUBMITTED') {
+            setLockedMessage(saveErrorMessage(error))
+          }
+          if (
+            code === 'TIME_EXPIRED' ||
+            code === 'SUBMISSION_LOCKED' ||
+            code === 'ALREADY_SUBMITTED'
+          ) {
+            setAnswerSaveStatus(id, 'blocked', saveErrorMessage(error))
+            return false
+          }
+          if (retries < 3) {
+            retries += 1
+            setAnswerSaveStatus(id, 'retrying', saveErrorMessage(error))
+            await new Promise((resolve) => window.setTimeout(resolve, 800))
+            continue
+          }
+          setAnswerSaveStatus(id, 'error', saveErrorMessage(error))
+          return false
+        }
+      }
+    })()
+
+    saveInFlightRef.current.set(id, operation)
+    void operation.then(
+      () => saveInFlightRef.current.delete(id),
+      () => saveInFlightRef.current.delete(id),
+    )
+    return operation
+  }
+
+  const scheduleSave = (id: number, content: string) => {
+    const timerId = saveTimers.current.get(id)
+    if (timerId) clearTimeout(timerId)
+    saveTimers.current.set(
+      id,
+      window.setTimeout(() => {
+        saveTimers.current.delete(id)
+        void saveAnswer(id, content)
+      }, 800),
+    )
+  }
+
+  const updateAnswer = (value: string) => {
+    setEditedAnswers({
+      submissionId: workspace.submission_id,
+      values: answerValues.map((answer, index) =>
+        index === active ? value : answer,
+      ),
+    })
+    draftsRef.current.set(answerId, value)
+    setAnswerSaveStatus(answerId, 'saving')
+    scheduleSave(answerId, value)
+  }
+
+  const retrySave = () => {
+    const currentDraft = draftsRef.current.get(answerId) ?? answerValues[active]
+    void saveAnswer(answerId, currentDraft)
+  }
+
+  const submit = async () => {
+    if (submitInFlightRef.current) return
+    submitInFlightRef.current = true
+    setSubmitError('')
+    setSubmitState('loading')
+
+    try {
+      const saveIds = new Set([
+        ...[...draftsRef.current].filter(([id, value]) => persistedRef.current.get(id) !== value).map(([id]) => id),
+        ...saveInFlightRef.current.keys(),
+      ])
+      const pendingSaves = [...saveIds].map((id) => {
+        const timerId = saveTimers.current.get(id)
+        if (timerId) {
+          clearTimeout(timerId)
+          saveTimers.current.delete(id)
+        }
+        return saveAnswer(id, draftsRef.current.get(id) ?? '')
+      })
+      const savesComplete = (await Promise.all(pendingSaves)).every(Boolean)
+      if (!savesComplete && !timeExpiredRef.current && seconds > 0) {
+        setSubmitState('error')
+        setSubmitError('Jawaban belum tersimpan. Periksa status simpan lalu coba lagi.')
+        return
+      }
+
+      const submitted = await api.post<StudentSubmissionSubmitResponse>(
+        endpoints.student.submissionSubmit(workspace.submission_id),
+      )
+      if (
+        submitted.submission_id !== workspace.submission_id ||
+        (submitted.status !== 'submitted' && submitted.status !== 'graded')
+      ) {
+        throw new ApiError(
+          'Server belum mengonfirmasi perubahan status pengumpulan.',
+          502,
+          'INVALID_SUBMISSION_RESPONSE',
+        )
+      }
+      go(paths.student.success(workspace.assignment_id))
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        (error.code === 'ALREADY_SUBMITTED' || error.code === 'SUBMISSION_LOCKED')
+      ) {
+        go(paths.student.submitted(workspace.assignment_id))
+        return
+      }
+      if (error instanceof ApiError && error.code === 'TIME_EXPIRED') {
+        timeExpiredRef.current = true
+        setTimer({ submissionId: workspace.submission_id, seconds: 0 })
+      }
+      setSubmitState('error')
+      setSubmitError(submitErrorMessage(error))
+    } finally {
+      submitInFlightRef.current = false
+    }
+  }
 
   return (
     <div className="h-screen overflow-hidden bg-[#f2f5f3] max-[760px]:h-auto max-[760px]:min-h-screen max-[760px]:overflow-visible">
@@ -213,12 +473,31 @@ export function WorkspacePage() {
             <i
               className={cn(
                 'h-[6px] w-[6px] rounded-full',
-                saveState === 'Menyimpan...'
+                saveStatuses[answerId] === 'saving' ||
+                  saveStatuses[answerId] === 'retrying'
                   ? 'animate-pulse bg-amber'
-                  : 'bg-brand',
+                  : saveStatuses[answerId] === 'error' ||
+                      saveStatuses[answerId] === 'blocked'
+                    ? 'bg-danger'
+                    : 'bg-brand',
               )}
             />
             {saveState}
+            {(saveStatuses[answerId] === 'error' ||
+              saveStatuses[answerId] === 'blocked') && (
+              <span className="text-danger">{saveErrors[answerId]}</span>
+            )}
+            {saveStatuses[answerId] === 'error' && (
+              <>
+                <button
+                  className="border-0 bg-transparent p-0 font-bold text-brand underline"
+                  onClick={retrySave}
+                  type="button"
+                >
+                  Coba lagi
+                </button>
+              </>
+            )}
           </span>
         </div>
         <div className="mr-[3px] border-r border-line pr-[18px] text-right max-[760px]:pr-[9px]">
@@ -231,9 +510,13 @@ export function WorkspacePage() {
         </div>
         <Button
           className="max-[760px]:px-[11px] max-[760px]:text-[10px]"
-          onClick={() => setConfirm(true)}
+          onClick={() =>
+            workspace.status === 'in_progress'
+              ? setConfirm(true)
+              : go(paths.student.submitted(workspace.assignment_id))
+          }
         >
-          Kumpulkan
+          {workspace.status === 'in_progress' ? 'Kumpulkan' : 'Lihat pengumpulan'}
         </Button>
       </header>
 
@@ -305,6 +588,12 @@ export function WorkspacePage() {
               lagi. Silakan kumpulkan.
             </div>
           )}
+          {lockedMessage && (
+            <div className="sticky top-0 z-[4] flex items-center gap-2 border-b border-[#ead4a8] bg-amber-soft px-[25px] py-[11px] text-[10px] text-amber max-[760px]:top-[68px]">
+              <Icon name="info" size={18} />
+              {lockedMessage}
+            </div>
+          )}
           <div className="sticky top-0 z-[3] flex min-h-[41px] items-center gap-2 border-b border-[#d5e2db] bg-[#edf4f0] px-[25px] py-[7px] text-brand max-[760px]:static max-[760px]:flex-wrap max-[760px]:items-start max-[760px]:px-[14px] max-[760px]:py-[9px]">
             <Icon name="eye" size={17} />
             <span className="mr-auto text-[9px] max-[760px]:min-w-[calc(100%-30px)] max-[760px]:flex-1">
@@ -344,7 +633,7 @@ export function WorkspacePage() {
                 onChange={(event) => updateAnswer(event.target.value)}
                 onPaste={onPaste}
                 placeholder="Tulis jawabanmu di sini..."
-                readOnly={seconds === 0}
+                readOnly={answerLocked}
                 value={answerValues[active]}
               />
             )}
@@ -373,7 +662,7 @@ export function WorkspacePage() {
                     id="answer"
                     onChange={(event) => updateAnswer(event.target.value)}
                     onPaste={onPaste}
-                    readOnly={seconds === 0}
+                    readOnly={answerLocked}
                     spellCheck={false}
                     value={answerValues[active]}
                   />
@@ -388,7 +677,7 @@ export function WorkspacePage() {
                 onChange={(event) => updateAnswer(event.target.value)}
                 onPaste={onPaste}
                 placeholder="Ketik jawaban singkat..."
-                readOnly={seconds === 0}
+                readOnly={answerLocked}
                 value={answerValues[active]}
               />
             )}
@@ -450,10 +739,15 @@ export function WorkspacePage() {
               Masih ada {questions.length - answered} soal yang belum dijawab.
             </div>
           )}
+          {seconds === 0 && (
+            <div className="mt-[10px] flex items-center gap-[7px] rounded-[7px] bg-amber-soft p-[10px] text-[9px] text-amber">
+              <Icon name="info" size={18} />
+              Hanya jawaban yang sudah tersimpan di server yang akan dikumpulkan.
+            </div>
+          )}
           {submitState === 'error' && (
             <div className="mt-[10px] flex items-center gap-[7px] rounded-[7px] border border-[#ecd3d8] bg-[#fbf0f1] p-[10px] text-[9px] text-[#8b4f5c]">
-              Tugas belum berhasil dikumpulkan. Jawabanmu tetap tersimpan. Coba
-              lagi.
+              {submitError || 'Tugas belum berhasil dikumpulkan. Coba lagi.'}
             </div>
           )}
           <p className="mt-[17px] border-t border-line pt-[15px] leading-[1.5]">
@@ -468,10 +762,7 @@ export function WorkspacePage() {
             </Button>
             <Button
               disabled={submitState === 'loading'}
-              onClick={() => {
-                setSubmitState('loading')
-                window.setTimeout(() => go(paths.student.success), 800)
-              }}
+              onClick={() => void submit()}
             >
               {submitState === 'loading'
                 ? 'Mengumpulkan...'
