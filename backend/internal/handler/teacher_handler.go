@@ -318,6 +318,10 @@ func writeTeacherError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrReplayQuestionNotSupported):
 		response.Error(c, http.StatusBadRequest, err.Error(), "REPLAY_UNAVAILABLE")
 
+	// BE-22 error
+	case errors.Is(err, service.ErrSimilarityQuestionInvalid):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+
 	// BE-17 errors
 	case errors.Is(err, service.ErrInvalidScore):
 		response.Error(c, http.StatusBadRequest, err.Error(), "INVALID_SCORE")

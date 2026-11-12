@@ -1,0 +1,78 @@
+info:
+  name: 3.5 Kemiripan
+  type: folder
+  seq: 5
+
+request:
+  auth: inherit
+
+docs: |-
+  # 3.5 Kemiripan Antar Siswa (BE-22)
+
+  Endpoint untuk guru melihat pasangan jawaban yang mirip pada satu tugas:
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | GET | `/api/v1/teacher/assignments/:id/similarities` | daftar pasangan jawaban mirip |
+  | 2 | GET | `/api/v1/teacher/assignments/:id/similarities?question_id=:questionId` | batasi ke satu soal |
+  | 3 | GET | `/api/v1/teacher/assignments/:id/similarities` | ditolak bila bukan guru pemilik tugas |
+
+  Semua perhitungan dilakukan backend. Frontend hanya menggambar hasilnya.
+
+  ## Yang dibandingkan
+
+  - Hanya jawaban siswa **dalam tugas yang sama**, per soal.
+  - Hanya pengerjaan berstatus `submitted` atau `graded`.
+  - Soal `short` tidak pernah dipasangkan.
+  - Jawaban kosong atau kurang dari 10 karakter dikecualikan.
+  - Siswa yang akunnya dinonaktifkan tetap ikut dibandingkan.
+
+  ## Cara skor dihitung
+
+  1. Teks dinormalisasi: huruf kecil, tanda baca dibuang, spasi dirapikan.
+  2. Teks dipotong menjadi shingle 3 kata; jawaban dengan kurang dari 3 kata
+     memakai potongan 1 kata.
+  3. `score` = Jaccard 0–1: potongan yang sama dibagi seluruh potongan
+     gabungan. 1 berarti sama persis.
+
+  `level` diturunkan dari ambang tugas (`similarity_high`/`similarity_medium`
+  yang diisi saat tugas dibuat dari Pengaturan Sistem):
+
+  - persen skor ≥ ambang tinggi → `tinggi`
+  - persen skor ≥ ambang sedang → `sedang`
+  - di bawahnya → `rendah`, hanya muncul bila ada tempelan identik
+
+  Pasangan hanya tampil bila skornya mencapai ambang sedang **atau** ada
+  `paste_identical`.
+
+  ## Tempelan identik
+
+  Payload event `paste` dan `drop` milik tugas dikumpulkan. Dua siswa yang
+  menempel teks sama (sama persis setelah normalisasi, minimal 30 karakter)
+  mendapat `paste_identical: true`. Tanda ini **terpisah** dari skor Jaccard:
+  jawaban bisa berbeda (skor rendah) tetapi memuat tempelan yang sama.
+
+  ## Frasa yang sama (`matched_parts`)
+
+  Berisi frasa minimal 6 kata berurutan yang sama di kedua jawaban, memakai
+  ejaan jawaban A supaya bisa disorot frontend. Kalau tidak ada frasa sepanjang
+  itu, daftarnya kosong walau skor tinggi.
+
+  ## Cache
+
+  Hasil hitung disimpan di tabel `SimilarityResult` per pasangan jawaban. Saat
+  halaman dibuka lagi, pasangan yang jawabannya belum berubah memakai cache.
+  Cache dihitung ulang hanya bila `updated_at` salah satu jawaban lebih baru
+  dari waktu cache.
+
+  ## Keterbatasan yang perlu disampaikan di UI
+
+  Kode sederhana wajar mirip. Mengganti nama variabel, memparafrase, atau
+  menerjemahkan kalimat tidak tertangkap. Skor tinggi bukan bukti pelanggaran;
+  keputusan tetap pada guru.
+
+  ## Catatan
+
+  - Token memakai `{{guruToken}}` dari `0. Mulai di Sini / 4. Login Guru`.
+  - `result_id` adalah ID baris cache, `answer_id_a`/`answer_id_b` dipakai
+    frontend untuk membuka halaman Tinjau.
