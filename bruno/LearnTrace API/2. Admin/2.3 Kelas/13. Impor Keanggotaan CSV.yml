@@ -1,0 +1,114 @@
+info:
+  name: 13. Impor Keanggotaan CSV
+  type: http
+  seq: 13
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/classes/1/students/import"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value:
+          - "2. Admin/2.3 Kelas/contoh-impor-keanggotaan.csv"
+        contentType: text/csv
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memasukkan banyak siswa ke satu kelas sekaligus dari berkas CSV.
+  Ini hanya jalan pintas massal; form tambah siswa manual (`2.3.9`) tidak
+  berubah.
+
+  **Token:** `{{adminToken}}`.
+
+  **URL:** `/admin/classes/:id/students/import`, dengan `:id` = ID kelas.
+  Default `1` adalah kelas `XII RPL 1` dari seed.
+
+  **Berkas contoh:** `contoh-impor-keanggotaan.csv` di folder ini. Isinya satu
+  kolom:
+
+  ```csv
+  email
+  siswa.baru@learntrace.test
+  tidak.ada@learntrace.test
+  bukan-email
+  ```
+
+  ## Aturan berkas
+
+  | Aturan | Nilai |
+  |---|---|
+  | Ukuran maksimum | 2 MB |
+  | Jumlah baris data | maksimum 500 (tanpa header) |
+  | Header | tepat satu kolom: `email` |
+  | Encoding | UTF-8; BOM Excel dan CRLF/LF diterima |
+
+  ## Aturan per baris
+
+  | Aturan | Alasan gagal |
+  |---|---|
+  | `email` wajib dan formatnya sah | `ROW_EMAIL_INVALID` |
+  | email harus milik siswa yang ada | `ROW_STUDENT_NOT_FOUND` |
+  | siswa belum punya kelas lain | `ROW_STUDENT_ALREADY_HAS_CLASS` |
+
+  Satu siswa hanya boleh berada di satu kelas. Baris yang gagal tidak
+  menggagalkan baris lain.
+
+  **Hasil yang diharapkan — 200 OK:** `added_count: 1` bila
+  `siswa.baru@learntrace.test` sudah tidak berada di kelas 1. Kalau siswa itu
+  masih di kelas 1, barisnya ikut gagal dengan
+  `ROW_STUDENT_ALREADY_HAS_CLASS`; keluarkan dulu lewat `2.3.11` untuk melihat
+  hasil sukses.
+
+  ```json
+  {
+    "success": true,
+    "message": "Impor keanggotaan kelas selesai",
+    "data": {
+      "added_count": 1,
+      "failed_rows": [
+        {
+          "row": 3,
+          "email": "tidak.ada@learntrace.test",
+          "reason": "ROW_STUDENT_NOT_FOUND"
+        },
+        {
+          "row": 4,
+          "email": "bukan-email",
+          "reason": "ROW_EMAIL_INVALID"
+        }
+      ]
+    }
+  }
+  ```
+
+  `row` adalah nomor baris di berkas; header adalah baris 1. Siswa yang sudah
+  berada di kelas tujuan juga dilaporkan sebagai
+  `ROW_STUDENT_ALREADY_HAS_CLASS`, bukan dihitung berhasil.
+
+  Setiap impor yang berhasil diproses menulis audit `MEMBERSHIP_IMPORTED`
+  dengan `detail: {"created": ..., "failed": ...}` dan `target_id` = ID kelas.
+
+  **Kalau gagal di tingkat berkas:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `FILE_MISSING` | field `file` tidak dikirim |
+  | 400 | `FILE_TOO_LARGE` | berkas lebih dari 2 MB |
+  | 400 | `EMPTY_FILE` | berkas kosong atau hanya berisi header |
+  | 400 | `HEADER_INVALID` | header bukan `email`, atau CSV tidak terbaca |
+  | 400 | `ROWS_TOO_MANY` | lebih dari 500 baris data |
+  | 404 | `CLASS_NOT_FOUND` | ID kelas tidak ada (contoh di `2.3.14`) |
+  | 403 | `FORBIDDEN` | token bukan admin |

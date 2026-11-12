@@ -9,7 +9,7 @@ request:
 docs: |-
   # 2.2 Pengguna
 
-  Halaman **Pengguna** di frontend memakai tujuh endpoint di folder ini.
+  Halaman **Pengguna** di frontend memakai delapan endpoint di folder ini.
 
   | No | Method | Alamat | Kegunaan |
   |---|---|---|---|
@@ -20,6 +20,7 @@ docs: |-
   | 5 | PUT | `/api/v1/admin/users/:id` | ubah nama, email, kelas/mapel |
   | 6 | PATCH | `/api/v1/admin/users/:id/status` | aktifkan / nonaktifkan |
   | 7 | POST | `/api/v1/admin/users/:id/reset-password` | buat password sementara |
+  | 8 | POST | `/api/v1/admin/users/import` | impor banyak akun dari berkas CSV (BE-21) |
 
   ## Bentuk satu baris pengguna
 
@@ -95,6 +96,28 @@ docs: |-
 
   Password sementara 12 karakter, dibuat dengan `crypto/rand`, dan disimpan hanya sebagai hash. **Catat sebelum menutup respons** — tidak bisa ditampilkan lagi. Reset juga mencabut semua token lama (`SESSION_REVOKED`).
 
+  ## Impor akun (POST /admin/users/import)
+
+  Jalan pintas massal untuk membuat banyak akun dari satu berkas CSV. Form
+  tambah akun manual (`2.2.6`, `2.2.7`) **tidak berubah**; impor hanya
+  alternatif saat jumlah akun banyak.
+
+  - Body `multipart/form-data` dengan field `file` berisi berkas `.csv`.
+  - Ukuran maksimum 2 MB dan maksimum 500 baris data.
+  - Header tepat lima kolom: `name,email,role,class,subject` (urutan bebas).
+  - Baris yang gagal tidak menggagalkan baris lain; hasilnya berisi
+    `created_count`, `failed_rows[]`, dan `temporary_passwords[]`.
+  - Akun hasil impor aktif (`is_active=true`) dan wajib ganti password
+    (`must_change_password=true`).
+  - Password sementara hanya tampil sekali di respons.
+
+  Alasan gagal per baris: `ROW_NAME_EMPTY`, `ROW_NAME_TOO_LONG`,
+  `ROW_EMAIL_INVALID`, `ROW_EMAIL_ALREADY_USED`, `ROW_ROLE_INVALID`,
+  `ROW_CLASS_NOT_FOUND`, `ROW_SUBJECT_NOT_FOUND`.
+
+  Contoh lengkap ada di `2.2.16`; header salah di `2.2.17`; berkas tidak
+  dikirim di `2.2.18`.
+
   ## Kode gagal ringkas
 
   | HTTP | Kode | Penyebab |
@@ -105,6 +128,7 @@ docs: |-
   | 409 | `TEACHER_SUBJECT_IN_USE` | mapel guru diubah padahal masih mengajar kelas |
   | 400 | `CLASS_REQUIRED` / `SUBJECT_REQUIRED` | siswa tanpa kelas / guru tanpa mapel |
   | 400 | `ROLE_NOT_ALLOWED` | mencoba membuat akun `admin` |
+  | 400 | `FILE_MISSING` / `EMPTY_FILE` / `HEADER_INVALID` / `ROWS_TOO_MANY` / `FILE_TOO_LARGE` | masalah pada berkas impor CSV |
   | 403 | `FORBIDDEN` | token bukan admin |
 
   ID guru yang biasanya dipakai contoh adalah `2`, ID siswa `3`, dan `student_id` siswa itu `1` pada database hasil seed baru.

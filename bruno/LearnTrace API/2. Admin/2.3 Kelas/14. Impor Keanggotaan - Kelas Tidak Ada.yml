@@ -1,0 +1,48 @@
+info:
+  name: 14. Impor Keanggotaan - Kelas Tidak Ada
+  type: http
+  seq: 14
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/classes/99999/students/import"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value:
+          - "2. Admin/2.3 Kelas/contoh-impor-keanggotaan.csv"
+        contentType: text/csv
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memastikan impor ke kelas yang tidak ada ditolak sebelum ada
+  siswa yang dipindahkan.
+
+  **Token:** `{{adminToken}}`.
+
+  URL memakai `class_id = 99999` yang tidak ada di database.
+
+  **Hasil yang diharapkan — 404 Not Found:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Kelas tidak ditemukan",
+    "error": "CLASS_NOT_FOUND"
+  }
+  ```
+
+  ID kelas yang sah bisa dilihat lewat `2.3.1 Daftar Kelas`. ID yang bukan
+  angka dijawab `400 VALIDATION_ERROR`.

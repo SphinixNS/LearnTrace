@@ -1,0 +1,84 @@
+info:
+  name: 2. Daftar - Filter
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/audit-logs"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  params:
+    - name: action
+      value: USER_CREATED
+      type: query
+    - name: actor_role
+      value: admin
+      type: query
+    - name: actor_email
+      value: admin@learntrace.test
+      type: query
+    - name: target_type
+      value: user
+      type: query
+    - name: date_from
+      value: "2026-11-01"
+      type: query
+    - name: date_to
+      value: "2026-11-30"
+      type: query
+    - name: search
+      value: admin
+      type: query
+    - name: page
+      value: "1"
+      type: query
+    - name: limit
+      value: "10"
+      type: query
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mencoba semua filter sekaligus. Hapus parameter yang tidak
+  dibutuhkan; semuanya opsional.
+
+  **Token:** `{{adminToken}}`.
+
+  | Parameter | Contoh di request | Arti |
+  |---|---|---|
+  | `action` | `USER_CREATED` | aksi tertentu, cocok persis |
+  | `actor_role` | `admin` | peran pelaku |
+  | `actor_email` | `admin@learntrace.test` | potongan email pelaku |
+  | `target_type` | `user` | jenis objek |
+  | `date_from` | `2026-11-01` | mulai awal 1 November 2026 |
+  | `date_to` | `2026-11-30` | sampai akhir 30 November 2026 |
+  | `search` | `admin` | potongan teks pada email pelaku |
+  | `page` | `1` | halaman |
+  | `limit` | `10` | jumlah per halaman (maks. 100) |
+
+  Filter digabung dengan **DAN**. Contoh di atas hanya mengembalikan
+  `USER_CREATED` oleh admin dengan email mengandung `admin` pada November 2026.
+
+  **Contoh filter yang sering dipakai:**
+
+  | Ingin melihat | Parameter |
+  |---|---|
+  | Semua login gagal | `action=LOGIN_FAILED` |
+  | Aktivitas satu admin | `actor_email=admin@learntrace.test` |
+  | Semua aksi ke kelas | `target_type=class` |
+  | Impor CSV | `action=USERS_IMPORTED` atau `action=MEMBERSHIP_IMPORTED` |
+  | Satu hari saja | `date_from=2026-11-12&date_to=2026-11-12` |
+
+  **Hasil yang diharapkan — 200 OK:** bentuknya sama seperti `2.8.1`, dengan
+  `items` hanya berisi baris yang cocok dan `total` sesuai filter.
+
+  **Kalau gagal:** `400 VALIDATION_ERROR` bila `page`/`limit` bukan angka
+  positif atau tanggal tidak sah; `403 FORBIDDEN` bila token bukan admin.

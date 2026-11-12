@@ -1,0 +1,127 @@
+info:
+  name: 16. Impor Akun CSV
+  type: http
+  seq: 16
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users/import"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value:
+          - "2. Admin/2.2 Pengguna/contoh-impor-akun.csv"
+        contentType: text/csv
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuat banyak akun guru/siswa sekaligus dari satu berkas CSV.
+  Ini hanya jalan pintas massal; form tambah akun manual (`2.2.6`, `2.2.7`)
+  tidak berubah dan tetap dipakai untuk satu akun.
+
+  **Token:** `{{adminToken}}`.
+
+  **Berkas contoh:** `contoh-impor-akun.csv` di folder ini. Isinya:
+
+  ```csv
+  name,email,role,class,subject
+  Guru Baru,guru.baru@learntrace.test,teacher,,Pemrograman Web
+  Siswa Baru,siswa.baru@learntrace.test,student,XII RPL 1,
+  Siswa Tanpa Kelas,siswa.tanpa.kelas@learntrace.test,student,Kelas Tidak Ada,
+  ```
+
+  Ganti isi berkas dengan data sendiri, lalu pilih berkas itu pada field
+  `file` di tab Body → Multipart Form.
+
+  ## Aturan berkas
+
+  | Aturan | Nilai |
+  |---|---|
+  | Ukuran maksimum | 2 MB |
+  | Jumlah baris data | maksimum 500 (tanpa header) |
+  | Header | tepat lima kolom: `name`, `email`, `role`, `class`, `subject` |
+  | Urutan kolom | bebas |
+  | Pemisah | koma |
+  | Encoding | UTF-8; BOM Excel dan akhir baris CRLF/LF diterima |
+  | Tanda kutip | didukung untuk nilai yang mengandung koma |
+
+  Baris kosong dilewati. Kolom `class` hanya dipakai untuk `role=student`;
+  kolom `subject` hanya untuk `role=teacher`. Nama kelas dan mapel dicocokkan
+  tanpa membedakan huruf besar/kecil.
+
+  ## Aturan per baris
+
+  | Aturan | Alasan gagal |
+  |---|---|
+  | `name` wajib, maksimal 120 karakter | `ROW_NAME_EMPTY` / `ROW_NAME_TOO_LONG` |
+  | `email` wajib, format sah, maksimal 180 karakter | `ROW_EMAIL_INVALID` |
+  | email belum dipakai | `ROW_EMAIL_ALREADY_USED` |
+  | `role` hanya `teacher`/`student` | `ROW_ROLE_INVALID` |
+  | siswa wajib memakai kelas yang ada | `ROW_CLASS_NOT_FOUND` |
+  | guru wajib memakai mapel yang ada | `ROW_SUBJECT_NOT_FOUND` |
+
+  Baris yang gagal **tidak menggagalkan** baris lain. Akun yang berhasil
+  dibuat langsung aktif (`is_active=true`) dan wajib ganti password
+  (`must_change_password=true`).
+
+  **Hasil yang diharapkan — 200 OK:** dengan berkas contoh di atas, dua akun
+  dibuat dan satu baris gagal.
+
+  ```json
+  {
+    "success": true,
+    "message": "Impor akun selesai",
+    "data": {
+      "created_count": 2,
+      "failed_rows": [
+        {
+          "row": 4,
+          "email": "siswa.tanpa.kelas@learntrace.test",
+          "reason": "ROW_CLASS_NOT_FOUND"
+        }
+      ],
+      "temporary_passwords": [
+        {
+          "name": "Guru Baru",
+          "email": "guru.baru@learntrace.test",
+          "temporary_password": "K7mQp2Rt4XvB"
+        },
+        {
+          "name": "Siswa Baru",
+          "email": "siswa.baru@learntrace.test",
+          "temporary_password": "a9Xc2Lm8QwEr"
+        }
+      ]
+    }
+  }
+  ```
+
+  `row` adalah nomor baris di berkas; header adalah baris 1. Password sementara
+  12 karakter dan **hanya tampil sekali** di respons ini — di database hanya
+  tersimpan hash-nya. Catat sebelum menutup respons.
+
+  Setiap impor yang berhasil diproses menulis audit `USERS_IMPORTED` dengan
+  `detail: {"created": ..., "failed": ...}`. Baca lewat `2.8.1`.
+
+  **Kalau gagal di tingkat berkas:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `FILE_MISSING` | field `file` tidak dikirim |
+  | 400 | `FILE_TOO_LARGE` | berkas lebih dari 2 MB |
+  | 400 | `EMPTY_FILE` | berkas kosong atau hanya berisi header |
+  | 400 | `HEADER_INVALID` | jumlah/nama kolom tidak cocok, atau CSV tidak terbaca |
+  | 400 | `ROWS_TOO_MANY` | lebih dari 500 baris data |
+  | 403 | `FORBIDDEN` | token bukan admin |

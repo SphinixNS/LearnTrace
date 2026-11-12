@@ -1,0 +1,4 @@
+name,email,role,class,subject
+Guru Baru,guru.baru@learntrace.test,teacher,,Pemrograman Web
+Siswa Baru,siswa.baru@learntrace.test,student,XII RPL 1,
+Siswa Tanpa Kelas,siswa.tanpa.kelas@learntrace.test,student,Kelas Tidak Ada,

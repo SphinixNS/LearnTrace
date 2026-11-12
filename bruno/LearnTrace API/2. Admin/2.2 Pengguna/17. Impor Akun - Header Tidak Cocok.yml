@@ -1,0 +1,53 @@
+info:
+  name: 17. Impor Akun - Header Tidak Cocok
+  type: http
+  seq: 17
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users/import"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  body:
+    type: multipart-form
+    data:
+      - name: file
+        type: file
+        value:
+          - "2. Admin/2.2 Pengguna/contoh-impor-akun-header-salah.csv"
+        contentType: text/csv
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memastikan berkas dengan header salah ditolak sebelum ada akun
+  yang dibuat.
+
+  **Token:** `{{adminToken}}`.
+
+  Berkas contoh berisi header `nama,email,role` — kolom `name` salah eja dan
+  kolom `class`/`subject` tidak ada.
+
+  **Hasil yang diharapkan — 400 Bad Request:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Header kolom CSV tidak cocok",
+    "error": "HEADER_INVALID"
+  }
+  ```
+
+  Header yang benar berisi tepat lima kolom: `name,email,role,class,subject`
+  (urutan bebas). Perbaiki header, lalu jalankan `2.2.16`.
+
+  Bila CSV sama sekali tidak bisa diurai (mis. tanda kutip tidak berpasangan),
+  jawabannya juga `400 HEADER_INVALID` dengan pesan yang menyarankan
+  memeriksa header, tanda kutip, dan pemisah koma.

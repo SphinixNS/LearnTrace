@@ -3,7 +3,9 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"strings"
 
+	"backend/internal/audit"
 	"backend/internal/middleware"
 	"backend/internal/response"
 	"backend/internal/service"
@@ -14,11 +16,17 @@ import (
 // AuthHandler menangani request HTTP terkait proses autentikasi.
 type AuthHandler struct {
 	authService service.AuthService
+	auditWriter audit.Writer
 }
 
-// NewAuthHandler membuat instance baru AuthHandler.
-func NewAuthHandler(authService service.AuthService) *AuthHandler {
-	return &AuthHandler{authService: authService}
+// NewAuthHandler membuat instance baru AuthHandler. Penulis audit bersifat
+// opsional supaya pemanggil lama (dan unit test) tetap kompatibel.
+func NewAuthHandler(authService service.AuthService, auditWriters ...audit.Writer) *AuthHandler {
+	handler := &AuthHandler{authService: authService}
+	if len(auditWriters) > 0 {
+		handler.auditWriter = auditWriters[0]
+	}
+	return handler
 }
 
 // Login menangani permintaan autentikasi pengguna via POST /api/v1/auth/login.
@@ -31,19 +39,42 @@ func (h *AuthHandler) Login(c *gin.Context) {
 
 	result, err := h.authService.Login(req)
 	if err != nil {
-		if errors.Is(err, service.ErrInvalidCredentials) {
-			response.Error(c, http.StatusUnauthorized, "Email atau password salah", "INVALID_CREDENTIALS")
-			return
-		}
-		if errors.Is(err, service.ErrAccountInactive) {
-			response.Error(c, http.StatusForbidden, "Akun Anda dinonaktifkan, silakan hubungi administrator", "ACCOUNT_INACTIVE")
-			return
+		statusCode := http.StatusInternalServerError
+		message := "Terjadi kesalahan internal pada server"
+		errorCode := "INTERNAL_SERVER_ERROR"
+		switch {
+		case errors.Is(err, service.ErrInvalidCredentials):
+			statusCode = http.StatusUnauthorized
+			message = "Email atau password salah"
+			errorCode = "INVALID_CREDENTIALS"
+		case errors.Is(err, service.ErrAccountInactive):
+			statusCode = http.StatusForbidden
+			message = "Akun Anda dinonaktifkan, silakan hubungi administrator"
+			errorCode = "ACCOUNT_INACTIVE"
 		}
 
-		response.Error(c, http.StatusInternalServerError, "Terjadi kesalahan internal pada server", "INTERNAL_SERVER_ERROR")
+		// Login gagal selalu memakai actor_user_id = null dan email dari isi
+		// form, sesuai kontrak BE-20.
+		audit.Record(h.auditWriter, audit.Entry{
+			Action:     audit.ActionLoginFailed,
+			TargetType: audit.TargetUser,
+			Detail: map[string]any{
+				"email":  strings.ToLower(strings.TrimSpace(req.Email)),
+				"reason": errorCode,
+			},
+		})
+		response.Error(c, statusCode, message, errorCode)
 		return
 	}
 
+	audit.Record(h.auditWriter, audit.Entry{
+		ActorUserID: &result.User.ID,
+		ActorRole:   result.User.Role,
+		Action:      audit.ActionLoginSuccess,
+		TargetType:  audit.TargetUser,
+		TargetID:    &result.User.ID,
+		Detail:      map[string]any{"email": result.User.Email},
+	})
 	response.Success(c, http.StatusOK, "Login berhasil", result)
 }
 
@@ -109,4 +140,7 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Password berhasil diubah", result)
+	recordAudit(c, h.auditWriter, audit.ActionPasswordChanged, audit.TargetUser, &id, map[string]any{
+		"email": c.GetString(middleware.ContextUserEmail),
+	})
 }

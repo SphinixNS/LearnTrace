@@ -9,7 +9,7 @@ request:
 docs: |-
   # 2.3 Kelas
 
-  Halaman **Kelas** dan **Detail Kelas** di frontend memakai tujuh endpoint berikut.
+  Halaman **Kelas** dan **Detail Kelas** di frontend memakai delapan endpoint berikut.
 
   | No | Method | Alamat | Kegunaan |
   |---|---|---|---|
@@ -20,6 +20,7 @@ docs: |-
   | 5 | DELETE | `/api/v1/admin/classes/:id` | hapus kelas kosong |
   | 6 | POST | `/api/v1/admin/classes/:id/students` | masukkan / pindahkan siswa |
   | 7 | DELETE | `/api/v1/admin/classes/:id/students/:studentId` | keluarkan siswa |
+  | 8 | POST | `/api/v1/admin/classes/:id/students/import` | impor keanggotaan dari CSV (BE-21) |
 
   ## Daftar kelas
 
@@ -97,3 +98,24 @@ docs: |-
   ## Mengeluarkan siswa
 
   Tidak butuh body. Kalau siswa bukan anggota kelas itu, jawabannya `404 STUDENT_NOT_IN_THIS_CLASS`. Setelah dikeluarkan, siswa tersebut **tidak punya kelas** sampai dimasukkan lagi — dashboard admin akan menampilkan peringatan `STUDENTS_WITHOUT_CLASS`.
+
+  ## Impor keanggotaan (POST /admin/classes/:id/students/import)
+
+  Jalan pintas massal untuk memasukkan banyak siswa ke satu kelas dari berkas
+  CSV. Form tambah siswa manual (`2.3.9`) **tidak berubah**.
+
+  - Body `multipart/form-data` dengan field `file` berisi berkas `.csv`.
+  - Ukuran maksimum 2 MB dan maksimum 500 baris data.
+  - Header tepat satu kolom: `email` (BOM Excel dan CRLF/LF diterima).
+  - Baris yang gagal tidak menggagalkan baris lain; hasilnya berisi
+    `added_count` dan `failed_rows[]`.
+
+  Alasan gagal per baris: `ROW_EMAIL_INVALID`, `ROW_STUDENT_NOT_FOUND`, dan
+  `ROW_STUDENT_ALREADY_HAS_CLASS` (termasuk siswa yang sudah ada di kelas
+  tujuan).
+
+  Contoh lengkap ada di `2.3.13`; kelas tidak ditemukan di `2.3.14`. Kode
+  masalah berkas (`FILE_MISSING`, `EMPTY_FILE`, `HEADER_INVALID`,
+  `ROWS_TOO_MANY`, `FILE_TOO_LARGE`) sama seperti impor akun di `2.2`.
+  Setiap impor yang berhasil diproses menulis audit `MEMBERSHIP_IMPORTED`
+  dengan `target_id` = ID kelas.

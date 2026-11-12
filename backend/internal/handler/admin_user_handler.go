@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"backend/internal/audit"
 	"backend/internal/response"
 	"backend/internal/service"
 
@@ -14,11 +15,17 @@ import (
 // AdminUserHandler menangani request HTTP untuk kelola akun pengguna oleh admin (BE-02).
 type AdminUserHandler struct {
 	adminUserService service.AdminUserService
+	auditWriter      audit.Writer
 }
 
-// NewAdminUserHandler membuat instance baru AdminUserHandler.
-func NewAdminUserHandler(adminUserService service.AdminUserService) *AdminUserHandler {
-	return &AdminUserHandler{adminUserService: adminUserService}
+// NewAdminUserHandler membuat instance baru AdminUserHandler. Penulis audit
+// bersifat opsional supaya pemanggil lama tetap kompatibel.
+func NewAdminUserHandler(adminUserService service.AdminUserService, auditWriters ...audit.Writer) *AdminUserHandler {
+	handler := &AdminUserHandler{adminUserService: adminUserService}
+	if len(auditWriters) > 0 {
+		handler.auditWriter = auditWriters[0]
+	}
+	return handler
 }
 
 // UserOptions menangani GET /api/v1/admin/user-options.
@@ -101,6 +108,11 @@ func (h *AdminUserHandler) Create(c *gin.Context) {
 		return
 	}
 
+	recordAudit(c, h.auditWriter, audit.ActionUserCreated, audit.TargetUser, &result.ID, map[string]any{
+		"name":  result.Name,
+		"email": result.Email,
+		"role":  result.Role,
+	})
 	response.Success(c, http.StatusCreated, "Pengguna berhasil dibuat", result)
 }
 
@@ -151,6 +163,11 @@ func (h *AdminUserHandler) Update(c *gin.Context) {
 		return
 	}
 
+	recordAudit(c, h.auditWriter, audit.ActionUserUpdated, audit.TargetUser, &result.ID, map[string]any{
+		"name":  result.Name,
+		"email": result.Email,
+		"role":  result.Role,
+	})
 	response.Success(c, http.StatusOK, "Data pengguna berhasil diperbarui", result)
 }
 
@@ -212,6 +229,11 @@ func (h *AdminUserHandler) UpdateStatus(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Status pengguna berhasil diperbarui", result)
+	recordAudit(c, h.auditWriter, audit.ActionUserStatusChanged, audit.TargetUser, &result.ID, map[string]any{
+		"name":      result.Name,
+		"email":     result.Email,
+		"is_active": result.IsActive,
+	})
 }
 
 // ResetPassword menangani POST /api/v1/admin/users/:id/reset-password.
@@ -235,6 +257,9 @@ func (h *AdminUserHandler) ResetPassword(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Password berhasil direset", result)
+	recordAudit(c, h.auditWriter, audit.ActionUserPasswordReset, audit.TargetUser, &id, map[string]any{
+		"must_change_password": result.MustChangePassword,
+	})
 }
 
 // SubjectChangePreview menangani GET /api/v1/admin/users/:id/subject-change.
@@ -279,6 +304,10 @@ func (h *AdminUserHandler) ChangeSubject(c *gin.Context) {
 	}
 
 	response.Success(c, http.StatusOK, "Mapel guru berhasil diganti", result)
+	recordAudit(c, h.auditWriter, audit.ActionUserSubjectChanged, audit.TargetUser, &result.ID, map[string]any{
+		"name":  result.Name,
+		"email": result.Email,
+	})
 }
 
 // handleSubjectChangeError menerjemahkan error alur ganti mapel menjadi

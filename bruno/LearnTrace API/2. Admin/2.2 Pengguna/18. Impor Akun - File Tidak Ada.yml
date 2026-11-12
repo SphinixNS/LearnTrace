@@ -1,0 +1,42 @@
+info:
+  name: 18. Impor Akun - File Tidak Ada
+  type: http
+  seq: 18
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/admin/users/import"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memastikan permintaan tanpa berkas ditolak dengan kode yang
+  jelas, bukan error 500.
+
+  **Token:** `{{adminToken}}`.
+
+  Request ini sengaja tidak mengirim body multipart. Field yang diwajibkan
+  bernama `file`.
+
+  **Hasil yang diharapkan — 400 Bad Request:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Berkas CSV wajib diunggah pada field file",
+    "error": "FILE_MISSING"
+  }
+  ```
+
+  Kode lain untuk masalah tingkat berkas: `EMPTY_FILE` (kosong/hanya header),
+  `HEADER_INVALID`, `ROWS_TOO_MANY` (lebih dari 500 baris), dan
+  `FILE_TOO_LARGE` (lebih dari 2 MB). Semuanya HTTP 400.
