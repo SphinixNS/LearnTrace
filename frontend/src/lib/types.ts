@@ -359,7 +359,8 @@ export type TeacherAssignmentListItem = {
 }
 
 export type TeacherSubmissionRow = {
-  submission_id: number
+  // null berarti siswa kelas ini belum mulai mengerjakan (status not_started).
+  submission_id: number | null
   student_id: number
   student_name: string
   status: SubmissionStatus
