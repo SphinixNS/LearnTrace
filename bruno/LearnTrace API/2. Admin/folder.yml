@@ -16,12 +16,13 @@ docs: |-
   | Folder | Halaman di frontend | Endpoint |
   |---|---|---|
   | **2.1 Dashboard** | Dashboard Admin | `GET /admin/dashboard` |
-  | **2.2 Pengguna** | Pengguna | `user-options`, `GET/POST /admin/users`, `GET/PUT /admin/users/:id`, `PATCH .../status`, `POST .../reset-password` |
-  | **2.3 Kelas** | Kelas + Detail Kelas | `GET/POST /admin/classes`, `GET/PUT/DELETE /admin/classes/:id`, tambah/keluarkan siswa |
+  | **2.2 Pengguna** | Pengguna | `user-options`, `GET/POST /admin/users`, `GET/PUT /admin/users/:id`, `PATCH .../status`, `POST .../reset-password`, `POST /admin/users/import` |
+  | **2.3 Kelas** | Kelas + Detail Kelas | `GET/POST /admin/classes`, `GET/PUT/DELETE /admin/classes/:id`, tambah/keluarkan siswa, `POST .../students/import` |
   | **2.4 Mapel** | Mapel | `GET/POST /admin/subjects`, `GET/PUT/DELETE /admin/subjects/:id` |
   | **2.5 Penautan Kelas-Mapel** | Detail Kelas → Tautkan mapel | `GET /admin/teachers/options`, `GET/POST /admin/class-subjects`, `DELETE /admin/class-subjects/:id` |
   | **2.6 Ganti Mapel Guru** | Pengguna → Ganti mapel | `GET/POST /admin/users/:id/subject-change` |
   | **2.7 Pengaturan Sistem** | Pengaturan Sistem | `GET/PUT /admin/settings`, `POST /admin/settings/test-connection` |
+  | **2.8 Log Audit** | Log Audit | `GET /admin/audit-logs` |
 
   Kondisi gagal selalu berada di folder fiturnya. Contoh: `CLASS_NAME_ALREADY_USED` ada di `2.3 Kelas`, bukan di folder "uji error" terpisah.
 

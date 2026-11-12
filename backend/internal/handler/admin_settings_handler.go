@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"backend/internal/audit"
 	"backend/internal/dto"
 	"backend/internal/middleware"
 	"backend/internal/response"
@@ -16,11 +17,17 @@ import (
 // membaca, menyimpan, dan menguji koneksi AI.
 type AdminSettingsHandler struct {
 	settingsService service.SystemSettingService
+	auditWriter     audit.Writer
 }
 
-// NewAdminSettingsHandler membuat instance baru AdminSettingsHandler.
-func NewAdminSettingsHandler(settingsService service.SystemSettingService) *AdminSettingsHandler {
-	return &AdminSettingsHandler{settingsService: settingsService}
+// NewAdminSettingsHandler membuat instance baru AdminSettingsHandler. Penulis
+// audit bersifat opsional supaya pemanggil lama tetap kompatibel.
+func NewAdminSettingsHandler(settingsService service.SystemSettingService, auditWriters ...audit.Writer) *AdminSettingsHandler {
+	handler := &AdminSettingsHandler{settingsService: settingsService}
+	if len(auditWriters) > 0 {
+		handler.auditWriter = auditWriters[0]
+	}
+	return handler
 }
 
 // GetSettings menangani GET /api/v1/admin/settings.
@@ -55,6 +62,7 @@ func (h *AdminSettingsHandler) UpdateSettings(c *gin.Context) {
 		return
 	}
 
+	recordAudit(c, h.auditWriter, audit.ActionSettingsUpdated, audit.TargetSettings, nil, map[string]any{})
 	response.Success(c, http.StatusOK, "Pengaturan sistem berhasil disimpan", result)
 }
 
@@ -68,13 +76,16 @@ func (h *AdminSettingsHandler) UpdateSettings(c *gin.Context) {
 func (h *AdminSettingsHandler) TestConnection(c *gin.Context) {
 	result, errorCode, err := h.settingsService.TestConnection()
 	if err != nil {
+		detail := map[string]any{"ok": false, "reason": errorCode}
 		if errors.Is(err, service.ErrAISettingsNotConfigured) {
+			recordAudit(c, h.auditWriter, audit.ActionConnectionTested, audit.TargetSettings, nil, detail)
 			response.Error(c, http.StatusBadRequest, "Koneksi AI belum lengkap: isi base URL, API key, dan 5 model terlebih dahulu", "AI_NOT_CONFIGURED")
 			return
 		}
 		// Kegagalan saat mencoba: tetap laporkan hasil pengukuran. Pesan
 		// lengkap sudah disusun service (result.Message) — dipakai langsung
 		// agar tidak ada dua mapping kode→pesan yang harus berubah bersama.
+		recordAudit(c, h.auditWriter, audit.ActionConnectionTested, audit.TargetSettings, nil, detail)
 		c.JSON(http.StatusOK, response.Response{
 			Success: false,
 			Message: result.Message,
@@ -84,6 +95,10 @@ func (h *AdminSettingsHandler) TestConnection(c *gin.Context) {
 		return
 	}
 
+	recordAudit(c, h.auditWriter, audit.ActionConnectionTested, audit.TargetSettings, nil, map[string]any{
+		"ok":         result.OK,
+		"latency_ms": result.LatencyMS,
+	})
 	response.Success(c, http.StatusOK, "Uji koneksi berhasil", result)
 }
 

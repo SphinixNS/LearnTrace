@@ -1,0 +1,80 @@
+info:
+  name: 2.8 Log Audit
+  type: folder
+  seq: 8
+
+request:
+  auth: inherit
+
+docs: |-
+  # 2.8 Log Audit (BE-20)
+
+  Endpoint untuk admin membaca catatan aksi admin dan percobaan login.
+  Log ditulis otomatis oleh backend; tidak ada endpoint untuk menambah atau
+  mengubah log dari luar.
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | GET | `/api/v1/admin/audit-logs` | daftar log dengan filter dan paginasi |
+
+  ## Bentuk satu baris log
+
+  | Field | Arti |
+  |---|---|
+  | `id` | ID baris log |
+  | `at` | waktu kejadian |
+  | `actor_user_id` | ID akun pelaku, `null` untuk login gagal |
+  | `actor_email` | email pelaku; untuk login gagal diambil dari isi form |
+  | `actor_role` | `admin`, `teacher`, `student`, atau `null` bila pelaku tidak dikenal |
+  | `action` | nama aksi, mis. `LOGIN_SUCCESS`, `USER_CREATED` |
+  | `target_type` | jenis objek yang disentuh, mis. `user`, `class`, `subject` |
+  | `target_id` | ID objek, boleh `null` |
+  | `detail` | JSON keterangan tambahan yang aman dibaca admin |
+
+  `detail` **tidak pernah** berisi password, hash password, isi jawaban siswa,
+  atau log aktivitas. Untuk login gagal, `detail` hanya berisi `email` dan
+  `reason`.
+
+  ## Filter
+
+  | Parameter | Nilai | Catatan |
+  |---|---|---|
+  | `action` | nama aksi | cocok persis, mis. `LOGIN_FAILED` |
+  | `actor_role` | `admin`/`teacher`/`student` | cocok persis |
+  | `actor_email` | potongan email | pencarian `LIKE` |
+  | `target_type` | `user`/`class`/`subject`/`class_subject`/`settings` | cocok persis |
+  | `date_from` | `YYYY-MM-DD` atau RFC3339 | awal hari bila hanya tanggal |
+  | `date_to` | `YYYY-MM-DD` atau RFC3339 | **seluruh hari** ikut terambil |
+  | `search` | potongan teks | saat ini mencari pada email pelaku |
+  | `page` | angka ≥ 1 | default 1 |
+  | `limit` | 1–100 | default 20 |
+
+  Semua filter opsional dan bisa digabung. `date_to=2026-11-12` berarti sampai
+  akhir 12 November 2026, bukan hanya pukul 00.00.
+
+  ## Aksi yang tercatat
+
+  | Kelompok | Action |
+  |---|---|
+  | Login | `LOGIN_SUCCESS`, `LOGIN_FAILED` |
+  | Password sendiri | `PASSWORD_CHANGED` |
+  | Pengguna | `USER_CREATED`, `USER_UPDATED`, `USER_STATUS_CHANGED`, `USER_PASSWORD_RESET`, `USER_SUBJECT_CHANGED` |
+  | Kelas | `CLASS_CREATED`, `CLASS_UPDATED`, `CLASS_DELETED`, `STUDENT_ADDED`, `STUDENT_REMOVED` |
+  | Mapel & penautan | `SUBJECT_CREATED`, `SUBJECT_UPDATED`, `SUBJECT_DELETED`, `LINK_CREATED`, `LINK_REMOVED` |
+  | Impor CSV | `USERS_IMPORTED`, `MEMBERSHIP_IMPORTED` |
+  | Pengaturan | `SETTINGS_UPDATED`, `CONNECTION_TESTED` |
+
+  ## Sifat penulisan log
+
+  Penulisan log bersifat **best effort**: kalau penyimpanan log gagal, aksi
+  utama tetap berhasil dan hanya muncul catatan di log server. Jadi jangan
+  memakai ada/tidaknya baris audit sebagai bukti tunggal bahwa suatu aksi
+  berhasil.
+
+  ## Kode gagal
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | `page`/`limit` bukan angka positif, atau tanggal tidak sah |
+  | 401 | token | `adminToken` belum diisi |
+  | 403 | `FORBIDDEN` | token bukan admin |

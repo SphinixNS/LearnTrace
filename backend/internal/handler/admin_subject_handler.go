@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"backend/internal/audit"
 	"backend/internal/response"
 	"backend/internal/service"
 
@@ -14,11 +15,17 @@ import (
 // AdminSubjectHandler menangani request HTTP untuk kelola mapel dan penautan guru oleh admin (BE-04).
 type AdminSubjectHandler struct {
 	adminSubjectService service.AdminSubjectService
+	auditWriter         audit.Writer
 }
 
-// NewAdminSubjectHandler membuat instance baru AdminSubjectHandler.
-func NewAdminSubjectHandler(adminSubjectService service.AdminSubjectService) *AdminSubjectHandler {
-	return &AdminSubjectHandler{adminSubjectService: adminSubjectService}
+// NewAdminSubjectHandler membuat instance baru AdminSubjectHandler. Penulis
+// audit bersifat opsional supaya pemanggil lama tetap kompatibel.
+func NewAdminSubjectHandler(adminSubjectService service.AdminSubjectService, auditWriters ...audit.Writer) *AdminSubjectHandler {
+	handler := &AdminSubjectHandler{adminSubjectService: adminSubjectService}
+	if len(auditWriters) > 0 {
+		handler.auditWriter = auditWriters[0]
+	}
+	return handler
 }
 
 // ListSubjects menangani GET /api/v1/admin/subjects.
@@ -79,6 +86,9 @@ func (h *AdminSubjectHandler) CreateSubject(c *gin.Context) {
 		return
 	}
 
+	recordAudit(c, h.auditWriter, audit.ActionSubjectCreated, audit.TargetSubject, &result.ID, map[string]any{
+		"name": result.Name,
+	})
 	response.Success(c, http.StatusCreated, "Mata pelajaran berhasil dibuat", result)
 }
 
@@ -132,6 +142,9 @@ func (h *AdminSubjectHandler) UpdateSubject(c *gin.Context) {
 		return
 	}
 
+	recordAudit(c, h.auditWriter, audit.ActionSubjectUpdated, audit.TargetSubject, &result.ID, map[string]any{
+		"name": result.Name,
+	})
 	response.Success(c, http.StatusOK, "Mata pelajaran berhasil diubah", result)
 }
 
@@ -156,6 +169,7 @@ func (h *AdminSubjectHandler) DeleteSubject(c *gin.Context) {
 		return
 	}
 
+	recordAudit(c, h.auditWriter, audit.ActionSubjectDeleted, audit.TargetSubject, &id, nil)
 	response.Success(c, http.StatusOK, "Mata pelajaran berhasil dihapus", nil)
 }
 
@@ -246,6 +260,11 @@ func (h *AdminSubjectHandler) CreateClassSubject(c *gin.Context) {
 		return
 	}
 
+	recordAudit(c, h.auditWriter, audit.ActionLinkCreated, audit.TargetClassSubject, &result.ID, map[string]any{
+		"class_id":   result.ClassID,
+		"subject_id": result.SubjectID,
+		"teacher_id": result.TeacherID,
+	})
 	response.Success(c, http.StatusCreated, "Penautan mata pelajaran ke kelas berhasil dibuat", result)
 }
 
@@ -270,5 +289,6 @@ func (h *AdminSubjectHandler) DeleteClassSubject(c *gin.Context) {
 		return
 	}
 
+	recordAudit(c, h.auditWriter, audit.ActionLinkRemoved, audit.TargetClassSubject, &id, nil)
 	response.Success(c, http.StatusOK, "Penautan mata pelajaran ke kelas berhasil dihapus", nil)
 }

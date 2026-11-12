@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"backend/internal/audit"
 	"backend/internal/response"
 	"backend/internal/service"
 
@@ -13,10 +14,15 @@ import (
 
 type AdminClassHandler struct {
 	adminClassService service.AdminClassService
+	auditWriter       audit.Writer
 }
 
-func NewAdminClassHandler(adminClassService service.AdminClassService) *AdminClassHandler {
-	return &AdminClassHandler{adminClassService: adminClassService}
+func NewAdminClassHandler(adminClassService service.AdminClassService, auditWriters ...audit.Writer) *AdminClassHandler {
+	handler := &AdminClassHandler{adminClassService: adminClassService}
+	if len(auditWriters) > 0 {
+		handler.auditWriter = auditWriters[0]
+	}
+	return handler
 }
 
 func (h *AdminClassHandler) List(c *gin.Context) {
@@ -53,6 +59,9 @@ func (h *AdminClassHandler) Create(c *gin.Context) {
 		}
 		return
 	}
+	recordAudit(c, h.auditWriter, audit.ActionClassCreated, audit.TargetClass, &result.ID, map[string]any{
+		"name": result.Name,
+	})
 	response.Success(c, http.StatusCreated, "Kelas berhasil dibuat", result)
 }
 
@@ -102,6 +111,9 @@ func (h *AdminClassHandler) Update(c *gin.Context) {
 		}
 		return
 	}
+	recordAudit(c, h.auditWriter, audit.ActionClassUpdated, audit.TargetClass, &result.ID, map[string]any{
+		"name": result.Name,
+	})
 	response.Success(c, http.StatusOK, "Kelas berhasil diperbarui", result)
 }
 
@@ -123,6 +135,7 @@ func (h *AdminClassHandler) Delete(c *gin.Context) {
 		}
 		return
 	}
+	recordAudit(c, h.auditWriter, audit.ActionClassDeleted, audit.TargetClass, &id, nil)
 	response.Success(c, http.StatusOK, "Kelas berhasil dihapus", nil)
 }
 
@@ -157,6 +170,9 @@ func (h *AdminClassHandler) AddStudent(c *gin.Context) {
 		return
 	}
 
+	recordAudit(c, h.auditWriter, audit.ActionStudentAdded, audit.TargetClass, &classID, map[string]any{
+		"student_id": req.StudentID,
+	})
 	response.Success(c, http.StatusOK, "Siswa berhasil dimasukkan ke kelas", gin.H{
 		"class_id":   classID,
 		"student_id": req.StudentID,
@@ -189,6 +205,9 @@ func (h *AdminClassHandler) RemoveStudent(c *gin.Context) {
 		return
 	}
 
+	recordAudit(c, h.auditWriter, audit.ActionStudentRemoved, audit.TargetClass, &classID, map[string]any{
+		"student_id": studentID,
+	})
 	response.Success(c, http.StatusOK, "Siswa berhasil dikeluarkan dari kelas", gin.H{
 		"class_id":   classID,
 		"student_id": studentID,

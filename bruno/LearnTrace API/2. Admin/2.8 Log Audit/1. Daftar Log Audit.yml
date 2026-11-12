@@ -1,0 +1,94 @@
+info:
+  name: 1. Daftar Log Audit
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/admin/audit-logs"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  params:
+    - name: page
+      value: "1"
+      type: query
+    - name: limit
+      value: "20"
+      type: query
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** melihat log terbaru tanpa filter.
+
+  **Token:** `{{adminToken}}`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Daftar log audit berhasil diambil",
+    "data": {
+      "items": [
+        {
+          "id": 12,
+          "at": "2026-11-12T18:19:34+07:00",
+          "actor_user_id": 1,
+          "actor_email": "admin@learntrace.test",
+          "actor_role": "admin",
+          "action": "USER_CREATED",
+          "target_type": "user",
+          "target_id": 12,
+          "detail": {
+            "email": "siswa.baru@learntrace.test",
+            "name": "Siswa Baru",
+            "role": "student"
+          }
+        }
+      ],
+      "total": 1,
+      "page": 1,
+      "limit": 20
+    }
+  }
+  ```
+
+  Baris diurutkan dari yang **paling baru**. `total` menghitung seluruh baris
+  yang cocok filter, bukan hanya halaman ini.
+
+  **Login gagal** tampil dengan `actor_user_id: null`, `actor_role: null`, dan
+  email dari isi form:
+
+  ```json
+  {
+    "actor_user_id": null,
+    "actor_email": "salah@learntrace.test",
+    "actor_role": null,
+    "action": "LOGIN_FAILED",
+    "target_type": "user",
+    "target_id": null,
+    "detail": {
+      "email": "salah@learntrace.test",
+      "reason": "INVALID_CREDENTIALS"
+    }
+  }
+  ```
+
+  **Paginasi:** default `limit` 20, maksimum 100. Halaman di luar jangkauan
+  mengembalikan `items: []` tanpa error.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | `page`/`limit` bukan angka positif |
+  | 401 | token | `adminToken` belum diisi |
+  | 403 | `FORBIDDEN` | token bukan admin |
