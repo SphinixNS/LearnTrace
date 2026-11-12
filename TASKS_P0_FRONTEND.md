@@ -75,8 +75,6 @@
 - Kesalahan `401`, `403`, dan `500` menampilkan pesan yang berbeda.
 - `npm run build` dan `npm run lint` lulus.
 
-**Catatan implementasi FE-16:** Halaman tinjau memuat detail, replay, linimasa, dan daftar navigasi melalui API guru. Replay mengambil seluruh halaman event dengan `after_seq` (tanpa `answer_id`) supaya data event bisa dipakai untuk sorotan tempelan lintas soal; pembentukan teks replay memakai payload event asli, dan penanda tempelan hanya ditampilkan bila teks hasil rekonstruksi sama dengan jawaban server. Tab Kemiripan/Referensi AI tidak ditampilkan. Auto-grade diikuti pemeriksaan dan penyimpanan nilai oleh guru. Validasi `tsc`, lint, dan build berhasil; build memberi peringatan ukuran chunk yang sudah ada.
-
 ---
 
 ### FE-02 — Login sungguhan, sesi, dan penjagaan halaman
@@ -225,6 +223,7 @@
 - Password sementara muncul sekali dan bisa disalin.
 - Tidak ada lagi data contoh dari `data.ts` di halaman ini.
 - `npm run build` dan `npm run lint` lulus.
+
 
 ---
 
@@ -660,3 +659,5 @@
 - Simpan nilai berhasil dan siswa melihat hasilnya.
 - Tidak ada tab Kemiripan/AI yang bisa diklik.
 - `npm run build` dan `npm run lint` lulus.
+
+**Catatan implementasi FE-16:** Halaman tinjau memuat detail, replay, linimasa, dan daftar navigasi melalui API guru. Replay mengambil seluruh halaman event dengan `after_seq` (tanpa `answer_id`) supaya event dapat dipakai untuk sorotan tempelan lintas soal; penanda tempelan hanya ditampilkan bila teks hasil rekonstruksi cocok dengan jawaban server. Tab Kemiripan/Referensi AI tidak ditampilkan. Input editor tidak lagi mengirim event `blur`/`focus`, karena server menghitung `blur` sebagai tab-leave sedangkan hitungan siswa hanya berdasarkan `visibilitychange`; mulai pengerjaan baru, hitungan guru tidak akan bertambah karena blur editor. Data event lama tetap memerlukan koreksi backend agar nilainya berubah. Auto-grade diikuti pemeriksaan dan penyimpanan nilai oleh guru. Validasi `tsc`, lint, dan build berhasil; build menampilkan peringatan ukuran chunk di atas 500 kB.

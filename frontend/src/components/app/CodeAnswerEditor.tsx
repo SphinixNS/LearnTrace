@@ -14,8 +14,6 @@ type CodeAnswerEditorProps = {
   onChange: (value: string) => void
   onPasteText: (text: string, from: number, to: number) => void
   onDropText: (text: string, from: number, to: number) => void
-  onBlur: () => void
-  onFocus: () => void
 }
 
 export function CodeAnswerEditor({
@@ -25,8 +23,6 @@ export function CodeAnswerEditor({
   onChange,
   onPasteText,
   onDropText,
-  onBlur,
-  onFocus,
 }: CodeAnswerEditorProps) {
   const viewRef = useRef<EditorView | null>(null)
   const extensions = useMemo(
@@ -42,8 +38,6 @@ export function CodeAnswerEditor({
   return (
     <div
       className="min-h-[340px] overflow-hidden rounded-[10px] bg-[#17231e] text-[#d8e8e1] [&_.cm-editor]:min-h-[340px] [&_.cm-editor]:bg-[#17231e] [&_.cm-editor]:text-[#d8e8e1] [&_.cm-gutters]:border-r [&_.cm-gutters]:border-[#2c3c35] [&_.cm-gutters]:bg-[#17231e] [&_.cm-gutters]:text-[#63746c] [&_.cm-line]:leading-[1.48] [&_.cm-scroller]:font-mono [&_.cm-scroller]:text-[13px]"
-      onBlur={onBlur}
-      onFocus={onFocus}
       onPasteCapture={(event) => {
         const [from, to] = selection()
         onPasteText(event.clipboardData.getData('text/plain'), from, to)
