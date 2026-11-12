@@ -52,6 +52,8 @@ export function ResultPage() {
 
   const result = resource.data
   const submission = submissionResource.data
+  const answers = Array.isArray(result.answers) ? result.answers : []
+  const assignmentTitle = submission.assignment?.title || 'Tugas'
 
   return (
     <Page>
@@ -60,7 +62,7 @@ export function ResultPage() {
       </BackLink>
 
       <PageHeader
-        copy={`${submission.assignment.title} · Dinilai ${formatDate(result.graded_at)}`}
+        copy={`${assignmentTitle} · Dinilai ${formatDate(result.graded_at)}`}
         eyebrow="HASIL DAN FEEDBACK"
         title="Hasil tugasmu"
       />
@@ -89,7 +91,7 @@ export function ResultPage() {
       <section className="mb-[14px] rounded-[11px] border border-line bg-surface p-[23px]">
         <Eyebrow>RINCIAN NILAI</Eyebrow>
         <h2 className="mb-3 mt-1 font-heading text-[18px]">Nilai per soal</h2>
-        {result.answers.length ? result.answers.map((answer, index) => (
+        {answers.length ? answers.map((answer, index) => (
           <article
             className="grid grid-cols-[auto_1fr_auto] items-center gap-3 border-t border-line py-[15px]"
             key={answer.question_id}

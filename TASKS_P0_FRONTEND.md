@@ -224,6 +224,7 @@
 - Tidak ada lagi data contoh dari `data.ts` di halaman ini.
 - `npm run build` dan `npm run lint` lulus.
 
+
 ---
 
 ### FE-06 — Halaman Kelas untuk Admin
@@ -658,3 +659,5 @@
 - Simpan nilai berhasil dan siswa melihat hasilnya.
 - Tidak ada tab Kemiripan/AI yang bisa diklik.
 - `npm run build` dan `npm run lint` lulus.
+
+**Catatan implementasi FE-16:** Halaman tinjau memuat detail, replay, linimasa, dan daftar navigasi melalui API guru. Replay mengambil seluruh halaman event dengan `after_seq` (tanpa `answer_id`) supaya event dapat dipakai untuk sorotan tempelan lintas soal; penanda tempelan hanya ditampilkan bila teks hasil rekonstruksi cocok dengan jawaban server. Tab Kemiripan/Referensi AI tidak ditampilkan. Input editor tidak lagi mengirim event `blur`/`focus`, karena server menghitung `blur` sebagai tab-leave sedangkan hitungan siswa hanya berdasarkan `visibilitychange`; mulai pengerjaan baru, hitungan guru tidak akan bertambah karena blur editor. Data event lama tetap memerlukan koreksi backend agar nilainya berubah. Auto-grade diikuti pemeriksaan dan penyimpanan nilai oleh guru. Validasi `tsc`, lint, dan build berhasil; build menampilkan peringatan ukuran chunk di atas 500 kB.

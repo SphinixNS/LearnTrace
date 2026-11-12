@@ -476,6 +476,23 @@ export type ActivityEvent = {
   created_at: ApiDate
 }
 
+export type TeacherSubmissionReplayEvent = {
+  seq: number
+  type: ActivityType
+  answer_id: number | null
+  client_offset_ms: number
+  payload: unknown
+  created_at: ApiDate
+}
+
+export type TeacherSubmissionReplayResponse = {
+  submission_id: number
+  answers: Array<{ answer_id: number; question_id: number; type: QuestionType }>
+  events: TeacherSubmissionReplayEvent[]
+  has_more: boolean
+  replay_unavailable: boolean
+}
+
 /** Bentuk yang dikirim klien saat mencatat aktivitas. */
 export type ActivityEventInput = {
   seq: number

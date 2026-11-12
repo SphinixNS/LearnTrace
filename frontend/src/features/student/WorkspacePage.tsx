@@ -857,7 +857,6 @@ export function WorkspacePage() {
               <textarea
                 className="min-h-[340px] w-full resize-y rounded-[10px] border border-line bg-surface p-[17px] outline-none focus:border-brand focus:shadow-[0_0_0_3px_rgba(23,107,74,0.08)] read-only:cursor-not-allowed read-only:bg-[#f2f4f3] read-only:text-muted max-[760px]:min-h-[330px]"
                 id="answer"
-                onBlur={() => recordActivity('blur', answerId)}
                 onChange={(event) => handleAnswerChange(event.target.value)}
                 onDrop={(event) =>
                   recordTextTransfer(
@@ -867,7 +866,6 @@ export function WorkspacePage() {
                     event.currentTarget.selectionEnd ?? 0,
                   )
                 }
-                onFocus={() => recordActivity('focus', answerId)}
                 onPaste={(event) =>
                   recordTextTransfer(
                     'paste',
@@ -906,12 +904,10 @@ export function WorkspacePage() {
                         ? 'sql'
                         : 'python'
                     }
-                    onBlur={() => recordActivity('blur', answerId)}
                     onChange={handleAnswerChange}
                     onDropText={(text, from, to) =>
                       recordTextTransfer('drop', text, from, to)
                     }
-                    onFocus={() => recordActivity('focus', answerId)}
                     onPasteText={(text, from, to) =>
                       recordTextTransfer('paste', text, from, to)
                     }
@@ -926,7 +922,6 @@ export function WorkspacePage() {
               <input
                 className="w-full rounded-[10px] border border-line bg-surface p-[17px] text-[15px] outline-none focus:border-brand focus:shadow-[0_0_0_3px_rgba(23,107,74,0.08)] read-only:cursor-not-allowed read-only:bg-[#f2f4f3] read-only:text-muted"
                 id="answer"
-                onBlur={() => recordActivity('blur', answerId)}
                 onChange={(event) => handleAnswerChange(event.target.value)}
                 onDrop={(event) =>
                   recordTextTransfer(
@@ -936,7 +931,6 @@ export function WorkspacePage() {
                     event.currentTarget.selectionEnd ?? 0,
                   )
                 }
-                onFocus={() => recordActivity('focus', answerId)}
                 onPaste={(event) =>
                   recordTextTransfer(
                     'paste',
