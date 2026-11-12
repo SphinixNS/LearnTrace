@@ -1,0 +1,93 @@
+info:
+  name: 1. Daftar Pasangan Mirip
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1/similarities?page=1&limit=20"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** melihat pasangan jawaban siswa yang persamaannya di atas ambang
+  pada satu tugas.
+
+  **Token:** `{{guruToken}}`. Ganti ID `1` pada URL dengan ID tugas milik guru
+  yang login.
+
+  **Query params:**
+  - `question_id` (opsional): batasi ke satu soal tugas tersebut
+  - `page` (default: 1)
+  - `limit` (default: 20, maksimal: 100)
+
+  **Urutan hasil:** pasangan dengan `paste_identical` lebih dulu, lalu skor
+  tertinggi.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Daftar kemiripan jawaban berhasil diambil",
+    "data": {
+      "items": [
+        {
+          "result_id": 12,
+          "question_id": 3,
+          "question_prompt": "Jelaskan cara menghapus node pada linked list.",
+          "student_a": { "id": 10, "name": "Andi Pratama" },
+          "student_b": { "id": 11, "name": "Rina Marlina" },
+          "answer_id_a": 41,
+          "answer_id_b": 57,
+          "score": 1,
+          "level": "tinggi",
+          "paste_identical": false,
+          "matched_parts": [
+            { "text": "menghapus node dari linked list dilakukan" }
+          ]
+        },
+        {
+          "result_id": 13,
+          "question_id": 3,
+          "question_prompt": "Jelaskan cara menghapus node pada linked list.",
+          "student_a": { "id": 12, "name": "Budi Hartono" },
+          "student_b": { "id": 10, "name": "Andi Pratama" },
+          "answer_id_a": 41,
+          "answer_id_b": 63,
+          "score": 0.12,
+          "level": "rendah",
+          "paste_identical": true,
+          "matched_parts": []
+        }
+      ],
+      "total": 2,
+      "page": 1,
+      "limit": 20
+    }
+  }
+  ```
+
+  Pasangan kedua muncul karena kedua siswa menempel teks yang sama, meskipun
+  isi jawaban lainnya berbeda. `level` `rendah` dipakai apa adanya; frontend
+  tetap menampilkan tanda `Tempelan identik`.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 404 | `ASSIGNMENT_NOT_FOUND` | Tugas tidak ada |
+  | 403 | `FORBIDDEN` | Tugas bukan milik guru ini |
+  | 400 | `VALIDATION_ERROR` | `question_id`, `page`, atau `limit` tidak sah |
+
+  Daftar kosong (`items: []`, `total: 0`) berarti tidak ada pasangan yang
+  mencapai ambang pada tugas tersebut — bukan error.

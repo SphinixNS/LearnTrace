@@ -29,15 +29,21 @@ func TestHardenDatabaseConstraintsRegistered(t *testing.T) {
 }
 
 // TestEnlargeAnswerContentRegistered memastikan migrasi BE-12 (perbesaran
-// kolom content jawaban) terdaftar paling akhir.
+// kolom content jawaban) tetap terdaftar setelah migrasi berikutnya ditambah.
 func TestEnlargeAnswerContentRegistered(t *testing.T) {
 	if len(config.Migrations) == 0 {
 		t.Fatal("tidak ada migrasi yang terdaftar")
 	}
 
-	last := reflect.TypeOf(config.Migrations[len(config.Migrations)-1]).String()
-	if !strings.Contains(last, "EnlargeAnswerContent") {
-		t.Fatalf("migrasi perbesaran kolom answer harus paling akhir, migrasi terakhir: %s", last)
+	found := false
+	for _, migration := range config.Migrations {
+		if strings.Contains(reflect.TypeOf(migration).String(), "EnlargeAnswerContent") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("migrasi perbesaran kolom answer (BE-12) tidak terdaftar")
 	}
 }
 
