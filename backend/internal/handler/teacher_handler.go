@@ -322,6 +322,14 @@ func writeTeacherError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrSimilarityQuestionInvalid):
 		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
 
+	// BE-23 errors
+	case errors.Is(err, service.ErrSummaryAnswerNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "ANSWER_NOT_FOUND")
+	case errors.Is(err, service.ErrSummaryForbidden):
+		response.Error(c, http.StatusForbidden, err.Error(), "FORBIDDEN")
+	case errors.Is(err, service.ErrSummaryQuestionNotSupported):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+
 	// BE-17 errors
 	case errors.Is(err, service.ErrInvalidScore):
 		response.Error(c, http.StatusBadRequest, err.Error(), "INVALID_SCORE")

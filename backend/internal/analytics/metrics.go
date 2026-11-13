@@ -65,9 +65,15 @@ type eventPayload struct {
 	Length *int    `json:"length"`
 }
 
-// payloadChars mengembalikan jumlah karakter yang dibawa satu payload. `length`
+// PayloadChars mengembalikan jumlah karakter yang dibawa satu payload. `length`
 // diutamakan karena frontend sudah menghitungnya; kalau tidak ada, `text`
-// dihitung sebagai cadangan.
+// dihitung sebagai cadangan. Dipakai juga oleh ringkasan proses (BE-23) untuk
+// memilih butir evidence tanpa mengirim teks jawaban ke AI.
+func PayloadChars(event model.ActivityEvent) int {
+	return payloadChars(event)
+}
+
+// payloadChars adalah inti PayloadChars yang dipakai perhitungan metrik.
 func payloadChars(event model.ActivityEvent) int {
 	if len(event.Payload) == 0 {
 		return 0

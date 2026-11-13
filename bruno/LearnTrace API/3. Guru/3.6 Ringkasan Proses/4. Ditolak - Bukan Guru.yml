@@ -1,0 +1,42 @@
+info:
+  name: 4. Ditolak - Bukan Guru
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/answers/1/summary"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memastikan endpoint ringkasan proses hanya untuk peran guru.
+
+  Request ini sengaja memakai `{{adminToken}}`. Admin dan siswa tidak boleh
+  membuat ringkasan pengerjaan siswa, jadi jawabannya `403 FORBIDDEN`.
+
+  **Hasil yang diharapkan — 403 Forbidden:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Akses ditolak: Anda tidak memiliki izin untuk mengakses rute ini",
+    "data": null,
+    "error": "FORBIDDEN"
+  }
+  ```
+
+  Ganti header menjadi `Bearer {{siswaToken}}` untuk menguji penolakan siswa.
+  Tanpa header `Authorization` jawabannya `401 MISSING_TOKEN`.
+
+  Guru yang login tetapi **bukan pemilik tugas** jawabannya juga `403
+  FORBIDDEN`, dengan pesan "jawaban bukan bagian dari tugas anda".

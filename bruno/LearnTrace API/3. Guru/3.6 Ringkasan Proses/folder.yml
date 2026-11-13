@@ -1,0 +1,68 @@
+info:
+  name: 3.6 Ringkasan Proses
+  type: folder
+  seq: 6
+
+request:
+  auth: inherit
+
+docs: |-
+  # 3.6 Ringkasan Proses (BE-23)
+
+  Endpoint untuk guru membuat dan membaca ringkasan proses pengerjaan satu
+  jawaban:
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | POST | `/api/v1/teacher/answers/:answerId/summary` | membuat (atau menimpa) ringkasan |
+  | 2 | GET | `/api/v1/teacher/answers/:answerId/summary` | membaca ringkasan tersimpan |
+  | 3 | POST/GET | sama seperti di atas | ditolak bila bukan guru pemilik tugas |
+
+  ## Bagaimana ringkasan dibuat
+
+  1. Backend menghitung ulang metrik dari `ActivityEvent` jawaban itu memakai
+     mesin yang sama dengan metrik halaman Tinjau (BE-15). Event yang dipakai
+     hanya event soal tersebut, dan pembilang `paste_ratio` adalah panjang isi
+     jawaban itu.
+  2. Kalau AI terkonfigurasi di Pengaturan Sistem, narasi ditulis AI **dari
+     metrik saja** — teks jawaban siswa tidak pernah dikirim ke AI. Keluaran AI
+     divalidasi: wajib JSON berisi `summary`; kalau tidak bisa dibaca, jatuh ke
+     templat.
+  3. Kalau AI mati, timeout, atau belum dikonfigurasi, ringkasan disusun
+     **templat** dari metrik. Ini bukan error — guru tetap mendapat ringkasan
+     dengan `source: "template"`.
+  4. `level` selalu hasil hitung backend, bukan klaim AI.
+  5. Ringkasan disimpan ke tabel `AnalysisSummary` (satu per jawaban). Membuat
+     lagi menimpa yang lama.
+
+  ## Evidence
+
+  `evidence[]` adalah penunjuk waktu dari event yang sebenarnya: `seq` dan
+  `offset_ms` bisa dipakai frontend untuk melompat ke titik itu di tab Replay.
+  Butirnya dipilih backend dari peristiwa penting:
+
+  - **Tempel besar** — tiga tempelan dengan karakter terbanyak.
+  - **Keluar tab sebelum menempel** — menunjuk event `tab_hidden`/`blur` yang
+    mendahului tempel dalam 30 detik.
+  - **Lonjakan kecepatan mengetik** — segmen mengetik tercepat, hanya bila
+    minimal 1,5× CPM keseluruhan.
+  - **Jeda panjang** — event sebelum jeda lebih dari satu menit.
+
+  AI juga diminta menyarankan evidence, tetapi karena AI hanya menerima angka
+  agregat (bukan daftar event), penunjuk waktunya selalu diisi backend agar
+  `offset_ms` benar-benar cocok dengan data event.
+
+  ## Syarat ringkasan dibuat
+
+  - Pengerjaan berstatus `submitted` atau `graded` (metrik sudah terkunci).
+  - Soal `essay`, `code`, atau `query`. Soal `short` tidak diberi ringkasan
+    karena replay tidak mendukungnya.
+  - Jawaban harus milik tugas guru yang login.
+
+  ## Catatan
+
+  - Token memakai `{{guruToken}}` dari `0. Mulai di Sini / 4. Login Guru`.
+  - `answer_id` didapat dari detail pengerjaan (`3.4 Monitoring / 2. Detail
+    Pengerjaan`, field `answers[].answer_id`).
+  - Bahasa ringkasan selalu netral: tidak menuduh, tanpa kata "curang",
+    "plagiat", atau "menipu".
