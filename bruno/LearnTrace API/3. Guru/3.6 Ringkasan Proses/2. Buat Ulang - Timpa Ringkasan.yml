@@ -1,0 +1,47 @@
+info:
+  name: 2. Buat Ulang - Timpa Ringkasan
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/answers/1/summary"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menunjukkan bahwa menekan "Buat Ringkasan" lagi menimpa
+  ringkasan lama — tidak ada duplikat, satu jawaban hanya punya satu ringkasan
+  di tabel `AnalysisSummary`.
+
+  Jalankan `1. Buat Ringkasan (AI)` dua kali. Kedua panggilan memakai URL yang
+  sama dan keduanya menjawab `200 OK`. Baris `AnalysisSummary` untuk jawaban
+  tersebut tetap satu, dengan `summary`, `evidence`, `source`, dan
+  `created_at` yang diperbarui.
+
+  **Hasil yang diharapkan — 200 OK** (isi `summary` bisa berbeda dari
+  panggilan pertama karena dibuat ulang):
+
+  ```json
+  {
+    "success": true,
+    "message": "Ringkasan proses berhasil dibuat",
+    "data": {
+      "answer_id": 1,
+      "level": "tinggi",
+      "summary": "…",
+      "evidence": [],
+      "source": "ai",
+      "created_at": "2026-11-13T08:35:00.123456Z"
+    }
+  }
+  ```

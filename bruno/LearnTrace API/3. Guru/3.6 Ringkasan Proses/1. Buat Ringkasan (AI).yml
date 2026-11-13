@@ -1,0 +1,66 @@
+info:
+  name: 1. Buat Ringkasan (AI)
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/answers/1/summary"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuat ringkasan proses satu jawaban. Kalau AI terkonfigurasi di
+  Pengaturan Sistem, narasi ditulis AI dari metrik (`source: "ai"`). Isi
+  permintaan kosong — semua perhitungan di backend.
+
+  **Token:** `{{guruToken}}`. Ganti ID `1` pada URL dengan ID jawaban milik
+  tugas guru yang login (cek lewat `3.4 Monitoring / 2. Detail Pengerjaan`).
+
+  **Syarat:** pengerjaan `submitted`/`graded`, soal `essay`/`code`/`query`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Ringkasan proses berhasil dibuat",
+    "data": {
+      "answer_id": 1,
+      "level": "tinggi",
+      "summary": "Sebagian besar teks masuk lewat tempel (82%). Pola ini konsisten dengan pengumpulan jawaban yang sebagian besar berasal dari sumber luar. Kecepatan mengetik rata-rata 96 CPM.",
+      "evidence": [
+        { "label": "Tempel besar (640 karakter)", "type": "paste", "seq": 14, "offset_ms": 96000 },
+        { "label": "Keluar tab sebelum menempel", "type": "tab_hidden", "seq": 13, "offset_ms": 88000 },
+        { "label": "Jeda panjang sekitar 3 menit", "type": "paste", "seq": 14, "offset_ms": 96000 }
+      ],
+      "source": "ai",
+      "created_at": "2026-11-13T08:30:00.123456Z"
+    }
+  }
+  ```
+
+  - `level` selalu hasil hitung backend, bukan klaim AI.
+  - `source` berisi `ai` bila narasi dari AI, atau `template` bila AI mati,
+    timeout, atau belum dikonfigurasi (tetap `200`, bukan error).
+  - `evidence[].seq` dan `offset_ms` menunjuk event yang sebenarnya supaya
+    frontend bisa melompat ke titik itu di tab Replay.
+  - Membuat ringkasan lagi **menimpa** ringkasan sebelumnya.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID jawaban tidak valid, atau soal `short` |
+  | 403 | `FORBIDDEN` | Jawaban bukan milik tugas guru ini |
+  | 404 | `ANSWER_NOT_FOUND` | Jawaban tidak ada |
+  | 409 | `SUBMISSION_NOT_SUBMITTED` | Pengerjaan belum dikumpulkan |
