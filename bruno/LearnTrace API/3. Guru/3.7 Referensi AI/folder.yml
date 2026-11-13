@@ -1,0 +1,55 @@
+info:
+  name: 3.7 Referensi AI
+  type: folder
+  seq: 7
+
+request:
+  auth: inherit
+
+docs: |-
+  # 3.7 Referensi AI (BE-24)
+
+  Endpoint untuk guru melihat dan memperbarui referensi jawaban AI per soal —
+  contoh jawaban yang baik dari lima model AI, dipakai guru sebagai pembanding
+  saat menilai. Siswa tidak pernah melihat referensi ini.
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | GET | `/api/v1/teacher/assignments/:id/ai-references` | daftar referensi seluruh soal |
+  | 2 | GET | sama + `?question_id=` | daftar referensi satu soal |
+  | 3 | POST | `/api/v1/teacher/questions/:questionId/ai-references` | membuat ulang referensi satu soal |
+
+  ## Bagaimana referensi dibuat
+
+  1. Saat guru **menerbitkan** tugas (`3.2 Tugas / 7. Terbitkan Tugas`) dan
+     tugas punya `ai_reference_enabled = true` serta AI terkonfigurasi, backend
+     meminta jawaban referensi dari **5 model** Pengaturan Sistem untuk tiap
+     soal `essay`/`code`/`query`. Soal `short` tidak dibuatkan referensi.
+  2. Yang dikirim ke AI hanya teks soal (+ bahasa untuk code/query) — **teks
+     jawaban siswa tidak pernah dikirim**.
+  3. Setiap model diberi batas 45 detik, seluruh pembuatan dibatasi sekitar
+     120 detik. Model yang lewat batas disimpan sebagai `failed` dengan
+     `error_message: "waktu habis"`.
+  4. Satu model gagal tidak memengaruhi model lain; tiap model selalu punya
+     satu baris hasil (`success` atau `failed`) di tabel `AIReferenceAnswer`
+     (`UNIQUE(question_id, model)`).
+  5. **Terbit tidak boleh gagal gara-gara AI.** Kegagalan AI apa pun tidak
+     mengubah hasil publish; referensi yang gagal bisa dibuat ulang lewat POST.
+
+  ## Membaca daftar
+
+  - `items[]` per soal: `question_id`, `prompt`, `type`, `references[]`
+    (`provider`, `model`, `status`, `error_message`, `content`), dan
+    `generated_at` (waktu referensi terakhir dibuat).
+  - `provider` diturunkan dari base URL Pengaturan Sistem, misal
+    `https://openrouter.ai/api/v1` → `openrouter`.
+  - Bila referensi tidak diaktifkan untuk tugas atau AI belum dikonfigurasi,
+    respons tetap sukses: `references` kosong dan `info` berisi keterangan.
+    Bila aktif dan ada data, `info` tidak muncul.
+
+  ## Catatan
+
+  - Token memakai `{{guruToken}}` dari `0. Mulai di Sini / 4. Login Guru`.
+  - `assignment_id` didapat dari daftar tugas (`3.2 Tugas / 1. Daftar Tugas`);
+    `question_id` dari detail tugas.
+  - Hanya guru pemilik tugas yang boleh memanggil; siswa dan admin ditolak 403.

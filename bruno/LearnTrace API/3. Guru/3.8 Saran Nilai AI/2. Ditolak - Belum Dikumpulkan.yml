@@ -1,0 +1,36 @@
+info:
+  name: 2. Ditolak - Belum Dikumpulkan
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/submissions/1/ai-suggestion"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuktikan saran nilai hanya untuk pengerjaan yang sudah
+  dikumpulkan. Metrik indikator baru lengkap dan terkunci setelah `submitted`;
+  pengerjaan `in_progress` atau `not_started` ditolak.
+
+  **Token:** `{{guruToken}}`. Gunakan ID pengerjaan yang masih berjalan.
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Pengerjaan belum dikumpulkan",
+    "code": "SUBMISSION_NOT_SUBMITTED"
+  }
+  ```

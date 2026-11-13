@@ -1,0 +1,56 @@
+info:
+  name: 3. Buat Ulang Referensi Satu Soal
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/questions/102/ai-references"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuat ulang (menimpa) referensi AI satu soal, misal setelah
+  terbit banyak model gagal karena API key salah. Isi permintaan kosong.
+
+  **Token:** `{{guruToken}}`. Ganti ID `102` pada URL dengan ID soal
+  `essay`/`code`/`query` milik tugas guru yang login.
+
+  **Perilaku:** referensi lama soal itu dihapus lalu dibuat ulang dari lima
+  model. Soal lain tidak terpengaruh.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Referensi AI berhasil dibuat ulang",
+    "data": {
+      "question_id": 102,
+      "prompt": "Buat fungsi penjumlahan.",
+      "type": "code",
+      "references": [
+        { "provider": "openrouter", "model": "model-a", "status": "success", "error_message": null, "content": "def add(a, b): ..." }
+      ],
+      "generated_at": "2026-11-13T09:00:00.123456Z"
+    }
+  }
+  ```
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID soal tidak valid, atau soal `short` |
+  | 400 | `AI_NOT_CONFIGURED` | Referensi tidak diaktifkan untuk tugas, atau AI belum lengkap diatur |
+  | 403 | `FORBIDDEN` | Tugas bukan milik guru ini |
+  | 404 | `QUESTION_NOT_FOUND` | Soal tidak ada |

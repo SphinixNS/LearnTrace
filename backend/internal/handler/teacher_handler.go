@@ -330,6 +330,27 @@ func writeTeacherError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrSummaryQuestionNotSupported):
 		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
 
+	// BE-24 errors
+	case errors.Is(err, service.ErrReferenceQuestionNotFound):
+		response.Error(c, http.StatusNotFound, "Soal tidak ditemukan", "QUESTION_NOT_FOUND")
+	case errors.Is(err, service.ErrReferenceQuestionNotSupported):
+		response.Error(c, http.StatusBadRequest, err.Error(), "VALIDATION_ERROR")
+	case errors.Is(err, service.ErrAIReferenceNotConfigured):
+		response.Error(c, http.StatusBadRequest, err.Error(), "AI_NOT_CONFIGURED")
+
+	// BE-25 errors: AI_NOT_CONFIGURED 400 (pengaturan belum lengkap),
+	// sisanya kegagalan upstream AI → 502 Bad Gateway.
+	case errors.Is(err, service.ErrAINotConfigured):
+		response.Error(c, http.StatusBadRequest, "Koneksi AI belum lengkap: isi base URL, API key, dan 5 model di Pengaturan Sistem", "AI_NOT_CONFIGURED")
+	case errors.Is(err, service.ErrAIAuthFailed):
+		response.Error(c, http.StatusBadGateway, "API key ditolak penyedia AI", "AI_AUTH_FAILED")
+	case errors.Is(err, service.ErrAITimeout):
+		response.Error(c, http.StatusBadGateway, "Penyedia AI tidak menjawab dalam batas waktu. Coba lagi.", "AI_TIMEOUT")
+	case errors.Is(err, service.ErrAIResponseInvalid):
+		response.Error(c, http.StatusBadGateway, "Keluaran AI tidak bisa dibaca. Coba lagi.", "AI_RESPONSE_INVALID")
+	case errors.Is(err, service.ErrAIUnavailable):
+		response.Error(c, http.StatusBadGateway, "Server AI tidak bisa dihubungi", "AI_UNAVAILABLE")
+
 	// BE-17 errors
 	case errors.Is(err, service.ErrInvalidScore):
 		response.Error(c, http.StatusBadRequest, err.Error(), "INVALID_SCORE")

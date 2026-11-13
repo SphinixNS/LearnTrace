@@ -1,0 +1,43 @@
+info:
+  name: 3.8 Saran Nilai AI
+  type: folder
+  seq: 8
+
+request:
+  auth: inherit
+
+docs: |-
+  # 3.8 Saran Nilai AI (BE-25)
+
+  Endpoint untuk guru meminta usulan angka nilai per soal + teks feedback per
+  soal + feedback umum dari AI di halaman Tinjau. AI bukan pemberi nilai
+  terakhir — guru menyimpan keputusan lewat form penilaian BE-17.
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | POST | `/api/v1/teacher/submissions/:id/ai-suggestion` | minta saran nilai satu pengerjaan |
+
+  ## Cara kerja
+
+  1. Backend menyusun payload dari data Tinjau: teks tiap soal (prompt, bobot,
+     tipe; soal `short` ikut kunci jawabannya), **teks jawaban siswa**, nilai
+     dan feedback yang sudah ada, serta indikator proses ringkas (metrik +
+     level). Teks jawaban dikirim ke AI hanya karena guru menekan tombol.
+  2. Nama siswa **tidak pernah** dikirim ke prompt. Isi log mentah tidak
+     dikirim — hanya agregat metrik.
+  3. Soal `short` yang sudah dinilai otomatis tidak dikirim ke AI: sarannya
+     menyalin hasil penilaian otomatis.
+  4. Keluaran AI divalidasi: `suggested_score` dijangkar ke rentang 0..bobot
+     (di luar → dipotong); soal tanpa saran sah tidak dikirim; keluaran yang
+     tidak bisa dibaca diulang sekali, lalu gagal `AI_RESPONSE_INVALID`.
+  5. **Tidak disimpan database.** Menekan tombol lagi memanggil AI lagi.
+  6. Pemakaian tercatat di log server biasa tanpa isi jawaban (hanya jumlah
+     karakter), bukan log audit Admin.
+
+  ## Catatan
+
+  - Token memakai `{{guruToken}}` dari `0. Mulai di Sini / 4. Login Guru`.
+  - `submission_id` didapat dari daftar pengerjaan (`3.4 Monitoring / 1. Daftar
+    Pengerjaan`).
+  - Timeout gateway 60 detik. Kegagalan AI dijawab 502 dengan kode `AI_*`
+    (bukan 500) supaya frontend bisa menampilkan pesan yang tepat.

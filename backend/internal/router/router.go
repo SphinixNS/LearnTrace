@@ -30,6 +30,8 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 	var teacherHandler *handler.TeacherHandler
 	var teacherSimilarityHandler *handler.TeacherSimilarityHandler
 	var teacherSummaryHandler *handler.TeacherSummaryHandler
+	var teacherReferenceHandler *handler.TeacherAIReferenceHandler
+	var teacherSuggestionHandler *handler.TeacherAISuggestionHandler
 	var studentHandler *handler.StudentHandler
 	if db != nil {
 		userRepo := repository.NewUserRepository(db)
@@ -89,13 +91,26 @@ func New(cfg *config.Config, db *gorm.DB) *gin.Engine {
 		summaryService := service.NewTeacherSummaryService(teacherRepo, analysisSummaryRepo, systemSettingService, nil)
 		teacherSummaryHandler = handler.NewTeacherSummaryHandler(summaryService)
 
+		// BE-24: referensi jawaban AI. Generator dipasang ke service tugas
+		// sehingga publish yang sukses otomatis membuat referensi, tanpa
+		// pernah menggagalkan terbit gara-gara AI.
+		referenceRepo := repository.NewAIReferenceRepository(db)
+		referenceService := service.NewTeacherAIReferenceService(teacherRepo, referenceRepo, systemSettingService, nil)
+		teacherService.SetAIReferenceGenerator(referenceService)
+		teacherReferenceHandler = handler.NewTeacherAIReferenceHandler(referenceService)
+
+		// BE-25: saran nilai dan feedback AI. Data Tinjau dipakai ulang dari
+		// service tugas (metrik, level, jawaban); hasil tidak pernah disimpan.
+		suggestionService := service.NewTeacherAISuggestionService(teacherService, teacherRepo, systemSettingService, nil)
+		teacherSuggestionHandler = handler.NewTeacherAISuggestionHandler(suggestionService)
+
 		// BE-10: dashboard dan tugas siswa
 		studentRepo := repository.NewStudentRepository(db)
 		studentService := service.NewStudentService(studentRepo)
 		studentHandler = handler.NewStudentHandler(studentService)
 	}
 
-	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, adminDashboardHandler, adminSettingsHandler, adminAuditHandler, adminImportHandler, teacherHandler, teacherSimilarityHandler, teacherSummaryHandler, studentHandler, activeCheckers...)
+	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, adminDashboardHandler, adminSettingsHandler, adminAuditHandler, adminImportHandler, teacherHandler, teacherSimilarityHandler, teacherSummaryHandler, teacherReferenceHandler, teacherSuggestionHandler, studentHandler, activeCheckers...)
 }
 
 // NewWithHandler membuat instance router Gin dengan authHandler yang di-inject langsung (berguna untuk testing).
@@ -113,40 +128,52 @@ func NewWithHandlers(cfg *config.Config, authHandler *handler.AuthHandler, admin
 
 // NewWithHandlersAndClass also registers BE-03 class routes when adminClassHandler is provided.
 func NewWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
-	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, nil, nil, nil, nil, nil, nil, nil, nil, activeCheckers...)
+	return newWithHandlersAndClass(cfg, authHandler, adminUserHandler, adminSubjectHandler, adminClassHandler, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, activeCheckers...)
 }
 
 // NewWithAdminSettings membuat router dengan hanya route Pengaturan Sistem
 // (BE-19) yang didaftarkan. Dipakai untuk menguji khusus route settings.
 func NewWithAdminSettings(cfg *config.Config, adminSettingsHandler *handler.AdminSettingsHandler) *gin.Engine {
-	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, adminSettingsHandler, nil, nil, nil, nil, nil, nil)
+	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, adminSettingsHandler, nil, nil, nil, nil, nil, nil, nil, nil)
 }
 
 // NewWithAdminAudit membuat router dengan hanya route log audit (BE-20) yang
 // didaftarkan. Dipakai untuk menguji khusus route audit.
 func NewWithAdminAudit(cfg *config.Config, adminAuditHandler *handler.AdminAuditHandler) *gin.Engine {
-	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, nil, adminAuditHandler, nil, nil, nil, nil, nil)
+	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, nil, adminAuditHandler, nil, nil, nil, nil, nil, nil, nil)
 }
 
 // NewWithAdminImport membuat router dengan hanya route impor CSV (BE-21) yang
 // didaftarkan. Dipakai untuk menguji khusus route impor.
 func NewWithAdminImport(cfg *config.Config, adminImportHandler *handler.AdminImportHandler) *gin.Engine {
-	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, nil, nil, adminImportHandler, nil, nil, nil, nil)
+	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, nil, nil, adminImportHandler, nil, nil, nil, nil, nil, nil)
 }
 
 // NewWithTeacherSimilarity membuat router dengan hanya route kemiripan (BE-22)
 // yang didaftarkan. Dipakai untuk menguji route tersebut.
 func NewWithTeacherSimilarity(cfg *config.Config, teacherSimilarityHandler *handler.TeacherSimilarityHandler) *gin.Engine {
-	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, nil, nil, nil, nil, teacherSimilarityHandler, nil, nil)
+	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, nil, nil, nil, nil, teacherSimilarityHandler, nil, nil, nil, nil)
 }
 
 // NewWithTeacherSummary membuat router dengan hanya route ringkasan proses
 // (BE-23) yang didaftarkan. Dipakai untuk menguji route tersebut.
 func NewWithTeacherSummary(cfg *config.Config, teacherSummaryHandler *handler.TeacherSummaryHandler) *gin.Engine {
-	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, teacherSummaryHandler, nil)
+	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, teacherSummaryHandler, nil, nil, nil)
 }
 
-func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, adminDashboardHandler *handler.AdminDashboardHandler, adminSettingsHandler *handler.AdminSettingsHandler, adminAuditHandler *handler.AdminAuditHandler, adminImportHandler *handler.AdminImportHandler, teacherHandler *handler.TeacherHandler, teacherSimilarityHandler *handler.TeacherSimilarityHandler, teacherSummaryHandler *handler.TeacherSummaryHandler, studentHandler *handler.StudentHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
+// NewWithTeacherReference membuat router dengan hanya route referensi AI
+// (BE-24) yang didaftarkan. Dipakai untuk menguji route tersebut.
+func NewWithTeacherReference(cfg *config.Config, teacherReferenceHandler *handler.TeacherAIReferenceHandler) *gin.Engine {
+	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, teacherReferenceHandler, nil, nil)
+}
+
+// NewWithTeacherSuggestion membuat router dengan hanya route saran nilai AI
+// (BE-25) yang didaftarkan. Dipakai untuk menguji route tersebut.
+func NewWithTeacherSuggestion(cfg *config.Config, teacherSuggestionHandler *handler.TeacherAISuggestionHandler) *gin.Engine {
+	return newWithHandlersAndClass(cfg, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, teacherSuggestionHandler, nil)
+}
+
+func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandler, adminUserHandler *handler.AdminUserHandler, adminSubjectHandler *handler.AdminSubjectHandler, adminClassHandler *handler.AdminClassHandler, adminDashboardHandler *handler.AdminDashboardHandler, adminSettingsHandler *handler.AdminSettingsHandler, adminAuditHandler *handler.AdminAuditHandler, adminImportHandler *handler.AdminImportHandler, teacherHandler *handler.TeacherHandler, teacherSimilarityHandler *handler.TeacherSimilarityHandler, teacherSummaryHandler *handler.TeacherSummaryHandler, teacherReferenceHandler *handler.TeacherAIReferenceHandler, teacherSuggestionHandler *handler.TeacherAISuggestionHandler, studentHandler *handler.StudentHandler, activeCheckers ...func(userID int64) (bool, string, error)) *gin.Engine {
 	r := gin.Default()
 
 	// Pasang middleware CORS secara global
@@ -294,6 +321,23 @@ func newWithHandlersAndClass(cfg *config.Config, authHandler *handler.AuthHandle
 			summaries.Use(requireAuth, middleware.RequireRoles("teacher"))
 			summaries.POST("/answers/:answerId/summary", teacherSummaryHandler.CreateSummary)
 			summaries.GET("/answers/:answerId/summary", teacherSummaryHandler.GetSummary)
+		}
+
+		// BE-24: referensi jawaban AI per soal. Route terpisah seperti BE-22;
+		// hanya guru pemilik tugas yang boleh memanggil.
+		if teacherReferenceHandler != nil {
+			references := api.Group("/teacher")
+			references.Use(requireAuth, middleware.RequireRoles("teacher"))
+			references.GET("/assignments/:id/ai-references", teacherReferenceHandler.ListReferences)
+			references.POST("/questions/:questionId/ai-references", teacherReferenceHandler.RegenerateQuestion)
+		}
+
+		// BE-25: saran nilai dan feedback AI untuk satu pengerjaan. Route
+		// terpisah seperti BE-22; hanya guru pemilik tugas yang boleh memanggil.
+		if teacherSuggestionHandler != nil {
+			suggestions := api.Group("/teacher")
+			suggestions.Use(requireAuth, middleware.RequireRoles("teacher"))
+			suggestions.POST("/submissions/:id/ai-suggestion", teacherSuggestionHandler.SuggestGrades)
 		}
 
 		// BE-10: endpoint siswa untuk melihat tugas

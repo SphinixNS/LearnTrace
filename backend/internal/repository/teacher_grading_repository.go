@@ -236,3 +236,30 @@ func lockSubmissionForTeacher(tx *gorm.DB, teacherID, submissionID int64) (*mode
 	}
 	return &submission, answers, nil
 }
+
+// ListShortAnswerKeys mengembalikan kunci jawaban soal short satu pengerjaan
+// (BE-25): question_id -> answer_key. Dipakai payload saran nilai AI supaya AI
+// tahu jawaban benar untuk soal short yang belum dinilai otomatis. Map kosong
+// berarti pengerjaan tidak punya soal short berkunci jawaban.
+func (r *gormTeacherRepository) ListShortAnswerKeys(submissionID int64) (map[int64]string, error) {
+	var rows []struct {
+		QuestionID int64
+		AnswerKey  *string
+	}
+	err := r.db.Table("`Answer` AS an").
+		Select("an.question_id, q.answer_key").
+		Joins("JOIN `Question` AS q ON q.id = an.question_id").
+		Where("an.submission_id = ? AND q.type = 'short' AND q.answer_key IS NOT NULL", submissionID).
+		Scan(&rows).Error
+	if err != nil {
+		return nil, err
+	}
+
+	keys := make(map[int64]string, len(rows))
+	for _, row := range rows {
+		if row.AnswerKey != nil {
+			keys[row.QuestionID] = *row.AnswerKey
+		}
+	}
+	return keys, nil
+}

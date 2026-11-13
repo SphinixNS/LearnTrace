@@ -1,0 +1,51 @@
+info:
+  name: 4. Gagal - AI Tidak Tersedia
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/submissions/1/ai-suggestion"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menunjukkan perilaku saat penyedia AI bermasalah (mati, lambat,
+  atau key ditolak). Backend tetap sehat — jawabannya 502 dengan kode `AI_*`
+  yang jelas, bukan 500.
+
+  **Token:** `{{guruToken}}`. Prasyarat demonstrasi: pengaturan AI di Pengaturan
+  Sistem sengaja dibuat gagal (base URL salah, atau key salah untuk
+  `AI_AUTH_FAILED`).
+
+  **Hasil yang diharapkan — 502 Bad Gateway (contoh timeout):**
+
+  ```json
+  {
+    "success": false,
+    "message": "Penyedia AI tidak menjawab dalam batas waktu. Coba lagi.",
+    "code": "AI_TIMEOUT"
+  }
+  ```
+
+  **Variasi kode:**
+
+  | Kode | Penyebab |
+  |---|---|
+  | `AI_NOT_CONFIGURED` (400) | Pengaturan AI belum lengkap |
+  | `AI_AUTH_FAILED` (502) | API key ditolak penyedia |
+  | `AI_TIMEOUT` (502) | Penyedia terlalu lambat (60 detik) |
+  | `AI_UNAVAILABLE` (502) | Penyedia tidak bisa dihubungi |
+  | `AI_RESPONSE_INVALID` (502) | Keluaran tidak bisa dibaca, sudah diulang sekali |
+
+  **Catatan:** kegagalan ini tidak menyimpan apa pun — data sementara tidak
+  ada di frontend; guru cukup menekan tombol lagi setelah AI sehat.
