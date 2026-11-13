@@ -449,6 +449,40 @@ export type SubmissionDetail = Submission & {
 }
 
 // ---------------------------------------------------------------------------
+// Pengaturan Sistem
+// ---------------------------------------------------------------------------
+
+export type SystemSettings = {
+  ai_base_url: string
+  ai_api_key_set: boolean
+  ai_api_key_masked: string
+  ai_models: string[]
+  similarity_high: number
+  similarity_medium: number
+  paste_high: number
+  paste_medium: number
+  updated_at: ApiDate | null
+  updated_by_name: string
+}
+
+export type UpdateSystemSettingsInput = {
+  ai_base_url: string
+  /** Kosong berarti API key lama tetap dipakai. */
+  ai_api_key?: string
+  ai_models: string[]
+  similarity_high: number
+  similarity_medium: number
+  paste_high: number
+  paste_medium: number
+}
+
+export type SystemSettingsTestResult = {
+  ok: boolean
+  latency_ms: number
+  message: string
+}
+
+// ---------------------------------------------------------------------------
 // Aktivitas dan metrik
 // ---------------------------------------------------------------------------
 

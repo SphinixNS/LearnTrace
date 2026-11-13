@@ -263,6 +263,40 @@ export async function request<T>(
   return envelope.data as T
 }
 
+/**
+ * Seperti request(), tetapi mengembalikan amplop apa adanya untuk endpoint yang
+ * memakai HTTP 200 dengan success=false, misalnya uji koneksi AI. Kegagalan
+ * HTTP tetap dilempar sebagai ApiError.
+ */
+export async function requestEnvelope<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<ApiEnvelope<T>> {
+  const response = await send(path, options, 'application/json')
+  const envelope = await readEnvelope(response)
+
+  if (response.status === 401 && options.redirectOn401 !== false) {
+    redirectToLogin()
+  }
+
+  if (!response.ok) {
+    throw toApiError(response, envelope)
+  }
+
+  if (!envelope) {
+    if (response.status === 204) {
+      return { success: true, message: '' }
+    }
+    throw new ApiError(
+      'Respons server tidak dikenali.',
+      response.status,
+      'INVALID_RESPONSE',
+    )
+  }
+
+  return envelope as ApiEnvelope<T>
+}
+
 function filenameFromHeader(header: string | null): string | null {
   if (!header) return null
 

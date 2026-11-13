@@ -1,40 +1,205 @@
-import { useState } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Badge } from '../../components/app/Badge'
 import { Button } from '../../components/app/Button'
 import { Icon } from '../../components/app/Icon'
-import { Modal } from '../../components/app/Modal'
 import { ContentCard, Page, PageHeader } from '../../components/app/Page'
-import { LoadingState } from '../../components/app/states'
+import { ErrorState, LoadingState } from '../../components/app/states'
+import {
+  ApiError,
+  api,
+  errorMessage,
+  requestEnvelope,
+} from '../../lib/api'
+import { endpoints } from '../../lib/endpoints'
+import type {
+  SystemSettings,
+  SystemSettingsTestResult,
+  UpdateSystemSettingsInput,
+} from '../../lib/types'
+import { useResource } from '../../lib/useResource'
 
-export function SystemSettingsPage() {
-  const [replaceKey, setReplaceKey] = useState(false)
-  const [dirty, setDirty] = useState(false)
-  const [similarHigh, setSimilarHigh] = useState(90)
-  const [similarMedium, setSimilarMedium] = useState(80)
-  const [pasteHigh, setPasteHigh] = useState(70)
-  const [pasteMedium, setPasteMedium] = useState(30)
-  const invalidThreshold = similarHigh <= similarMedium || pasteHigh <= pasteMedium
-  const [test, setTest] = useState<'idle' | 'loading' | 'success' | 'error'>('idle')
-  const [toast, setToast] = useState(false)
+const REQUIRED_MODEL_COUNT = 5
 
-  const testConnection = () => {
-    setTest('loading')
-    window.setTimeout(
-      () => setTest(test === 'success' ? 'error' : 'success'),
-      850,
+const AI_NOTE =
+  'AI hanya menerima teks soal untuk referensi dan metrik untuk ringkasan. Teks jawaban siswa tidak dikirim. Aplikasi berjalan penuh tanpa AI.'
+
+type TestState = 'idle' | 'loading' | 'done' | 'failed'
+
+function isValidBaseURL(value: string): boolean {
+  try {
+    const parsed = new URL(value.trim())
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      parsed.host !== ''
     )
+  } catch {
+    return false
+  }
+}
+
+function padModels(models: string[]): string[] {
+  const next = models.slice(0, Math.max(models.length, REQUIRED_MODEL_COUNT))
+  while (next.length < REQUIRED_MODEL_COUNT) next.push('')
+  return next
+}
+
+function settingsErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'URL_INVALID') {
+      return 'Base URL harus alamat http/https yang sah.'
+    }
+    if (error.code === 'MODEL_LIST_INVALID') {
+      return 'Isi tepat 5 model tanpa nama kosong atau dobel.'
+    }
+    if (error.code === 'SIMILARITY_RANGE_INVALID') {
+      return 'Ambang kemiripan harus 0–100 dan nilai Tinggi lebih besar dari Sedang.'
+    }
+    if (error.code === 'PASTE_RANGE_INVALID') {
+      return 'Ambang tempel harus 0–100 dan nilai Tinggi lebih besar dari Sedang.'
+    }
+    if (error.code === 'FORBIDDEN') {
+      return 'Hanya Admin yang dapat mengubah pengaturan sistem.'
+    }
+    if (error.code === 'AI_NOT_CONFIGURED') {
+      return 'Koneksi AI belum lengkap. Isi base URL, API key, dan 5 model lalu simpan.'
+    }
+    if (error.code === 'VALIDATION_ERROR') {
+      return error.message || 'Isian pengaturan belum lengkap atau formatnya salah.'
+    }
+  }
+  return errorMessage(error)
+}
+
+function thresholdInvalid(high: number, medium: number): boolean {
+  return (
+    !Number.isInteger(high) ||
+    !Number.isInteger(medium) ||
+    high < 0 ||
+    high > 100 ||
+    medium < 0 ||
+    medium > 100 ||
+    high <= medium
+  )
+}
+
+function SettingsForm({
+  initial,
+  onSaved,
+}: {
+  initial: SystemSettings
+  onSaved: () => void
+}) {
+  const [baseUrl, setBaseUrl] = useState(initial.ai_base_url)
+  const [apiKey, setApiKey] = useState('')
+  const [models, setModels] = useState(() => padModels(initial.ai_models))
+  const [similarityHigh, setSimilarityHigh] = useState(initial.similarity_high)
+  const [similarityMedium, setSimilarityMedium] = useState(
+    initial.similarity_medium,
+  )
+  const [pasteHigh, setPasteHigh] = useState(initial.paste_high)
+  const [pasteMedium, setPasteMedium] = useState(initial.paste_medium)
+  const [dirty, setDirty] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const [testState, setTestState] = useState<TestState>('idle')
+  const [testResult, setTestResult] = useState<SystemSettingsTestResult | null>(
+    null,
+  )
+  const [testError, setTestError] = useState('')
+
+  const urlInvalid = !isValidBaseURL(baseUrl)
+  const trimmedModels = models.map((model) => model.trim())
+  const modelsInvalid =
+    trimmedModels.length !== REQUIRED_MODEL_COUNT ||
+    trimmedModels.some((model) => model === '') ||
+    new Set(trimmedModels).size !== trimmedModels.length
+  const similarityInvalid = thresholdInvalid(similarityHigh, similarityMedium)
+  const pasteInvalid = thresholdInvalid(pasteHigh, pasteMedium)
+  const invalid = urlInvalid || modelsInvalid || similarityInvalid || pasteInvalid
+
+  const updateModel = (index: number, value: string) => {
+    setModels((current) =>
+      current.map((model, position) => (position === index ? value : model)),
+    )
+    setDirty(true)
   }
 
+  const addModel = () => {
+    setModels((current) => [...current, ''])
+    setDirty(true)
+  }
+
+  const removeModel = (index: number) => {
+    setModels((current) => current.filter((_, position) => position !== index))
+    setDirty(true)
+  }
+
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (invalid) return
+
+    setSaving(true)
+    setSaveError('')
+    try {
+      const payload: UpdateSystemSettingsInput = {
+        ai_base_url: baseUrl.trim(),
+        ai_models: trimmedModels,
+        similarity_high: similarityHigh,
+        similarity_medium: similarityMedium,
+        paste_high: pasteHigh,
+        paste_medium: pasteMedium,
+      }
+      const trimmedKey = apiKey.trim()
+      if (trimmedKey) payload.ai_api_key = trimmedKey
+
+      await api.put<SystemSettings>(endpoints.admin.settings, payload)
+      onSaved()
+    } catch (error) {
+      setSaveError(settingsErrorMessage(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const testConnection = async () => {
+    setTestState('loading')
+    setTestResult(null)
+    setTestError('')
+    try {
+      const envelope = await requestEnvelope<SystemSettingsTestResult>(
+        endpoints.admin.settingsTestConnection,
+        { method: 'POST' },
+      )
+      if (envelope.data) {
+        setTestResult(envelope.data)
+        setTestState(envelope.data.ok ? 'done' : 'failed')
+        return
+      }
+      setTestError(envelope.message || 'Uji koneksi gagal.')
+      setTestState('failed')
+    } catch (error) {
+      setTestError(settingsErrorMessage(error))
+      setTestState('failed')
+    }
+  }
+
+  const connectionBadge =
+    testState === 'done' ? (
+      <Badge tone="green">Tersambung</Badge>
+    ) : testState === 'failed' ? (
+      <Badge tone="pink">Gagal</Badge>
+    ) : testState === 'loading' ? (
+      <Badge tone="blue">Menguji</Badge>
+    ) : (
+      <Badge>Belum diuji</Badge>
+    )
+
   const inputClass = 'mt-[6px] block w-full rounded-lg border border-line p-[10px]'
+  const thresholdInputClass =
+    'mt-[5px] block w-full rounded-[7px] border border-line p-[9px]'
 
   return (
-    <Page>
-      <PageHeader
-        copy="Konfigurasi layanan dan nilai awal tugas baru."
-        eyebrow="ADMINISTRASI"
-        title="Pengaturan Sistem"
-      />
-
+    <form noValidate onSubmit={(event) => void save(event)}>
       <div className="grid grid-cols-[1.2fr_0.8fr] gap-[14px] max-[1080px]:grid-cols-1">
         <ContentCard>
           <div className="mb-[13px] flex items-end justify-between">
@@ -46,73 +211,157 @@ export function SystemSettingsPage() {
                 Layanan referensi
               </h2>
             </div>
-            <Badge tone={test === 'error' ? 'pink' : 'green'}>
-              {test === 'error' ? 'Terputus' : 'Tersambung'}
-            </Badge>
+            {connectionBadge}
           </div>
+
           <div className="flex flex-col gap-[13px]">
             <label className="text-[10px] font-bold">
               Base URL
               <input
                 className={inputClass}
-                defaultValue="https://api.referensi.demo/v1"
-                onChange={() => setDirty(true)}
+                onChange={(event) => {
+                  setBaseUrl(event.target.value)
+                  setDirty(true)
+                }}
+                placeholder="https://penyedia-ai.example/v1"
+                value={baseUrl}
               />
+              {urlInvalid ? (
+                <span className="mt-[5px] block text-[8px] font-bold text-danger">
+                  Base URL harus alamat http/https yang sah.
+                </span>
+              ) : null}
             </label>
+
             <label className="text-[10px] font-bold">
               API key
-              <div className="mt-[6px] flex gap-[5px]">
-                <input
-                  className="m-0 flex-1 rounded-lg border border-line p-[10px]"
-                  readOnly
-                  type="text"
-                  value="••••••••9401"
-                />
-                <button
-                  className="rounded-[7px] border border-line bg-surface px-[9px] text-[8px]"
-                  onClick={() => setReplaceKey(true)}
-                  type="button"
-                >
-                  Ganti
-                </button>
-              </div>
+              <input
+                autoComplete="new-password"
+                className={inputClass}
+                onChange={(event) => {
+                  setApiKey(event.target.value)
+                  setDirty(true)
+                }}
+                placeholder={
+                  initial.ai_api_key_set
+                    ? 'Kosongkan bila tidak ingin mengubah'
+                    : 'Masukkan API key'
+                }
+                type="password"
+                value={apiKey}
+              />
+              <span className="mt-[5px] block text-[8px] font-normal text-muted">
+                {initial.ai_api_key_set
+                  ? `Key tersimpan: ${initial.ai_api_key_masked || '••••••••'}. Kolom kosong berarti tidak mengubah.`
+                  : 'Belum ada API key tersimpan. Kolom kosong berarti tidak mengubah.'}
+              </span>
             </label>
           </div>
-          <div className="my-[17px] border-y border-line">
-            {['NusaText', 'Cakra AI', 'RuangLM', 'Aksara Pro', 'Lentera'].map(
-              (model, index) => (
-                <article
-                  className="flex items-center justify-between border-b border-line py-[9px] last:border-0"
-                  key={model}
-                >
-                  <b className="text-[9px]">{model}</b>
-                  <Badge tone={index === 3 && test === 'error' ? 'pink' : 'green'}>
-                    {index === 3 && test === 'error' ? 'Gagal' : 'Tersambung'}
-                  </Badge>
-                </article>
-              ),
-            )}
-          </div>
-          {test === 'loading' && <LoadingState>Menguji koneksi...</LoadingState>}
-          {test === 'success' && (
-            <div className="flex items-center gap-[6px] rounded-[7px] bg-brand-soft p-[9px] text-[9px] text-brand">
-              <Icon name="check" size={16} /> Semua model berhasil dihubungi.
+
+          <div className="my-[17px] border-y border-line py-[13px]">
+            <div className="mb-[9px] flex items-center justify-between gap-3">
+              <div>
+                <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
+                  DAFTAR MODEL
+                </span>
+                <h3 className="m-0 font-heading text-[13px]">5 model AI</h3>
+              </div>
+              <Badge tone={models.length === REQUIRED_MODEL_COUNT ? 'green' : 'amber'}>
+                {models.length}/{REQUIRED_MODEL_COUNT}
+              </Badge>
             </div>
-          )}
-          {test === 'error' && (
-            <div className="rounded-lg bg-[#fbf0f1] p-[12px] text-[#8b4f5c]">
-              <b className="text-[9px]">Beberapa model tidak dapat dihubungi.</b>
-              <p className="mb-[9px] mt-[3px] text-[8px]">
-                Periksa Base URL dan API key, lalu coba lagi.
+            <div className="flex flex-col gap-[7px]">
+              {models.map((model, index) => (
+                <div className="flex items-center gap-[5px]" key={`model-${index}`}>
+                  <input
+                    aria-label={`Model ${index + 1}`}
+                    className="m-0 flex-1 rounded-lg border border-line p-[9px] text-[9px]"
+                    onChange={(event) => updateModel(index, event.target.value)}
+                    placeholder={`Nama model ${index + 1}`}
+                    value={model}
+                  />
+                  <button
+                    aria-label={`Hapus model ${index + 1}`}
+                    className="flex h-[34px] w-[34px] items-center justify-center rounded-[7px] border border-line bg-surface text-muted disabled:cursor-not-allowed disabled:opacity-40"
+                    disabled={models.length <= 1}
+                    onClick={() => removeModel(index)}
+                    type="button"
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              className="mt-[8px] inline-flex items-center gap-[5px] border-0 bg-transparent text-[9px] font-bold text-brand"
+              onClick={addModel}
+              type="button"
+            >
+              <Icon name="plus" size={13} /> Tambah model
+            </button>
+            {modelsInvalid ? (
+              <p className="mb-0 mt-[7px] text-[8px] font-bold text-danger">
+                Daftar harus berisi tepat 5 model, tidak kosong, dan tidak dobel.
+              </p>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-[9px]">
+            <Button
+              disabled={testState === 'loading'}
+              onClick={() => void testConnection()}
+              variant="secondary"
+            >
+              {testState === 'loading' ? (
+                <>
+                  <i className="h-[14px] w-[14px] animate-spin rounded-full border-2 border-line border-t-brand" />
+                  Menguji koneksi...
+                </>
+              ) : (
+                <>
+                  <Icon name="play" size={14} /> Uji koneksi
+                </>
+              )}
+            </Button>
+            <span className="text-[8px] text-muted">
+              Memakai pengaturan yang sudah tersimpan.
+            </span>
+          </div>
+
+          {testState === 'loading' ? (
+            <LoadingState className="mt-[10px]" compact>
+              Menguji koneksi...
+            </LoadingState>
+          ) : null}
+
+          {testResult ? (
+            <div
+              className={`mt-[10px] rounded-[7px] p-[10px] text-[9px] ${
+                testResult.ok
+                  ? 'bg-brand-soft text-brand'
+                  : 'bg-[#fbf0f1] text-[#8b4f5c]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <b>{testResult.ok ? 'Koneksi berhasil' : 'Koneksi gagal'}</b>
+                <Badge tone={testResult.ok ? 'green' : 'pink'}>
+                  {testResult.latency_ms} ms
+                </Badge>
+              </div>
+              <p className="mb-0 mt-[4px] text-[8px] leading-[1.5]">
+                {testResult.message}
               </p>
             </div>
-          )}
-          <Button className="mt-3" variant="secondary" onClick={testConnection}>
-            Uji koneksi
-          </Button>
+          ) : null}
+
+          {testState === 'failed' && !testResult ? (
+            <ErrorState className="mt-[10px]" compact title="Uji koneksi gagal.">
+              {testError}
+            </ErrorState>
+          ) : null}
+
           <p className="mb-0 mt-[13px] rounded-[7px] bg-[#f6f8f7] p-[10px] text-[8px] leading-[1.5] text-muted">
-            AI hanya menerima teks soal dan metrik. Teks jawaban siswa tidak pernah
-            dikirim. Aplikasi tetap berjalan penuh bila AI tidak tersedia.
+            {AI_NOTE}
           </p>
         </ContentCard>
 
@@ -129,34 +378,41 @@ export function SystemSettingsPage() {
               <label className="text-[8px] font-bold">
                 Tinggi mulai dari
                 <input
-                  className="mt-[5px] block w-full rounded-[7px] border border-line p-[9px]"
+                  className={thresholdInputClass}
+                  max={100}
+                  min={0}
                   onChange={(event) => {
-                    setSimilarHigh(Number(event.target.value))
+                    setSimilarityHigh(Number(event.target.value))
                     setDirty(true)
                   }}
                   type="number"
-                  value={similarHigh}
+                  value={similarityHigh}
                 />
               </label>
               <label className="text-[8px] font-bold">
                 Sedang mulai dari
                 <input
-                  className="mt-[5px] block w-full rounded-[7px] border border-line p-[9px]"
+                  className={thresholdInputClass}
+                  max={100}
+                  min={0}
                   onChange={(event) => {
-                    setSimilarMedium(Number(event.target.value))
+                    setSimilarityMedium(Number(event.target.value))
                     setDirty(true)
                   }}
                   type="number"
-                  value={similarMedium}
+                  value={similarityMedium}
                 />
               </label>
             </div>
-            {similarHigh <= similarMedium && (
+            {similarityInvalid ? (
               <div className="mt-[7px] text-[8px] font-bold text-danger">
-                Tinggi harus lebih besar dari Sedang.
+                Nilai harus 0–100 dan Tinggi lebih besar dari Sedang.
               </div>
-            )}
-            <p className="text-[7px] text-muted">Tinggi ≥ 90%, Sedang 80–89%.</p>
+            ) : null}
+            <p className="text-[7px] text-muted">
+              Tinggi ≥ {similarityHigh}%, Sedang {similarityMedium}–
+              {Math.max(similarityMedium, similarityHigh - 1)}%.
+            </p>
           </div>
           <div className="border-t border-line py-[15px]">
             <h3 className="font-heading text-[11px]">Teks ditempel</h3>
@@ -164,7 +420,9 @@ export function SystemSettingsPage() {
               <label className="text-[8px] font-bold">
                 Tinggi mulai dari
                 <input
-                  className="mt-[5px] block w-full rounded-[7px] border border-line p-[9px]"
+                  className={thresholdInputClass}
+                  max={100}
+                  min={0}
                   onChange={(event) => {
                     setPasteHigh(Number(event.target.value))
                     setDirty(true)
@@ -176,7 +434,9 @@ export function SystemSettingsPage() {
               <label className="text-[8px] font-bold">
                 Sedang mulai dari
                 <input
-                  className="mt-[5px] block w-full rounded-[7px] border border-line p-[9px]"
+                  className={thresholdInputClass}
+                  max={100}
+                  min={0}
                   onChange={(event) => {
                     setPasteMedium(Number(event.target.value))
                     setDirty(true)
@@ -186,12 +446,14 @@ export function SystemSettingsPage() {
                 />
               </label>
             </div>
-            {pasteHigh <= pasteMedium && (
+            {pasteInvalid ? (
               <div className="mt-[7px] text-[8px] font-bold text-danger">
-                Tinggi harus lebih besar dari Sedang.
+                Nilai harus 0–100 dan Tinggi lebih besar dari Sedang.
               </div>
-            )}
-            <p className="text-[7px] text-muted">Tinggi &gt; 70%, Sedang 30–70%.</p>
+            ) : null}
+            <p className="text-[7px] text-muted">
+              Tinggi &gt; {pasteMedium}%, Sedang {pasteMedium}–{Math.max(pasteMedium, pasteHigh - 1)}%.
+            </p>
           </div>
           <div className="flex items-center gap-[6px] border-t border-line bg-[#f6f8f7] p-[10px_15px] text-[8px] text-muted">
             Berlaku sebagai nilai awal untuk tugas baru.
@@ -199,61 +461,88 @@ export function SystemSettingsPage() {
         </ContentCard>
       </div>
 
-      <div className="mt-[15px] flex justify-end">
-        <Button
-          disabled={!dirty || invalidThreshold}
-          onClick={() => {
-            setToast(true)
-            setDirty(false)
-            window.setTimeout(() => setToast(false), 2200)
-          }}
+      {saveError ? (
+        <div
+          className="mt-[14px] rounded-lg bg-[#fbf0f1] p-[11px] text-[9px] text-[#8b4f5c]"
+          role="alert"
         >
-          Simpan perubahan
+          {saveError}
+        </div>
+      ) : null}
+
+      <div className="mt-[15px] flex items-center justify-between gap-3">
+        <p className="m-0 text-[8px] text-muted">
+          {initial.updated_at
+            ? `Terakhir diperbarui${initial.updated_by_name ? ` oleh ${initial.updated_by_name}` : ''} pada ${new Date(initial.updated_at).toLocaleString('id-ID')}.`
+            : 'Pengaturan belum pernah diperbarui.'}
+        </p>
+        <Button disabled={saving || !dirty || invalid} type="submit">
+          {saving ? 'Menyimpan...' : 'Simpan perubahan'}
         </Button>
       </div>
+    </form>
+  )
+}
 
-      {toast && (
-        <div className="fixed bottom-[22px] left-1/2 z-[100] flex w-max max-w-[calc(100%-28px)] -translate-x-1/2 items-center gap-[9px] rounded-[9px] bg-dark px-[17px] py-[13px] text-[10px] text-white shadow-panel">
-          <Icon name="check" size={17} /> Perubahan berhasil disimpan.
+export function SystemSettingsPage() {
+  const [notice, setNotice] = useState('')
+  const settings = useResource<SystemSettings>(endpoints.admin.settings)
+
+  useEffect(() => {
+    if (!notice) return
+    const timer = window.setTimeout(() => setNotice(''), 3500)
+    return () => window.clearTimeout(timer)
+  }, [notice])
+
+  return (
+    <Page>
+      <PageHeader
+        copy="Konfigurasi koneksi AI dan nilai awal tugas baru."
+        eyebrow="ADMINISTRASI"
+        title="Pengaturan Sistem"
+      />
+
+      {notice ? (
+        <div
+          className="mb-3 flex items-center gap-[6px] rounded-lg border border-[#c9e1d5] bg-brand-soft px-3 py-2 text-[9px] text-brand"
+          role="status"
+        >
+          <Icon name="check" size={15} /> {notice}
         </div>
-      )}
+      ) : null}
 
-      {replaceKey && (
-        <Modal variant="compact">
-          <header className="mb-[18px] flex items-start justify-between">
-            <h2 className="m-0 font-heading text-[18px]">Ganti API key</h2>
-            <button
-              className="border-0 bg-transparent"
-              onClick={() => setReplaceKey(false)}
-              type="button"
-            >
-              <Icon name="close" />
-            </button>
-          </header>
-          <label className="block text-[10px] font-bold">
-            API key baru
-            <input
-              className="mt-[6px] block w-full rounded-lg border border-line p-[10px]"
-              type="password"
-            />
-          </label>
-          <p className="text-[10px] leading-[1.5] text-muted">
-            Key disimpan terenkripsi dan tidak dapat dilihat lagi setelah disimpan.
-          </p>
-          <div className="mt-5 flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setReplaceKey(false)}>
-              Batal
+      {settings.status === 'loading' ? (
+        <LoadingState>Memuat pengaturan sistem...</LoadingState>
+      ) : settings.status === 'error' ? (
+        <ErrorState
+          action={
+            <Button onClick={settings.retry} variant="secondary">
+              Coba lagi
             </Button>
-            <Button
-              onClick={() => {
-                setReplaceKey(false)
-                setDirty(true)
-              }}
-            >
-              Simpan key
+          }
+          title="Pengaturan sistem gagal dimuat."
+        >
+          {settings.error}
+        </ErrorState>
+      ) : settings.status === 'ready' ? (
+        <SettingsForm
+          initial={settings.data}
+          onSaved={() => {
+            setNotice('Pengaturan tersimpan')
+            settings.retry()
+          }}
+        />
+      ) : (
+        <ErrorState
+          action={
+            <Button onClick={settings.retry} variant="secondary">
+              Coba lagi
             </Button>
-          </div>
-        </Modal>
+          }
+          title="Pengaturan sistem tidak ditemukan."
+        >
+          Data pengaturan tidak tersedia. Muat ulang halaman.
+        </ErrorState>
       )}
     </Page>
   )
