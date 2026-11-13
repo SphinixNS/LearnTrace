@@ -53,7 +53,7 @@ export const paths = {
     classDetail: (id: RecordId) => recordPath('/admin/kelas', id),
     subjects: '/admin/mapel',
     system: '/admin/pengaturan-sistem',
-    audit: '/admin/audit',
+    audit: '/admin/log-audit',
     profile: '/admin/profil',
   },
 } as const
