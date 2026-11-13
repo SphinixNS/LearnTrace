@@ -86,7 +86,9 @@ func TestAnalysisSummaryRepository_Integration(t *testing.T) {
 			t.Fatalf("ringkasan awal harus tidak ada, didapat %v", err)
 		}
 
-		now := time.Now().UTC().Truncate(time.Millisecond)
+		// Truncate(time.Second): kolom created_at bertipe DATETIME yang hanya
+		// menyimpan presisi detik; pembanding harus ikut presisi penyimpanan.
+		now := time.Now().UTC().Truncate(time.Second)
 		first := &model.AnalysisSummary{
 			AnswerID:  essayAnswer.ID,
 			Level:     "tinggi",

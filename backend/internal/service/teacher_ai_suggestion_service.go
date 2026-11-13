@@ -135,7 +135,7 @@ func (s *teacherAISuggestionService) SuggestGrades(userID, submissionID int64) (
 	}
 
 	payload := buildSuggestionPayload(detail, keys)
-	user := marshalSuggestionUser(detail, payload, keys)
+	user := marshalSuggestionUser(detail, payload)
 
 	// Soal short yang sudah dinilai otomatis tidak dikirim ke AI: sarannya
 	// langsung menyalin hasil auto-grade ("saran hanya mengutip").
@@ -324,8 +324,8 @@ func buildSuggestionPayload(detail *dto.TeacherSubmissionDetailResponse, keys ma
 
 // marshalSuggestionUser menyusun isi user prompt: data soal dan jawaban,
 // nilai yang sudah ada, serta indikator proses ringkas — tanpa nama siswa dan
-// tanpa isi log mentah.
-func marshalSuggestionUser(detail *dto.TeacherSubmissionDetailResponse, payload []suggestionPayloadAnswer, keys map[int64]string) string {
+// tanpa isi log mentah. Kunci jawaban sudah tertanam di butir payload.
+func marshalSuggestionUser(detail *dto.TeacherSubmissionDetailResponse, payload []suggestionPayloadAnswer) string {
 	body := map[string]interface{}{
 		"tugas": map[string]string{
 			"judul": detail.Assignment.Title,

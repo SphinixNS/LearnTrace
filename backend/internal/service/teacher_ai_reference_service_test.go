@@ -298,6 +298,32 @@ func TestListAssignmentReferencesDisabledInfo(t *testing.T) {
 	}
 }
 
+// TestListAssignmentReferencesEnabledButUnconfigured memastikan flag aktif
+// tetapi AI belum dikonfigurasi juga membalas referensi kosong + info
+// (task BE-24 no. 6: "false atau AI belum dikonfigurasi").
+func TestListAssignmentReferencesEnabledButUnconfigured(t *testing.T) {
+	referenceRepo := &mockReferenceRepository{questions: referenceQuestions()}
+	svc := newReferenceService(
+		referenceTeacherRepo(true, 21, true),
+		referenceRepo,
+		&fakeSettingsForSummary{cfg: aigateway.Config{BaseURL: "https://openrouter.ai/api/v1"}}, // tanpa key dan model
+		(&chatRecorder{response: "isi"}).chat,
+	)
+
+	result, err := svc.ListAssignmentReferences(2, 21, nil)
+	if err != nil {
+		t.Fatalf("ListAssignmentReferences gagal: %v", err)
+	}
+	if result.Info == nil || *result.Info != "Referensi AI tidak diaktifkan untuk tugas ini." {
+		t.Fatalf("info = %v, ingin pesan AI belum siap (task no. 6)", result.Info)
+	}
+	for _, item := range result.Items {
+		if len(item.References) != 0 {
+			t.Fatalf("referensi soal %d = %d, ingin 0", item.QuestionID, len(item.References))
+		}
+	}
+}
+
 // TestListAssignmentReferencesQuestionFilter memastikan filter question_id
 // bekerja dan soal asing ditolak.
 func TestListAssignmentReferencesQuestionFilter(t *testing.T) {

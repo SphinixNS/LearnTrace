@@ -167,7 +167,9 @@ func (s *teacherAIReferenceService) ListAssignmentReferences(userID, assignmentI
 	}
 
 	enabled := detail.Assignment.AIReferenceEnabled && s.aiConfigured()
-	info := infoMessage(detail.Assignment.AIReferenceEnabled)
+	// Info mengikuti enabled: keadaan "flag mati" dan "flag aktif tapi AI
+	// belum dikonfigurasi" sama-sama membalas info (task BE-24 no. 6).
+	info := infoMessage(enabled)
 
 	items := make([]dto.AIReferenceQuestionItem, 0, len(questions))
 	for _, question := range questions {
