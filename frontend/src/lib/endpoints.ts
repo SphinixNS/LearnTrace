@@ -24,6 +24,8 @@ export const endpoints = {
     classSubjects: '/admin/class-subjects',
     classSubject: (id: number | string) => `/admin/class-subjects/${id}`,
     dashboard: '/admin/dashboard',
+    settings: '/admin/settings',
+    settingsTestConnection: '/admin/settings/test-connection',
   },
   teacher: {
     dashboard: '/teacher/dashboard',

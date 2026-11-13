@@ -52,7 +52,7 @@ export const paths = {
     classDetailPattern: '/admin/kelas/:classId',
     classDetail: (id: RecordId) => recordPath('/admin/kelas', id),
     subjects: '/admin/mapel',
-    system: '/admin/sistem',
+    system: '/admin/pengaturan-sistem',
     audit: '/admin/audit',
     profile: '/admin/profil',
   },
