@@ -157,11 +157,33 @@ type TeacherService interface {
 
 	// BE-18: ekspor nilai CSV.
 	ExportAssignmentGrades(userID, assignmentID int64) ([]byte, error)
+
+	// BE-24: pasang hook pembuatan referensi AI yang dijalankan setelah tugas
+	// berhasil terbit. Implementasi uji boleh membiarkan hook nil.
+	SetAIReferenceGenerator(generator AIReferenceGenerator)
 }
 
 type teacherService struct {
 	repo repository.TeacherRepository
 	now  func() time.Time
+
+	// referenceGenerator adalah hook BE-24 yang dijalankan setelah tugas
+	// berhasil terbit; nil berarti fitur referensi AI tidak aktif.
+	referenceGenerator AIReferenceGenerator
+}
+
+// AIReferenceGenerator adalah kontrak pembuatan referensi jawaban AI yang
+// dipanggil alur terbit (BE-09) setelah PublishAssignment sukses (BE-24).
+// Terbit tidak boleh gagal gara-gara AI, sehingga pemanggil mengabaikan
+// kesalahan dari generator ini.
+type AIReferenceGenerator interface {
+	GenerateForAssignment(assignmentID int64) error
+}
+
+// SetAIReferenceGenerator memasang hook referensi AI tanpa mengubah tanda
+// tangan NewTeacherService.
+func (s *teacherService) SetAIReferenceGenerator(generator AIReferenceGenerator) {
+	s.referenceGenerator = generator
 }
 
 func NewTeacherService(repo repository.TeacherRepository) TeacherService {
@@ -768,6 +790,13 @@ func (s *teacherService) PublishAssignment(userID, assignmentID int64) (*dto.Ass
 	// Publish assignment
 	if err := s.repo.PublishAssignment(assignmentID, now); err != nil {
 		return nil, err
+	}
+
+	// BE-24: buat referensi jawaban AI untuk soal essay/code/query. Kegagalan
+	// apa pun dari sini (AI mati, waktu habis, simpan gagal) tidak pernah
+	// menggagalkan terbit — sesuai task: "Terbit tidak boleh gagal gara-gara AI".
+	if s.referenceGenerator != nil {
+		_ = s.referenceGenerator.GenerateForAssignment(assignmentID)
 	}
 
 	// Return updated detail

@@ -198,6 +198,10 @@ func (m *mockTeacherServiceForHandler) GetClassDetail(userID, classID int64) (*s
 	}, nil
 }
 
+// SetAIReferenceGenerator mengisi hook BE-24; mock tidak memakainya.
+func (m *mockTeacherServiceForHandler) SetAIReferenceGenerator(generator service.AIReferenceGenerator) {
+}
+
 // setupTeacherHandlerTest memasang handler dengan ID akun guru 11 di context.
 // Middleware auth/role tidak ikut dipasang; pengecekannya dites lewat Bruno.
 func setupTeacherHandlerTest(mock *mockTeacherServiceForHandler) *gin.Engine {

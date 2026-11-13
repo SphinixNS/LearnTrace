@@ -73,6 +73,9 @@ type mockTeacherRepository struct {
 	gradeGeneralFeedback  *string
 	autoGradeResult       *repository.AutoGradeSubmissionResult
 	autoGradeErr          error
+
+	// BE-25: kunci jawaban soal short yang bisa disiapkan test.
+	shortAnswerKeys map[int64]string
 }
 
 func (m *mockTeacherRepository) FindTeacherByUserID(userID int64) (*model.Teacher, error) {
@@ -127,6 +130,15 @@ func (m *mockTeacherRepository) FindAssignmentPasteThresholds(assignmentID int64
 
 func (m *mockTeacherRepository) CheckAssignmentOwnership(assignmentID, teacherID int64) (bool, error) {
 	return m.ownerResult, m.ownerErr
+}
+
+// ListShortAnswerKeys mengembalikan kunci jawaban soal short untuk BE-25;
+// mock default tidak punya kunci.
+func (m *mockTeacherRepository) ListShortAnswerKeys(submissionID int64) (map[int64]string, error) {
+	if m.shortAnswerKeys == nil {
+		return map[int64]string{}, nil
+	}
+	return m.shortAnswerKeys, nil
 }
 
 func (m *mockTeacherRepository) FindClassSubjectIDForTeacher(classID, teacherID int64) (int64, error) {

@@ -1,0 +1,60 @@
+info:
+  name: 1. Lihat Daftar Referensi
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1/ai-references"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membaca referensi AI seluruh soal (essay/code/query) satu tugas.
+
+  **Token:** `{{guruToken}}`. Ganti ID `1` pada URL dengan ID tugas milik guru
+  yang login.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Daftar referensi AI berhasil diambil",
+    "data": {
+      "items": [
+        {
+          "question_id": 101,
+          "prompt": "Jelaskan proses fotosintesis.",
+          "type": "essay",
+          "references": [
+            { "provider": "openrouter", "model": "model-a", "status": "success", "error_message": null, "content": "Fotosintesis adalah proses ..." },
+            { "provider": "openrouter", "model": "model-b", "status": "failed", "error_message": "waktu habis", "content": null }
+          ],
+          "generated_at": "2026-11-13T08:30:00.123456Z"
+        }
+      ]
+    }
+  }
+  ```
+
+  - Tiap soal selalu punya satu baris per model; `status` berisi `success`
+    atau `failed`. `content` hanya terisi saat `success`.
+  - `generated_at` adalah waktu referensi terakhir dibuat untuk soal itu.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID tugas tidak valid |
+  | 403 | `FORBIDDEN` | Tugas bukan milik guru ini |
+  | 404 | `ASSIGNMENT_NOT_FOUND` | Tugas tidak ada |

@@ -1,0 +1,35 @@
+info:
+  name: 3. Ditolak - Bukan Guru
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/submissions/1/ai-suggestion"
+  headers:
+    - name: Authorization
+      value: Bearer {{siswaToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuktikan route saran nilai hanya untuk guru. Token siswa
+  (atau admin) dibalas `403 FORBIDDEN` sebelum menyentuh service.
+
+  **Token:** `{{siswaToken}}` dari `0. Mulai di Sini / 3. Login Siswa`.
+
+  **Hasil yang diharapkan — 403 Forbidden:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Akses ditolak",
+    "code": "FORBIDDEN"
+  }
+  ```

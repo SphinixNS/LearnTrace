@@ -186,6 +186,10 @@ type TeacherRepository interface {
 	GradeSubmission(teacherID, submissionID int64, answers []GradeAnswerInput, generalFeedback *string, now time.Time) (*GradeSubmissionResult, error)
 	AutoGradeSubmission(teacherID, submissionID int64, now time.Time) (*AutoGradeSubmissionResult, error)
 
+	// BE-25: kunci jawaban soal short satu pengerjaan, untuk payload saran AI.
+	// Map hasil bisa kosong — berarti pengerjaan tidak punya soal short.
+	ListShortAnswerKeys(submissionID int64) (map[int64]string, error)
+
 	// BE-18: ekspor nilai CSV.
 	ListAssignmentExportRows(assignmentID int64) ([]ExportSubmissionRow, error)
 }

@@ -1,0 +1,38 @@
+info:
+  name: 2. Lihat Referensi Satu Soal
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1/ai-references?question_id=102"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membaca referensi AI satu soal saja lewat parameter query
+  `question_id`.
+
+  **Token:** `{{guruToken}}`.
+
+  **Hasil yang diharapkan — 200 OK:** bentuk respons sama dengan request 1,
+  tetapi `items[]` hanya berisi soal yang diminta. Soal `short` tidak pernah
+  punya referensi, jadi memintanya membalas `404 QUESTION_NOT_FOUND`.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID tugas atau `question_id` tidak valid |
+  | 403 | `FORBIDDEN` | Tugas bukan milik guru ini |
+  | 404 | `ASSIGNMENT_NOT_FOUND` | Tugas tidak ada |
+  | 404 | `QUESTION_NOT_FOUND` | Soal tidak ada dalam tugas ini (termasuk soal `short`) |

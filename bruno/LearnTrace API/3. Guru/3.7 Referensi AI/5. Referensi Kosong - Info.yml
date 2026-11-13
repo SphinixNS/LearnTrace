@@ -1,0 +1,55 @@
+info:
+  name: 5. Referensi Kosong - Info
+  type: http
+  seq: 5
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1/ai-references"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menunjukkan perilaku saat referensi AI tidak diaktifkan untuk
+  tugas (`ai_reference_enabled = false`) atau AI belum dikonfigurasi di
+  Pengaturan Sistem. Ini **bukan error** — respons tetap sukses dengan daftar
+  per soal yang `references`-nya kosong, plus keterangan `info`.
+
+  **Token:** `{{guruToken}}`. Gunakan tugas yang referensinya tidak diaktifkan
+  atau belum pernah terbit dengan AI aktif.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Daftar referensi AI berhasil diambil",
+    "data": {
+      "items": [
+        {
+          "question_id": 101,
+          "prompt": "Jelaskan proses fotosintesis.",
+          "type": "essay",
+          "references": [],
+          "generated_at": null
+        }
+      ],
+      "info": "Referensi AI tidak diaktifkan untuk tugas ini."
+    }
+  }
+  ```
+
+  **Catatan:**
+
+  - Task BE-24 no. 6: kondisi "tidak diaktifkan" dan "AI belum dikonfigurasi"
+    memakai pesan `info` yang sama.
+  - Saat aktif dan ada data, field `info` tidak muncul di respons.

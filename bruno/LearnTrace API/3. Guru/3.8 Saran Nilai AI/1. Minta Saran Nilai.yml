@@ -1,0 +1,80 @@
+info:
+  name: 1. Minta Saran Nilai
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/submissions/1/ai-suggestion"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** meminta saran nilai dan feedback AI untuk satu pengerjaan yang
+  sudah dikumpulkan. Isi permintaan kosong — semua disusun backend dari data
+  Tinjau.
+
+  **Token:** `{{guruToken}}`. Ganti ID `1` pada URL dengan ID pengerjaan
+  berstatus `submitted` atau `graded` milik tugas guru yang login.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Saran nilai AI berhasil dibuat",
+    "data": {
+      "suggestions": [
+        {
+          "answer_id": 501,
+          "question_id": 101,
+          "question_prompt": "Jelaskan proses fotosintesis.",
+          "type": "essay",
+          "weight": 10,
+          "suggested_score": 8,
+          "suggested_feedback": "Penjelasan tahapan fotosintesis sudah tepat dan berurutan."
+        },
+        {
+          "answer_id": 502,
+          "question_id": 102,
+          "question_prompt": "Ibukota Indonesia?",
+          "type": "short",
+          "weight": 5,
+          "suggested_score": 5,
+          "suggested_feedback": "Mengikuti hasil penilaian otomatis."
+        }
+      ],
+      "general_feedback_suggestion": "Pengerjaan baik secara keseluruhan; perbanyak latihan menulis kode tanpa menyalin.",
+      "model_used": "model-a",
+      "created_at": "2026-11-13T09:00:00.123456Z"
+    }
+  }
+  ```
+
+  - Semua `suggested_score` dijamin dalam rentang 0..bobot soal.
+  - `suggested_feedback` boleh null bila AI tidak menyarankan teks.
+  - Ini usulan saja: menyimpan nilai tetap lewat `PUT
+    /api/v1/teacher/submissions/:id/grade` (BE-17).
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID pengerjaan tidak valid |
+  | 400 | `AI_NOT_CONFIGURED` | Base URL / API key / model belum lengkap di Pengaturan Sistem |
+  | 403 | `FORBIDDEN` | Pengerjaan bukan milik tugas guru ini |
+  | 404 | `SUBMISSION_NOT_FOUND` | Pengerjaan tidak ada |
+  | 409 | `SUBMISSION_NOT_SUBMITTED` | Pengerjaan belum dikumpulkan |
+  | 502 | `AI_AUTH_FAILED` | API key ditolak penyedia |
+  | 502 | `AI_TIMEOUT` | Penyedia terlalu lambat |
+  | 502 | `AI_UNAVAILABLE` | Penyedia tidak bisa dihubungi |
+  | 502 | `AI_RESPONSE_INVALID` | Keluaran tidak bisa dibaca, sudah diulang sekali |
