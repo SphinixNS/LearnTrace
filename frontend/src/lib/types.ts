@@ -483,6 +483,29 @@ export type SystemSettingsTestResult = {
 }
 
 // ---------------------------------------------------------------------------
+// Log Audit
+// ---------------------------------------------------------------------------
+
+export type AuditLogItem = {
+  id: number
+  at: ApiDate
+  actor_user_id: number | null
+  actor_email: string
+  actor_role: string | null
+  action: string
+  target_type: string | null
+  target_id: number | null
+  detail: unknown
+}
+
+export type AuditLogListResponse = {
+  items: AuditLogItem[]
+  total: number
+  page: number
+  limit: number
+}
+
+// ---------------------------------------------------------------------------
 // Aktivitas dan metrik
 // ---------------------------------------------------------------------------
 

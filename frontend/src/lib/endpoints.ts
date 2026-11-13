@@ -26,6 +26,7 @@ export const endpoints = {
     dashboard: '/admin/dashboard',
     settings: '/admin/settings',
     settingsTestConnection: '/admin/settings/test-connection',
+    auditLogs: '/admin/audit-logs',
   },
   teacher: {
     dashboard: '/teacher/dashboard',
