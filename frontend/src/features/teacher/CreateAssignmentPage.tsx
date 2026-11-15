@@ -28,7 +28,7 @@ type BuilderQuestion = {
   id: number
   kind: QuestionKind
   prompt: string
-  weight: number
+  weight: string
   language: string
   key: string
   alternatives: string
@@ -72,7 +72,7 @@ function blankQuestion(): BuilderQuestion {
     id: 1,
     kind: 'Essay',
     prompt: '',
-    weight: 100,
+    weight: '100',
     language: '',
     key: '',
     alternatives: '',
@@ -94,7 +94,7 @@ function editorQuestions(
             ? 'Jawaban Singkat'
             : 'Essay',
     prompt: question.prompt,
-    weight: question.weight,
+    weight: String(question.weight),
     language: question.language ?? '',
     key: question.answer_key ?? '',
     alternatives: (question.alt_keywords ?? []).join('; '),
@@ -284,7 +284,7 @@ function AssignmentEditor({
         id: Date.now() + current.length,
         kind: 'Essay',
         prompt: '',
-        weight: 10,
+        weight: '10',
         language: '',
         key: '',
         alternatives: '',
@@ -320,7 +320,8 @@ function AssignmentEditor({
     items.forEach((question) => {
       const questionErrors: string[] = []
       if (!question.prompt.trim()) questionErrors.push('Pertanyaan wajib diisi.')
-      if (!Number.isFinite(question.weight) || question.weight <= 0) {
+      const weight = Number(question.weight)
+      if (!question.weight.trim() || !Number.isFinite(weight) || weight <= 0) {
         questionErrors.push('Bobot harus lebih besar dari 0.')
       }
       if (
@@ -383,7 +384,7 @@ function AssignmentEditor({
           question.kind === 'Kode' || question.kind === 'Query'
             ? question.language.trim()
             : null,
-        weight: question.weight,
+        weight: Number(question.weight),
         answer_key:
           question.kind === 'Jawaban Singkat'
             ? question.key.trim()
@@ -678,7 +679,7 @@ function AssignmentEditor({
                       min="0"
                       onChange={(event) =>
                         updateQuestion(question.id, {
-                          weight: Number(event.target.value),
+                          weight: event.target.value,
                         })
                       }
                       type="number"

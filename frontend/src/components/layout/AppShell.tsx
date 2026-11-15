@@ -81,7 +81,7 @@ export function AppShell() {
           ))}
         </nav>
 
-        {role !== 'admin' && (
+        {role !== 'admin' ? (
           <div className="mt-auto flex items-start gap-[10px] rounded-[9px] bg-[#f1f6f3] p-[13px] text-brand">
             <Icon name="eye" size={18} />
             <div>
@@ -92,7 +92,7 @@ export function AppShell() {
               </p>
             </div>
           </div>
-        )}
+        ) : <div className="mt-auto" />}
 
         <div className="mt-[15px] flex items-center gap-[9px] border-t border-line px-[3px] pt-[15px]">
           <Avatar>{identityInitials}</Avatar>
