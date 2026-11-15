@@ -325,6 +325,8 @@ Jangan memotong aturan netral/prompt: itu yang menjaga nama baik aplikasi saat d
 - AI mati → pesan jelas.
 - `npm run build` dan `npm run lint` lulus.
 
+**Catatan implementasi FE-24:** Pintaasan hanya muncul untuk soal `essay`/`code`/`query` pada tugas `published`/`closed`. Shortcut membuka modal; permintaan baru dikirim setelah guru menekan tombol konfirmasi di samping keterangan privasi. Modal memakai respons endpoint nyata, menampilkan hasil hanya jika server mengonfirmasi `anonymized: true`, dan tidak merender nama siswa. Kode `TOO_FEW_ANSWERS` serta kegagalan AI punya pesan dan aksi coba lagi.
+
 ---
 
 ## 6. Pembagian per orang

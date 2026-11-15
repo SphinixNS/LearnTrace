@@ -45,6 +45,8 @@ export const endpoints = {
       `/teacher/assignments/${id}/similarities`,
     assignmentAIReferences: (id: number | string) =>
       `/teacher/assignments/${id}/ai-references`,
+    assignmentMisconceptionSummary: (assignmentId: number | string, questionId: number | string) =>
+      `/teacher/assignments/${assignmentId}/questions/${questionId}/misconception-summary`,
     assignmentExportCsv: (id: number | string) => `/teacher/assignments/${id}/export.csv`,
     submission: (id: number | string) => `/teacher/submissions/${id}`,
     answerSummary: (id: number | string) => `/teacher/answers/${id}/summary`,
