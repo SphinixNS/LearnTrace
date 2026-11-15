@@ -8,13 +8,14 @@ import { Icon } from '../../components/app/Icon'
 import { BackLink } from '../../components/app/links'
 import { Modal } from '../../components/app/Modal'
 import { ContentCard, Page, PageHeader } from '../../components/app/Page'
-import { EmptyState, ResourceState } from '../../components/app/states'
+import { EmptyState, ErrorState, LoadingState, ResourceState } from '../../components/app/states'
 import { ApiError, api, errorMessage } from '../../lib/api'
 import { endpoints } from '../../lib/endpoints'
 import type {
   AIReferenceListResponse,
   AssignmentStatus,
   TeacherAssignmentDetail,
+  TeacherMisconceptionSummary,
 } from '../../lib/types'
 import { useResource } from '../../lib/useResource'
 
@@ -50,6 +51,91 @@ function actionErrorMessage(error: unknown) {
     }
   }
   return errorMessage(error)
+}
+
+function misconceptionErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.code === 'TOO_FEW_ANSWERS') return 'Jawaban terkumpul masih < 5. Ringkasan memerlukan sedikitnya 5 jawaban.'
+    if (error.code === 'TYPE_NOT_SUPPORTED') return 'Ringkasan miskonsepsi tidak tersedia untuk tipe soal ini.'
+    if (error.code === 'AI_NOT_CONFIGURED') return 'AI belum dikonfigurasi. Hubungi Admin di Pengaturan Sistem.'
+    if (error.code === 'AI_TIMEOUT') return 'AI tidak menjawab, coba lagi.'
+    if (error.code === 'FORBIDDEN') return 'Anda tidak memiliki akses ke tugas ini.'
+    if (error.code.startsWith('AI_')) return 'Ringkasan AI tidak tersedia saat ini. Coba lagi atau hubungi Admin di Pengaturan Sistem.'
+  }
+  return errorMessage(error)
+}
+
+function hasDisallowedAIWording(summary: TeacherMisconceptionSummary) {
+  return /\b(curang|plagiat|menipu|terbukti)\b/i.test([
+    summary.summary,
+    summary.suggestion,
+    ...summary.patterns.map((pattern) => pattern.pattern),
+  ].join(' '))
+}
+
+function MisconceptionSummaryModal({
+  assignmentId,
+  question,
+  onClose,
+}: {
+  assignmentId: number
+  question: TeacherAssignmentDetail['questions'][number]
+  onClose: () => void
+}) {
+  const [result, setResult] = useState<TeacherMisconceptionSummary | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const requestSummary = async () => {
+    setLoading(true)
+    setError('')
+    setResult(null)
+    try {
+      const response = await api.post<TeacherMisconceptionSummary>(
+        endpoints.teacher.assignmentMisconceptionSummary(assignmentId, question.id),
+      )
+      const safeResponse = {
+        ...response,
+        patterns: Array.isArray(response.patterns) ? response.patterns : [],
+      }
+      if (!safeResponse.anonymized) {
+        setError('Status anonimisasi tidak terkonfirmasi. Ringkasan tidak ditampilkan.')
+        return
+      }
+      if (hasDisallowedAIWording(safeResponse)) {
+        setError('Ringkasan tidak mengikuti pedoman bahasa netral. Coba lagi.')
+        return
+      }
+      setResult(safeResponse)
+    } catch (requestError) {
+      setError(misconceptionErrorMessage(requestError))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <Modal onClose={loading ? undefined : onClose} variant="wide">
+      <div className="mb-3 flex items-start justify-between gap-4">
+        <div><span className="mb-1 block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">RINGKASAN MISKONSEPSI</span><h2 className="m-0 font-heading text-[18px]">Soal {question.order_no} · {questionType(question.type)}</h2><p className="mb-0 mt-2 text-[10px] leading-[1.6] text-muted">{question.prompt}</p></div>
+        {!loading ? <Button onClick={onClose} variant="ghost">Tutup</Button> : null}
+      </div>
+      <div className="mb-3 rounded-lg border border-[#eae2cd] bg-[#f6f3ea] p-3 text-[9px] leading-[1.6] text-[#756849]">
+        <p className="m-0">Teks jawaban akan dikirim ke penyedia AI. Bukan bukti pelanggaran. Keputusan ada pada guru.</p>
+        <p className="mb-0 mt-1">Jawaban dikirim dalam bentuk anonim. AI membaca teks jawaban. Bukan vonis atas siswa mana pun.</p>
+      </div>
+      {!result && !loading && !error ? <div className="flex flex-wrap items-center justify-between gap-3"><p className="m-0 text-[9px] text-muted">Permintaan hanya dikirim setelah Anda menekan tombol ini. Tidak ada nama siswa yang ditampilkan.</p><Button onClick={() => void requestSummary()}>Buat ringkasan</Button></div> : null}
+      {loading ? <LoadingState>Meminta ringkasan anonim dari server...</LoadingState> : null}
+      {error ? <ErrorState action={<Button disabled={loading} onClick={() => void requestSummary()} variant="secondary">Coba lagi</Button>} title="Ringkasan tidak tersedia.">{error}</ErrorState> : null}
+      {result ? <div className="space-y-4 border-t border-line pt-4">
+        <div className="flex flex-wrap items-center gap-2"><Badge tone="green">Jawaban anonim</Badge><Badge tone="neutral">{result.answers_count} jawaban dibaca</Badge>{result.model_used ? <Badge tone="blue">Model: {result.model_used}</Badge> : null}</div>
+        {!result.summary && result.patterns.length === 0 && !result.suggestion ? <EmptyState description="Server belum menemukan ringkasan atau pola untuk ditampilkan." title="Ringkasan kosong" /> : null}
+        {result.summary ? <section><h3 className="mb-1 mt-0 text-[11px]">Ringkasan</h3><p className="m-0 whitespace-pre-wrap text-[10px] leading-[1.7]">{result.summary}</p></section> : null}
+        <section><h3 className="mb-2 mt-0 text-[11px]">Pola yang berulang</h3>{result.patterns.length ? <ul className="m-0 list-disc space-y-2 pl-5 text-[10px] leading-[1.6]">{result.patterns.map((pattern, index) => <li key={`${index}-${pattern.pattern}`}>{pattern.pattern}{pattern.rough_share != null ? <span className="ml-2 text-[9px] text-muted">(sekitar {Math.round(pattern.rough_share * 100)}% jawaban)</span> : null}</li>)}</ul> : <p className="m-0 text-[9px] text-muted">Belum ada pola berulang yang ditampilkan.</p>}</section>
+        {result.suggestion ? <section className="rounded-lg bg-[#f4f8f5] p-3"><h3 className="mb-1 mt-0 text-[11px]">Saran pembahasan</h3><p className="m-0 whitespace-pre-wrap text-[10px] leading-[1.7]">{result.suggestion}</p></section> : null}
+      </div> : null}
+    </Modal>
+  )
 }
 
 function ConfirmAction({
@@ -160,6 +246,7 @@ export function TeacherAssignmentDetailPage() {
   const [action, setAction] = useState<TaskAction | null>(null)
   const [statusOverride, setStatusOverride] = useState<{ id: number; status: AssignmentStatus } | null>(null)
   const [notice, setNotice] = useState('')
+  const [misconceptionQuestion, setMisconceptionQuestion] = useState<TeacherAssignmentDetail['questions'][number] | null>(null)
   const resource = useResource<TeacherAssignmentDetail>(id ? endpoints.teacher.assignment(id) : null)
 
   if (resource.status !== 'ready') return <ResourceState emptyTitle="Detail tugas kosong" resource={resource} />
@@ -207,7 +294,7 @@ export function TeacherAssignmentDetailPage() {
           <ContentCard>
             <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">DAFTAR SOAL {status === 'draft' ? '' : '· TERKUNCI'}</span>
             <h2 className="mb-3 mt-1 font-heading text-[18px]">{assignment.questions.length} soal · Total {assignment.questions.reduce((total, question) => total + question.weight, 0)} poin</h2>
-            {assignment.questions.length ? <div>{assignment.questions.map((question) => <article className="flex items-start gap-[14px] border-t border-line py-4 last:pb-0" key={question.id}><span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] bg-[#f0f4f2] font-heading text-[11px] font-extrabold">{question.order_no}</span><div className="flex-1"><div className="flex items-center justify-between gap-[10px] text-[11px] text-muted"><Badge tone="blue">{questionType(question.type)}</Badge><b>{question.weight} poin</b></div><p className="mb-0 mt-2 text-[11px] leading-[1.55]">{question.prompt}</p></div></article>)}</div> : <EmptyState description="Belum ada soal yang ditambahkan ke tugas ini." title="Daftar soal kosong" />}
+            {assignment.questions.length ? <div>{assignment.questions.map((question) => <article className="flex items-start gap-[14px] border-t border-line py-4 last:pb-0" key={question.id}><span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[7px] bg-[#f0f4f2] font-heading text-[11px] font-extrabold">{question.order_no}</span><div className="flex-1"><div className="flex items-center justify-between gap-[10px] text-[11px] text-muted"><Badge tone="blue">{questionType(question.type)}</Badge><b>{question.weight} poin</b></div><p className="mb-0 mt-2 text-[11px] leading-[1.55]">{question.prompt}</p>{(status === 'published' || status === 'closed') && question.type !== 'short' ? <Button className="mt-2 min-h-[32px] px-3 text-[9px]" onClick={() => setMisconceptionQuestion(question)} variant="secondary">Ringkasan miskonsepsi</Button> : null}</div></article>)}</div> : <EmptyState description="Belum ada soal yang ditambahkan ke tugas ini." title="Daftar soal kosong" />}
           </ContentCard>
         </main>
         <aside className="flex h-max flex-col gap-2 rounded-[11px] border border-line bg-surface p-[23px]">
@@ -224,6 +311,7 @@ export function TeacherAssignmentDetailPage() {
         </aside>
       </div>
       {action ? <ConfirmAction action={action} onClose={() => setAction(null)} onDone={finishAction} task={assignment} /> : null}
+      {misconceptionQuestion ? <MisconceptionSummaryModal assignmentId={assignment.id} onClose={() => setMisconceptionQuestion(null)} question={misconceptionQuestion} /> : null}
     </Page>
   )
 }

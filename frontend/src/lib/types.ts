@@ -792,3 +792,14 @@ export type TeacherAIExplanationResponse = {
   model_used: string
   created_at: ApiDate
 }
+
+export type TeacherMisconceptionSummary = {
+  question_id: number
+  answers_count: number
+  summary: string
+  patterns: Array<{ pattern: string; rough_share?: number | null }>
+  suggestion: string
+  anonymized: boolean
+  model_used: string
+  created_at: ApiDate
+}
