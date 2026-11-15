@@ -1,0 +1,36 @@
+info:
+  name: 3. Ditolak - Isi Kosong
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/answers/1/ai-explanation"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuktikan jawaban kosong atau terlalu pendek tidak dikirim ke
+  AI. AI tidak boleh mereka-reka isi kode yang tidak ada.
+
+  **Token:** `{{guruToken}}`. Gunakan ID jawaban `code`/`query` yang isinya
+  kosong atau kurang dari 5 karakter.
+
+  **Hasil yang diharapkan - 400 Bad Request:**
+
+  ```json
+  {
+    "success": false,
+    "message": "jawaban kosong atau terlalu pendek untuk dijelaskan",
+    "code": "CONTENT_EMPTY"
+  }
+  ```

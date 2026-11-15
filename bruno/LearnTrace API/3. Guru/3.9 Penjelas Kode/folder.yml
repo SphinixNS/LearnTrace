@@ -1,0 +1,39 @@
+info:
+  name: 3.9 Penjelas Kode
+  type: folder
+  seq: 9
+
+request:
+  auth: inherit
+
+docs: |-
+  # 3.9 Penjelas Kode (BE-26)
+
+  Endpoint untuk guru meminta penjelasan kode/kueri jawaban siswa di halaman
+  Tinjau. Penjelasan membantu guru menilai tanpa menjalankan kode.
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | POST | `/api/v1/teacher/answers/:answerId/ai-explanation` | minta penjelasan satu jawaban kode/kueri |
+
+  ## Cara kerja
+
+  1. Hanya jawaban bertipe `code` dan `query` yang dilayani. Tipe lain
+     ditolak `TYPE_NOT_SUPPORTED`.
+  2. Payload ke AI berisi prompt soal, tipe, `language`, dan teks kode
+     jawaban. Jawaban kosong atau terlalu pendek ditolak `CONTENT_EMPTY`.
+  3. Bila referensi AI soal itu (BE-24) tersedia, isinya dilampirkan sebagai
+     pembanding - bukan kebenaran mutlak.
+  4. Prompt mewajibkan bahasa Indonesia lugas, tidak menuduh, dan nomor baris
+     hanya disebut bila AI yakin.
+  5. **Kode tidak pernah dijalankan.** Tidak ada `exec`, tidak ada sandbox;
+     AI hanya membaca teks.
+  6. **Tidak disimpan database.** Menekan tombol lagi memanggil AI lagi.
+
+  ## Catatan
+
+  - Token memakai `{{guruToken}}` dari `0. Mulai di Sini / 4. Login Guru`.
+  - `answerId` didapat dari data Tinjau (`3.4 Monitoring / 2. Detail
+    Pengerjaan`) pada butir jawaban.
+  - Timeout gateway 60 detik. Kegagalan AI dijawab 502 dengan kode `AI_*`
+    (bukan 500) supaya frontend bisa menampilkan pesan yang tepat.

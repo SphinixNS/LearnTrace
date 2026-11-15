@@ -1,0 +1,36 @@
+info:
+  name: 2. Ditolak - Tipe Tidak Didukung
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/answers/1/ai-explanation"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuktikan penjelas kode hanya untuk jawaban bertipe `code` dan
+  `query`. Jawaban `essay` atau `short` ditolak sebelum AI dipanggil.
+
+  **Token:** `{{guruToken}}`. Gunakan ID jawaban esai/short dari detail
+  pengerjaan.
+
+  **Hasil yang diharapkan - 400 Bad Request:**
+
+  ```json
+  {
+    "success": false,
+    "message": "penjelasan kode hanya tersedia untuk jawaban tipe code dan query",
+    "code": "TYPE_NOT_SUPPORTED"
+  }
+  ```
