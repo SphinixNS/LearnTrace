@@ -777,3 +777,18 @@ export type TeacherAISuggestionResponse = {
   model_used: string
   created_at: ApiDate
 }
+
+export type TeacherAIExplanationIssue = {
+  description: string
+  line?: number
+}
+
+export type TeacherAIExplanationResponse = {
+  answer_id: number
+  question_id: number
+  explanation: string
+  issues: TeacherAIExplanationIssue[]
+  summary: string
+  model_used: string
+  created_at: ApiDate
+}
