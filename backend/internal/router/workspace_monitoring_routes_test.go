@@ -24,7 +24,7 @@ func TestWorkspaceAndMonitoringRoutesRoleGuards(t *testing.T) {
 	teacherHandler := handler.NewTeacherHandler(service.NewTeacherService(nil))
 	r := newWithHandlersAndClass(
 		&config.Config{JWTSecret: secret},
-		nil, nil, nil, nil, nil, nil, nil, nil, teacherHandler, nil, nil, nil, nil, nil, studentHandler,
+		nil, nil, nil, nil, nil, nil, nil, nil, teacherHandler, nil, nil, nil, nil, nil, nil, studentHandler,
 	)
 
 	studentToken, err := jwt.GenerateToken(3, "student@example.test", "student", "session", secret, time.Hour)

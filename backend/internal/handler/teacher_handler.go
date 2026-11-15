@@ -348,6 +348,14 @@ func writeTeacherError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrExplanationContentEmpty):
 		response.Error(c, http.StatusBadRequest, err.Error(), "CONTENT_EMPTY")
 
+	// BE-27 errors
+	case errors.Is(err, service.ErrMisconceptionQuestionNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "QUESTION_NOT_FOUND")
+	case errors.Is(err, service.ErrMisconceptionTypeNotSupported):
+		response.Error(c, http.StatusBadRequest, err.Error(), "TYPE_NOT_SUPPORTED")
+	case errors.Is(err, service.ErrMisconceptionTooFewAnswers):
+		response.Error(c, http.StatusConflict, err.Error(), "TOO_FEW_ANSWERS")
+
 	// BE-25 errors: AI_NOT_CONFIGURED 400 (pengaturan belum lengkap),
 	// sisanya kegagalan upstream AI → 502 Bad Gateway.
 	case errors.Is(err, service.ErrAINotConfigured):
