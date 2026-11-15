@@ -295,6 +295,8 @@ Jangan memotong aturan netral/prompt: itu yang menjaga nama baik aplikasi saat d
 - AI mati → pesan jelas.
 - `npm run build` dan `npm run lint` lulus.
 
+**Catatan implementasi FE-23:** Untuk tipe `code`/`query`, kartu penjelas hanya meminta data melalui `POST /teacher/answers/:answerId/ai-explanation` setelah klik. Kartu menampilkan CodeMirror read-only di samping summary, explanation, daftar isu, dan model dari server. Jawaban di bawah ambang isi ditolak di frontend tanpa request; hasil tidak menyentuh nilai atau indikator.
+
 ---
 
 ### FE-24 — Kartu "Ringkasan miskonsepsi" di Detail Tugas Guru

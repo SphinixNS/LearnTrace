@@ -48,6 +48,7 @@ export const endpoints = {
     assignmentExportCsv: (id: number | string) => `/teacher/assignments/${id}/export.csv`,
     submission: (id: number | string) => `/teacher/submissions/${id}`,
     answerSummary: (id: number | string) => `/teacher/answers/${id}/summary`,
+    answerAIExplanation: (id: number | string) => `/teacher/answers/${id}/ai-explanation`,
     submissionReplay: (id: number | string) => `/teacher/submissions/${id}/replay`,
     submissionTimeline: (id: number | string) => `/teacher/submissions/${id}/timeline`,
     submissionGrade: (id: number | string) => `/teacher/submissions/${id}/grade`,

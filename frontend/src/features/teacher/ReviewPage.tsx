@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { parseRecordId, paths } from '../../app/paths'
 import type { IndicatorLevel } from '../../app/types'
@@ -18,6 +18,7 @@ import type {
   Paginated,
   TeacherAnswerSummary,
   TeacherAISuggestionResponse,
+  TeacherAIExplanationResponse,
   TeacherReviewAnswer,
   TeacherSimilarityItem,
   TeacherSubmissionDetail,
@@ -44,6 +45,11 @@ type ReplayChar = { value: string; pasted: boolean }
 
 const REPLAY_PAGE_SIZE = 5000
 const NAVIGATION_PAGE_SIZE = 100
+const CodeAnswerEditor = lazy(() =>
+  import('../../components/app/CodeAnswerEditor').then((module) => ({
+    default: module.CodeAnswerEditor,
+  })),
+)
 
 function questionType(type: TeacherSubmissionDetail['answers'][number]['type']) {
   if (type === 'code') return 'Kode'
@@ -174,6 +180,26 @@ function aiSuggestionErrorMessage(error: unknown) {
     if (error.code.startsWith('AI_')) return 'Saran AI gagal dibuat. Coba lagi atau hubungi Admin di Pengaturan Sistem.'
   }
   return errorMessage(error)
+}
+
+function aiExplanationErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.code === 'AI_NOT_CONFIGURED') return 'AI belum dikonfigurasi. Hubungi Admin di Pengaturan Sistem.'
+    if (error.code === 'AI_TIMEOUT') return 'AI tidak menjawab, coba lagi.'
+    if (error.code === 'CONTENT_EMPTY') return 'Isi jawaban masih kosong.'
+    if (error.code === 'FORBIDDEN') return 'Anda tidak memiliki akses untuk menjelaskan jawaban ini.'
+    if (error.code.startsWith('AI_')) return 'Penjelasan AI tidak tersedia saat ini. Coba lagi atau hubungi Admin di Pengaturan Sistem.'
+  }
+  return errorMessage(error)
+}
+
+function hasDisallowedAIWording(response: TeacherAIExplanationResponse) {
+  const generatedText = [
+    response.summary,
+    response.explanation,
+    ...response.issues.map((issue) => issue.description),
+  ].join(' ')
+  return /\b(curang|plagiat|menipu|terbukti)\b/i.test(generatedText)
 }
 
 function useSubmissionNavigation(assignmentId: number, submissionId: number) {
@@ -526,6 +552,7 @@ function ReviewEditor({
             <div className="whitespace-pre-wrap rounded-lg bg-[#f7f9f8] p-4 text-[11px] leading-[1.7]">{canHighlight ? <MarkedText marks={marks} empty={answer.content || 'Tidak ada jawaban.'} /> : answer.content || 'Tidak ada jawaban.'}</div>
             {canHighlight ? <small className="mt-1 block text-[8px] text-muted">Sorotan kuning menandai teks yang ditempel/dijatuhkan berdasarkan event.</small> : null}
             {answer.feedback ? <p className="mb-0 mt-3 text-[10px] text-muted">Feedback tersimpan: {answer.feedback}</p> : null}
+            {answer.type === 'code' || answer.type === 'query' ? <AIExplanationPanel answer={answer} /> : null}
             <ProcessSummaryCard
               answer={answer}
               onReplay={(offsetMs) => replayEvidence(answer.answer_id, offsetMs)}
@@ -606,6 +633,102 @@ function ReviewEditor({
         {saveState === 'error' && saveError ? <ErrorState compact title="Penilaian gagal disimpan.">{saveError}</ErrorState> : null}
       </ContentCard> : null}
     </Page>
+  )
+}
+
+function AIExplanationPanel({ answer }: { answer: TeacherReviewAnswer }) {
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState('')
+  const [explanation, setExplanation] = useState<TeacherAIExplanationResponse | null>(null)
+  const content = answer.content ?? ''
+  const language = answer.type === 'query' ? 'sql' : 'python'
+
+  const requestExplanation = async () => {
+    if (content.trim().length < 5) {
+      setExplanation(null)
+      setError('Isi jawaban masih kosong.')
+      return
+    }
+    setLoading(true)
+    setError('')
+    setExplanation(null)
+    try {
+      const response = await api.post<TeacherAIExplanationResponse>(
+        endpoints.teacher.answerAIExplanation(answer.answer_id),
+      )
+      const result = {
+        ...response,
+        issues: Array.isArray(response.issues) ? response.issues : [],
+      }
+      if (hasDisallowedAIWording(result)) {
+        setError('Penjelasan tidak mengikuti pedoman bahasa netral. Coba lagi.')
+        return
+      }
+      setExplanation(result)
+    } catch (requestError) {
+      setError(aiExplanationErrorMessage(requestError))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <section className="mt-4 rounded-xl border border-line bg-surface p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h4 className="m-0 text-[11px]">Penjelas kode (AI)</h4>
+          <p className="mb-0 mt-1 max-w-[720px] text-[9px] leading-[1.6] text-muted">
+            Teks jawaban akan dikirim ke penyedia AI. Bukan bukti pelanggaran. Keputusan ada pada guru.
+          </p>
+        </div>
+        <Button disabled={loading} onClick={() => void requestExplanation()} variant="secondary">
+          {loading ? 'Meminta penjelasan...' : explanation ? 'Jelaskan lagi' : 'Jelaskan kode'}
+        </Button>
+      </div>
+      <p className="mb-3 mt-0 text-[9px] text-muted">Kode tidak dijalankan. AI membaca teksnya saja. Bukan bukti pelanggaran.</p>
+
+      {loading ? <LoadingState compact>Meminta penjelasan dari server...</LoadingState> : null}
+      {error ? (
+        <ErrorState
+          action={<Button disabled={loading} onClick={() => void requestExplanation()} variant="secondary">Coba lagi</Button>}
+          className="mb-3"
+          compact
+          title="Penjelasan tidak tersedia."
+        >
+          {error}
+        </ErrorState>
+      ) : null}
+
+      {explanation && !loading ? (
+        <div className="grid grid-cols-2 gap-3 border-t border-line pt-3 max-[760px]:grid-cols-1">
+          <div>
+            <span className="mb-2 block text-[9px] font-bold text-muted">JAWABAN SISWA · {language === 'sql' ? 'SQL' : 'PYTHON'}</span>
+            <Suspense fallback={<LoadingState compact>Memuat editor kode...</LoadingState>}>
+              <CodeAnswerEditor
+                language={language}
+                onChange={() => undefined}
+                onDropText={() => undefined}
+                onPasteText={() => undefined}
+                readOnly
+                value={content}
+              />
+            </Suspense>
+          </div>
+          <div className="min-w-0">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <span className="text-[9px] font-bold text-muted">PENJELASAN</span>
+              <Badge tone="blue">Model: {explanation.model_used}</Badge>
+            </div>
+            {explanation.summary ? <p className="mb-3 mt-0 rounded-lg bg-[#f4f8f5] p-3 text-[10px] font-bold leading-[1.6]">{explanation.summary}</p> : null}
+            {explanation.explanation ? <p className="whitespace-pre-wrap text-[10px] leading-[1.7]">{explanation.explanation}</p> : <EmptyState description="Server tidak mengembalikan penjelasan." title="Penjelasan kosong" />}
+            <div className="mt-4 border-t border-line pt-3">
+              <h5 className="mb-2 mt-0 text-[10px]">Bagian yang berpotensi perlu diperiksa</h5>
+              {explanation.issues.length ? <ul className="m-0 list-disc space-y-2 pl-4 text-[10px] leading-[1.6]">{explanation.issues.map((issue, index) => <li key={`${issue.line ?? 'line'}-${index}`}>{issue.line != null ? <b>Baris {issue.line}: </b> : null}{issue.description}</li>)}</ul> : <p className="mb-0 mt-0 text-[9px] text-muted">Tidak ada bagian yang ditandai.</p>}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </section>
   )
 }
 
