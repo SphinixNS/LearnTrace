@@ -52,6 +52,7 @@ export const endpoints = {
     submissionTimeline: (id: number | string) => `/teacher/submissions/${id}/timeline`,
     submissionGrade: (id: number | string) => `/teacher/submissions/${id}/grade`,
     submissionAutoGrade: (id: number | string) => `/teacher/submissions/${id}/auto-grade`,
+    submissionAISuggestion: (id: number | string) => `/teacher/submissions/${id}/ai-suggestion`,
   },
   student: {
     dashboard: '/student/dashboard',
