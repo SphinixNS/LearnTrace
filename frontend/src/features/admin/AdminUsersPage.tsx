@@ -7,12 +7,15 @@ import { Modal } from '../../components/app/Modal'
 import { Page, PageHeader } from '../../components/app/Page'
 import { ErrorState, LoadingState } from '../../components/app/states'
 import { ApiError, api, errorMessage } from '../../lib/api'
+import { downloadCsv } from '../../lib/csv'
 import { endpoints } from '../../lib/endpoints'
 import type {
   AdminUserListItem,
   AdminUserOptions,
   AdminUserRole,
   CreateAdminUserInput,
+  ImportFailedRow,
+  ImportUsersResult,
   Paginated,
   ResetAdminPasswordResponse,
   UpdateAdminUserInput,
@@ -132,10 +135,11 @@ export function AdminUsersPage() {
   const [roleFilter, setRoleFilter] = useState<'' | AdminUserRole>('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('')
   const [page, setPage] = useState(1)
-  const [modal, setModal] = useState<'add' | 'edit' | null>(null)
+  const [modal, setModal] = useState<'add' | 'edit' | 'import' | null>(null)
   const [editUserId, setEditUserId] = useState<number | null>(null)
   const [actingUserId, setActingUserId] = useState<number | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [importResult, setImportResult] = useState<ImportUsersResult | null>(null)
   const [passwordResult, setPasswordResult] = useState<{
     title: string
     password: string
@@ -178,6 +182,12 @@ export function AdminUsersPage() {
   const openAddModal = () => {
     setEditUserId(null)
     setModal('add')
+  }
+
+  const handleUsersImported = (result: ImportUsersResult) => {
+    setModal(null)
+    setImportResult(result)
+    listResource.retry()
   }
 
   const openEditModal = (user: AdminUserListItem) => {
@@ -263,9 +273,14 @@ export function AdminUsersPage() {
     <Page>
       <PageHeader
         action={
-          <Button onClick={openAddModal}>
-            <Icon name="plus" size={16} /> Tambah Pengguna
-          </Button>
+          <div className="flex gap-2 max-[760px]:flex-wrap">
+            <Button onClick={() => setModal('import')} variant="secondary">
+              Impor CSV
+            </Button>
+            <Button onClick={openAddModal}>
+              <Icon name="plus" size={16} /> Tambah Pengguna
+            </Button>
+          </div>
         }
         copy="Admin membuat dan mengelola seluruh akun."
         eyebrow="ADMINISTRASI"
@@ -493,6 +508,20 @@ export function AdminUsersPage() {
         />
       ) : null}
 
+      {modal === 'import' ? (
+        <ImportUsersModal
+          onClose={closeUserModal}
+          onImported={handleUsersImported}
+        />
+      ) : null}
+
+      {importResult ? (
+        <UserImportResultModal
+          onClose={() => setImportResult(null)}
+          result={importResult}
+        />
+      ) : null}
+
       {passwordResult ? (
         <TemporaryPasswordModal
           onClose={() => setPasswordResult(null)}
@@ -500,6 +529,283 @@ export function AdminUsersPage() {
         />
       ) : null}
     </Page>
+  )
+}
+
+const MAX_IMPORT_FILE_SIZE = 2 * 1024 * 1024
+
+function importFailureLabel(row: ImportFailedRow): string {
+  const reasons: Record<string, string> = {
+    ROW_NAME_EMPTY: 'Nama wajib diisi.',
+    ROW_NAME_TOO_LONG: 'Nama terlalu panjang.',
+    ROW_EMAIL_INVALID: 'Format email tidak valid.',
+    ROW_EMAIL_ALREADY_USED: 'Email sudah digunakan.',
+    ROW_ROLE_INVALID: 'Peran harus teacher atau student.',
+    ROW_CLASS_NOT_FOUND: 'Kelas tidak ditemukan.',
+    ROW_SUBJECT_NOT_FOUND: 'Mapel tidak ditemukan.',
+  }
+  return reasons[row.reason] ?? row.reason
+}
+
+function importErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    const messages: Record<string, string> = {
+      FILE_MISSING: 'Pilih berkas CSV terlebih dahulu.',
+      EMPTY_FILE: 'Berkas kosong atau hanya berisi header.',
+      HEADER_INVALID: 'Header CSV tidak cocok dengan template.',
+      ROWS_TOO_MANY: 'Berkas CSV maksimal berisi 500 baris data.',
+      FILE_TOO_LARGE: 'Ukuran berkas CSV maksimal 2 MB.',
+    }
+    return messages[error.code] ?? error.message
+  }
+  return errorMessage(error)
+}
+
+function downloadUserTemplate() {
+  downloadCsv('contoh-impor-pengguna.csv', [
+    ['name', 'email', 'role', 'class', 'subject'],
+    ['Contoh Siswa', 'siswa@example.com', 'student', 'Nama Kelas', ''],
+    ['Contoh Guru', 'guru@example.com', 'teacher', '', 'Nama Mapel'],
+  ])
+}
+
+function ImportUsersModal({
+  onClose,
+  onImported,
+}: {
+  onClose: () => void
+  onImported: (result: ImportUsersResult) => void
+}) {
+  const [file, setFile] = useState<File | null>(null)
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!file) {
+      setError('Pilih berkas CSV terlebih dahulu.')
+      return
+    }
+    if (file.size > MAX_IMPORT_FILE_SIZE) {
+      setError('Ukuran berkas CSV maksimal 2 MB.')
+      return
+    }
+
+    const formData = new FormData()
+    formData.append('file', file)
+    setSubmitting(true)
+    setError('')
+    try {
+      const result = await api.post<ImportUsersResult>(
+        endpoints.admin.userImport,
+        formData,
+      )
+      onImported(result)
+    } catch (requestError) {
+      setError(importErrorMessage(requestError))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Modal onClose={submitting ? undefined : onClose} variant="admin">
+      <header className="mb-[18px] flex items-start justify-between">
+        <div>
+          <h2 className="m-0 font-heading text-[18px]">Impor akun dari CSV</h2>
+          <p className="mb-0 mt-1 text-[9px] text-muted">
+            Maksimal 500 baris dan 2 MB. Siswa perlu nama kelas, guru perlu nama
+            mapel yang sudah terdaftar.
+          </p>
+        </div>
+        <button
+          aria-label="Tutup"
+          className="border-0 bg-transparent disabled:opacity-45"
+          disabled={submitting}
+          onClick={onClose}
+          type="button"
+        >
+          <Icon name="close" />
+        </button>
+      </header>
+      <form onSubmit={(event) => void submit(event)}>
+        <label className="mb-2 block text-[9px] font-bold" htmlFor="user-import-file">
+          Berkas CSV
+        </label>
+        <input
+          accept=".csv,text/csv"
+          className="block w-full rounded-lg border border-line p-3 text-[10px]"
+          disabled={submitting}
+          id="user-import-file"
+          onChange={(event) => {
+            setFile(event.target.files?.[0] ?? null)
+            setError('')
+          }}
+          type="file"
+        />
+        {error ? (
+          <div
+            className="mt-[13px] rounded-lg bg-[#fbf0f1] p-[10px] text-[9px] text-[#8b4f5c]"
+            role="alert"
+          >
+            {error}
+          </div>
+        ) : null}
+        <div className="mt-5 flex flex-wrap justify-between gap-2">
+          <Button
+            disabled={submitting}
+            onClick={downloadUserTemplate}
+            type="button"
+            variant="secondary"
+          >
+            Unduh contoh CSV
+          </Button>
+          <div className="flex gap-2">
+            <Button
+              disabled={submitting}
+              onClick={onClose}
+              type="button"
+              variant="ghost"
+            >
+              Batal
+            </Button>
+            <Button disabled={submitting} type="submit">
+              {submitting ? 'Mengimpor...' : 'Kirim'}
+            </Button>
+          </div>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function UserImportResultModal({
+  result,
+  onClose,
+}: {
+  result: ImportUsersResult
+  onClose: () => void
+}) {
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+
+  const passwordRows = result.temporary_passwords.map((password) => [
+    password.name,
+    password.email,
+    password.temporary_password,
+  ])
+  const copyAll = async () => {
+    const text = [
+      'Nama\tEmail\tPassword sementara',
+      ...passwordRows.map((row) => row.join('\t')),
+    ].join('\n')
+    const copied = await copyToClipboard(text)
+    setCopyState(copied ? 'copied' : 'failed')
+  }
+
+  return (
+    <Modal onClose={onClose} variant="admin">
+      <header className="mb-4 flex items-start justify-between">
+        <div>
+          <h2 className="m-0 font-heading text-[18px]">Hasil impor akun</h2>
+          <p className="mb-0 mt-1 text-[10px] text-muted">
+            {result.created_count} akun dibuat · {result.failed_rows.length} baris
+            gagal
+          </p>
+        </div>
+        <button
+          aria-label="Tutup laporan impor"
+          className="border-0 bg-transparent"
+          onClick={onClose}
+          type="button"
+        >
+          <Icon name="close" />
+        </button>
+      </header>
+
+      {result.failed_rows.length ? (
+        <section className="mb-4">
+          <h3 className="mb-2 mt-0 text-[11px]">Baris gagal</h3>
+          <div className="max-h-40 overflow-auto rounded-lg border border-line">
+            <table>
+              <thead>
+                <tr>
+                  <th>Baris</th>
+                  <th>Email</th>
+                  <th>Alasan</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.failed_rows.map((row, index) => (
+                  <tr key={`${row.row}-${row.email}-${index}`}>
+                    <td>{row.row}</td>
+                    <td>{row.email || '-'}</td>
+                    <td>{importFailureLabel(row)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {result.temporary_passwords.length ? (
+        <section>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="m-0 text-[11px]">Password sementara</h3>
+            <div className="flex gap-2">
+              <Button onClick={() => void copyAll()} variant="secondary">
+                {copyState === 'copied'
+                  ? 'Tersalin'
+                  : copyState === 'failed'
+                    ? 'Gagal menyalin'
+                    : 'Salin semua'}
+              </Button>
+              <Button
+                onClick={() =>
+                  downloadCsv('password-sementara.csv', [
+                    ['name', 'email', 'temporary_password'],
+                    ...passwordRows,
+                  ])
+                }
+                variant="secondary"
+              >
+                Unduh CSV
+              </Button>
+            </div>
+          </div>
+          <div className="max-h-52 overflow-auto rounded-lg border border-line">
+            <table>
+              <thead>
+                <tr>
+                  <th>Nama</th>
+                  <th>Email</th>
+                  <th>Password sementara</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.temporary_passwords.map((password) => (
+                  <tr key={password.email}>
+                    <td>{password.name}</td>
+                    <td>{password.email}</td>
+                    <td>
+                      <code className="select-all">{password.temporary_password}</code>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mb-0 mt-2 text-[8px] text-muted">
+            Simpan password sekarang. Setiap pengguna wajib menggantinya saat
+            login pertama.
+          </p>
+        </section>
+      ) : null}
+
+      <Button className="mt-5 w-full" onClick={onClose}>
+        Selesai
+      </Button>
+    </Modal>
   )
 }
 

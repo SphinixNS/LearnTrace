@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { paths, parseRecordId } from '../../app/paths'
 import { useGo } from '../../app/useGo'
@@ -11,10 +11,17 @@ import { ContentCard, Page, PageHeader } from '../../components/app/Page'
 import { EmptyState, ResourceState } from '../../components/app/states'
 import { ApiError, api, errorMessage } from '../../lib/api'
 import { endpoints } from '../../lib/endpoints'
-import type { AssignmentStatus, TeacherAssignmentDetail } from '../../lib/types'
+import type {
+  AIReferenceListResponse,
+  AssignmentStatus,
+  TeacherAssignmentDetail,
+} from '../../lib/types'
 import { useResource } from '../../lib/useResource'
 
 type TaskAction = 'publish' | 'close' | 'delete'
+type PublishReferenceResult =
+  | { status: 'success' | 'failed' }
+  | { status: 'unknown'; message: string }
 
 function questionType(type: TeacherAssignmentDetail['questions'][number]['type']) {
   if (type === 'code') return 'Kode'
@@ -54,18 +61,55 @@ function ConfirmAction({
   task: TeacherAssignmentDetail
   action: TaskAction
   onClose: () => void
-  onDone: (action: TaskAction) => void
+  onDone: (action: TaskAction, references?: PublishReferenceResult) => void
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
+
+  useEffect(() => {
+    if (!busy || action !== 'publish' || !task.ai_reference_enabled) return
+    const startedAt = Date.now()
+    const timer = window.setInterval(() => {
+      setElapsedSeconds(Math.floor((Date.now() - startedAt) / 1000))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [action, busy, task.ai_reference_enabled])
+
   const run = async () => {
     setBusy(true)
     setError('')
     try {
-      if (action === 'publish') await api.post(endpoints.teacher.assignmentPublish(task.id))
-      else if (action === 'close') await api.post(endpoints.teacher.assignmentClose(task.id))
-      else await api.delete(endpoints.teacher.assignment(task.id))
-      onDone(action)
+      if (action === 'publish') {
+        await api.post(endpoints.teacher.assignmentPublish(task.id))
+        if (task.ai_reference_enabled) {
+          try {
+            const result = await api.get<AIReferenceListResponse>(
+              endpoints.teacher.assignmentAIReferences(task.id),
+            )
+            const successCount = result.items
+              .flatMap((question) => question.references)
+              .filter((reference) => reference.status === 'success').length
+            onDone(action, {
+              status: successCount > 0 ? 'success' : 'failed',
+            })
+          } catch (referenceError) {
+            onDone(action, {
+              status: 'unknown',
+              message: errorMessage(referenceError),
+            })
+          }
+        } else {
+          onDone(action)
+        }
+      } else {
+        if (action === 'close') {
+          await api.post(endpoints.teacher.assignmentClose(task.id))
+        } else {
+          await api.delete(endpoints.teacher.assignment(task.id))
+        }
+        onDone(action)
+      }
     } catch (requestError) {
       setError(actionErrorMessage(requestError))
     } finally {
@@ -89,8 +133,22 @@ function ConfirmAction({
       ) : (
         <p className="text-[10px] leading-[1.5] text-muted">Draf <b>{task.title}</b> akan dihapus permanen.</p>
       )}
+      {action === 'publish' && busy && task.ai_reference_enabled ? (
+        <div
+          className="mt-3 rounded-lg bg-brand-soft p-3 text-[9px] text-brand"
+          role="status"
+        >
+          Menerbitkan + membuat referensi AI... {elapsedSeconds} detik
+          {elapsedSeconds >= 15 ? (
+            <p className="mb-0 mt-1">
+              Proses referensi dapat memerlukan hingga sekitar 2 menit. Silakan
+              tetap menunggu.
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {error ? <div className="mt-3 rounded-lg bg-[#fbf0f1] p-[10px] text-[9px] text-[#8b4f5c]" role="alert">{error}</div> : null}
-      <div className="mt-5 flex justify-end gap-2"><Button disabled={busy} onClick={onClose} variant="secondary">Batal</Button><Button disabled={busy || (action === 'publish' && task.questions.length === 0)} onClick={() => void run()} variant={action === 'close' || action === 'delete' ? 'danger' : 'primary'}>{busy ? 'Memproses...' : action === 'publish' ? 'Terbitkan' : action === 'close' ? 'Tutup tugas' : 'Hapus draf'}</Button></div>
+      <div className="mt-5 flex justify-end gap-2"><Button disabled={busy} onClick={onClose} variant="secondary">Batal</Button><Button disabled={busy || (action === 'publish' && task.questions.length === 0)} onClick={() => void run()} variant={action === 'close' || action === 'delete' ? 'danger' : 'primary'}>{busy ? action === 'publish' ? task.ai_reference_enabled ? 'Menerbitkan + membuat referensi AI...' : 'Menerbitkan tugas...' : 'Memproses...' : action === 'publish' ? 'Terbitkan' : action === 'close' ? 'Tutup tugas' : 'Hapus draf'}</Button></div>
     </Modal>
   )
 }
@@ -108,14 +166,25 @@ export function TeacherAssignmentDetailPage() {
 
   const assignment = resource.data
   const status = statusOverride?.id === assignment.id ? statusOverride.status : assignment.status
-  const finishAction = (completed: TaskAction) => {
+  const finishAction = (
+    completed: TaskAction,
+    references?: PublishReferenceResult,
+  ) => {
     if (completed === 'delete') {
       go(paths.teacher.tasks)
       return
     }
     const nextStatus = completed === 'publish' ? 'published' : 'closed'
     setStatusOverride({ id: assignment.id, status: nextStatus })
-    setNotice(completed === 'publish' ? 'Tugas berhasil diterbitkan.' : 'Tugas berhasil ditutup.')
+    setNotice(
+      completed === 'publish'
+        ? references?.status === 'failed'
+          ? 'Tugas terbit, tetapi referensi AI gagal dibuat.'
+          : references?.status === 'unknown'
+            ? `Tugas terbit, tetapi status referensi AI tidak dapat diperiksa: ${references.message}`
+            : 'Tugas berhasil diterbitkan.'
+        : 'Tugas berhasil ditutup.',
+    )
     setAction(null)
     resource.retry()
   }

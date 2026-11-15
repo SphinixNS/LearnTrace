@@ -9,6 +9,7 @@ import { Button } from '../../components/app/Button'
 import { Icon } from '../../components/app/Icon'
 import { IndicatorNote } from '../../components/app/IndicatorNote'
 import { BackLink } from '../../components/app/links'
+import { Modal } from '../../components/app/Modal'
 import { Page, PageHeader } from '../../components/app/Page'
 import { ErrorState, LoadingState, ResourceState } from '../../components/app/states'
 import { api, errorMessage } from '../../lib/api'
@@ -16,8 +17,13 @@ import { endpoints } from '../../lib/endpoints'
 import type {
   AssignmentDetail,
   Paginated,
+  TeacherSimilarityItem,
   TeacherSubmissionRow,
 } from '../../lib/types'
+import {
+  findTeacherSubmissionId,
+  listAllTeacherSimilarities,
+} from '../../lib/teacherSimilarity'
 import { useResource } from '../../lib/useResource'
 
 const PAGE_LIMIT = 20
@@ -80,6 +86,7 @@ export function MonitoringPage() {
   const [page, setPage] = useState(1)
   const [exporting, setExporting] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
+  const [similaritiesOpen, setSimilaritiesOpen] = useState(false)
 
   // Pencarian ditunda sebentar supaya server tidak dipanggil pada setiap ketukan.
   useEffect(() => {
@@ -163,14 +170,23 @@ export function MonitoringPage() {
 
       <PageHeader
         action={
-          <Button
-            disabled={exporting}
-            onClick={() => void exportCsv()}
-            variant="secondary"
-          >
-            <Icon name="clipboard" size={16} />
-            {exporting ? 'Menyiapkan CSV...' : 'Ekspor CSV'}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              disabled={!id}
+              onClick={() => setSimilaritiesOpen(true)}
+              variant="secondary"
+            >
+              Kemiripan
+            </Button>
+            <Button
+              disabled={exporting}
+              onClick={() => void exportCsv()}
+              variant="secondary"
+            >
+              <Icon name="clipboard" size={16} />
+              {exporting ? 'Menyiapkan CSV...' : 'Ekspor CSV'}
+            </Button>
+          </div>
         }
         copy={`${assignment.class_name} · ${assignment.subject_name} · ${assignmentStatus} · Tenggat ${formatDateTime(assignment.due_at)}`}
         eyebrow="PEMANTAUAN TUGAS"
@@ -428,6 +444,180 @@ export function MonitoringPage() {
           </IndicatorNote>
         </footer>
       </section>
+      {similaritiesOpen && id ? (
+        <SimilarityPairsModal
+          assignmentId={id}
+          onClose={() => setSimilaritiesOpen(false)}
+        />
+      ) : null}
     </Page>
+  )
+}
+
+function similarityTone(level: string) {
+  if (level === 'tinggi') return 'pink'
+  if (level === 'sedang') return 'amber'
+  if (level === 'rendah') return 'green'
+  return 'neutral'
+}
+
+function SimilarityPairsModal({
+  assignmentId,
+  onClose,
+}: {
+  assignmentId: number
+  onClose: () => void
+}) {
+  const go = useGo()
+  const [items, setItems] = useState<TeacherSimilarityItem[]>([])
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const [openingResult, setOpeningResult] = useState<number | null>(null)
+  const [openError, setOpenError] = useState('')
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void listAllTeacherSimilarities(assignmentId, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return
+        setItems(result)
+        setStatus('ready')
+      })
+      .catch((requestError: unknown) => {
+        if (controller.signal.aborted) return
+        setError(errorMessage(requestError))
+        setStatus('error')
+      })
+    return () => controller.abort()
+  }, [assignmentId, retry])
+
+  const openReview = async (item: TeacherSimilarityItem) => {
+    setOpeningResult(item.result_id)
+    setOpenError('')
+    try {
+      const controller = new AbortController()
+      const submissionId = await findTeacherSubmissionId(
+        assignmentId,
+        item.student_a.id,
+        controller.signal,
+      )
+      if (submissionId == null) {
+        setOpenError('Pengerjaan siswa tidak ditemukan untuk ditinjau.')
+        return
+      }
+      const query = new URLSearchParams({
+        compare: String(item.answer_id_b),
+      })
+      go(`${paths.teacher.review(submissionId)}?${query}`)
+    } catch (requestError) {
+      setOpenError(errorMessage(requestError))
+    } finally {
+      setOpeningResult(null)
+    }
+  }
+
+  return (
+    <Modal onClose={openingResult === null ? onClose : undefined} variant="wide">
+      <header className="mb-4 flex items-start justify-between gap-3">
+        <div>
+          <h2 className="m-0 font-heading text-[18px]">Pasangan jawaban mirip</h2>
+          <p className="mb-0 mt-1 text-[9px] text-muted">
+            Hasil perhitungan dari jawaban yang dikumpulkan untuk tugas ini.
+          </p>
+        </div>
+        <button
+          aria-label="Tutup daftar kemiripan"
+          className="border-0 bg-transparent disabled:opacity-45"
+          disabled={openingResult !== null}
+          onClick={onClose}
+          type="button"
+        >
+          <Icon name="close" />
+        </button>
+      </header>
+
+      {status === 'loading' ? (
+        <LoadingState>Memuat pasangan kemiripan...</LoadingState>
+      ) : status === 'error' ? (
+        <ErrorState
+          action={
+            <Button
+              onClick={() => {
+                setStatus('loading')
+                setError('')
+                setRetry((value) => value + 1)
+              }}
+              variant="secondary"
+            >
+              Coba lagi
+            </Button>
+          }
+          title="Daftar kemiripan gagal dimuat."
+        >
+          {error}
+        </ErrorState>
+      ) : items.length === 0 ? (
+        <div className="py-8 text-center text-[10px] text-muted">
+          Tidak ada pasangan di atas ambang.
+        </div>
+      ) : (
+        <div className="max-h-[65vh] overflow-auto rounded-lg border border-line">
+          <table>
+            <thead>
+              <tr>
+                <th>Pasangan</th>
+                <th>Soal</th>
+                <th>Skor</th>
+                <th>Level</th>
+                <th>Tinjau</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.result_id}>
+                  <td>
+                    <b>{item.student_a.name}</b>
+                    <span className="mx-1 text-muted">—</span>
+                    <b>{item.student_b.name}</b>
+                    {item.paste_identical ? (
+                      <span className="mt-1 block">
+                        <Badge tone="pink">Tempelan identik</Badge>
+                      </span>
+                    ) : null}
+                  </td>
+                  <td className="max-w-[320px]">{item.question_prompt}</td>
+                  <td>{Math.round(item.score * 100)}%</td>
+                  <td>
+                    <Badge tone={similarityTone(item.level)}>
+                      {item.level}
+                    </Badge>
+                  </td>
+                  <td>
+                    <Button
+                      disabled={openingResult !== null}
+                      onClick={() => void openReview(item)}
+                      variant="secondary"
+                    >
+                      {openingResult === item.result_id
+                        ? 'Membuka...'
+                        : 'Buka tinjau'}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {openError ? (
+        <div
+          className="mt-3 rounded-lg bg-[#fbf0f1] p-3 text-[9px] text-[#8b4f5c]"
+          role="alert"
+        >
+          {openError}
+        </div>
+      ) : null}
+    </Modal>
   )
 }

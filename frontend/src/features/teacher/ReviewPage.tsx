@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { parseRecordId, paths } from '../../app/paths'
 import type { IndicatorLevel } from '../../app/types'
 import { useGo } from '../../app/useGo'
@@ -13,17 +13,31 @@ import { EmptyState, ErrorState, LoadingState, ResourceState } from '../../compo
 import { ApiError, api, errorMessage } from '../../lib/api'
 import { endpoints } from '../../lib/endpoints'
 import type {
+  AIReferenceListResponse,
   GradeSubmissionInput,
   Paginated,
+  TeacherAnswerSummary,
+  TeacherReviewAnswer,
+  TeacherSimilarityItem,
   TeacherSubmissionDetail,
   TeacherSubmissionReplayEvent,
   TeacherSubmissionReplayResponse,
   TeacherSubmissionRow,
   TimelineItem,
 } from '../../lib/types'
+import {
+  findTeacherSubmissionId,
+  listAllTeacherSimilarities,
+} from '../../lib/teacherSimilarity'
 import { useResource } from '../../lib/useResource'
 
-type ReviewTab = 'Jawaban' | 'Replay' | 'Linimasa' | 'Penilaian'
+type ReviewTab =
+  | 'Jawaban'
+  | 'Kemiripan'
+  | 'Replay'
+  | 'Referensi AI'
+  | 'Linimasa'
+  | 'Penilaian'
 type TextMark = { text: string; pasted: boolean }
 type ReplayChar = { value: string; pasted: boolean }
 
@@ -137,6 +151,19 @@ function apiActionMessage(error: unknown) {
   return errorMessage(error)
 }
 
+function summaryErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.code === 'AI_TIMEOUT') return 'AI tidak menjawab, coba lagi.'
+    if (error.code === 'FORBIDDEN') {
+      return 'Anda tidak memiliki akses ke jawaban ini.'
+    }
+    if (error.code === 'NOT_FOUND' || error.code === 'ANSWER_NOT_FOUND') {
+      return 'Jawaban tidak ditemukan.'
+    }
+  }
+  return errorMessage(error)
+}
+
 function useSubmissionNavigation(assignmentId: number, submissionId: number) {
   const [state, setState] = useState<{ status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; page: number; totalPages: number; rows: TeacherSubmissionRow[] }>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -169,9 +196,19 @@ function useSubmissionNavigation(assignmentId: number, submissionId: number) {
   return { ...state, retry: () => setAttempt((value) => value + 1) }
 }
 
-function ReviewEditor({ submission, submissionId }: { submission: TeacherSubmissionDetail; submissionId: number }) {
+function ReviewEditor({
+  submission,
+  submissionId,
+  compareAnswerId,
+}: {
+  submission: TeacherSubmissionDetail
+  submissionId: number
+  compareAnswerId: number | null
+}) {
   const go = useGo()
-  const [tab, setTab] = useState<ReviewTab>('Jawaban')
+  const [tab, setTab] = useState<ReviewTab>(
+    compareAnswerId === null ? 'Jawaban' : 'Kemiripan',
+  )
   const [selectedAnswerId, setSelectedAnswerId] = useState<number | null>(null)
   const [replayData, setReplayData] = useState<TeacherSubmissionReplayResponse | null>(null)
   const [replayLoading, setReplayLoading] = useState(false)
@@ -303,6 +340,12 @@ function ReviewEditor({ submission, submissionId }: { submission: TeacherSubmiss
     setTab('Replay')
   }
 
+  const replayEvidence = (answerId: number, offsetMs: number) => {
+    setSelectedAnswerId(answerId)
+    setJumpToMs(offsetMs)
+    setTab('Replay')
+  }
+
   const saveGrades = async () => {
     const nextErrors: Record<number, string> = {}
     const answers: GradeSubmissionInput['answers'] = []
@@ -361,7 +404,14 @@ function ReviewEditor({ submission, submissionId }: { submission: TeacherSubmiss
     }
   }
 
-  const tabs: ReviewTab[] = ['Jawaban', 'Replay', 'Linimasa', 'Penilaian']
+  const tabs: ReviewTab[] = [
+    'Jawaban',
+    'Kemiripan',
+    'Replay',
+    'Referensi AI',
+    'Linimasa',
+    'Penilaian',
+  ]
   const currentStudents = navigation.status === 'ready' ? navigation.rows.filter((row) => row.submission_id != null) : []
   const currentStudentIndex = currentStudents.findIndex((row) => row.submission_id === submissionId)
   const hasPrevious = currentStudentIndex > 0 || (navigation.status === 'ready' && navigation.page > 1)
@@ -374,7 +424,7 @@ function ReviewEditor({ submission, submissionId }: { submission: TeacherSubmiss
         <div><span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">TINJAU JAWABAN</span><h1 className="mb-1 mt-0 font-heading text-[29px] tracking-[-0.04em]">{submission.student.name}</h1><p className="m-0 text-[11px] text-muted">{submission.assignment.title} · {submission.assignment.class_name}</p></div>
         <div className="flex items-center gap-[9px]"><Badge tone={isGraded ? 'green' : 'blue'}>{isGraded ? 'Sudah Dinilai' : 'Sudah Submit'}</Badge><span className="text-[9px] text-muted">Dikumpulkan {formatDate(submission.submitted_at)}</span><LevelBadge level={levelLabel(submission.level)} /></div>
       </div>
-      <IndicatorNote compact><Icon name="info" size={15} /><span>Dibuat otomatis dari log. Bukan bukti pelanggaran. Keputusan ada pada guru. {submission.level_reason}</span></IndicatorNote>
+      <IndicatorNote compact><Icon name="info" size={15} /><span>Ringkasan dibuat otomatis dari log. Referensi AI hanya pembanding. Bukan bukti pelanggaran. Keputusan ada pada guru.</span></IndicatorNote>
 
       <div className="my-4 grid grid-cols-4 gap-3 max-[760px]:grid-cols-2">
         {[
@@ -412,9 +462,28 @@ function ReviewEditor({ submission, submissionId }: { submission: TeacherSubmiss
             <div className="whitespace-pre-wrap rounded-lg bg-[#f7f9f8] p-4 text-[11px] leading-[1.7]">{canHighlight ? <MarkedText marks={marks} empty={answer.content || 'Tidak ada jawaban.'} /> : answer.content || 'Tidak ada jawaban.'}</div>
             {canHighlight ? <small className="mt-1 block text-[8px] text-muted">Sorotan kuning menandai teks yang ditempel/dijatuhkan berdasarkan event.</small> : null}
             {answer.feedback ? <p className="mb-0 mt-3 text-[10px] text-muted">Feedback tersimpan: {answer.feedback}</p> : null}
+            <ProcessSummaryCard
+              answer={answer}
+              onReplay={(offsetMs) => replayEvidence(answer.answer_id, offsetMs)}
+            />
           </article>
         }) : <EmptyState description="Pengerjaan ini belum memiliki jawaban." title="Tidak ada jawaban" />}
       </ContentCard> : null}
+
+      {tab === 'Kemiripan' ? (
+        <SimilarityReview
+          assignmentId={submission.assignment.id}
+          compareAnswerId={compareAnswerId}
+          submission={submission}
+        />
+      ) : null}
+
+      {tab === 'Referensi AI' ? (
+        <AIReferencesPanel
+          answers={submission.answers}
+          assignmentId={submission.assignment.id}
+        />
+      ) : null}
 
       {tab === 'Replay' ? <ContentCard>
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3"><div><span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">REPLAY EVENT</span><h2 className="mb-0 mt-1 font-heading text-[18px]">Putar ulang aktivitas</h2></div>
@@ -453,10 +522,618 @@ function ReviewEditor({ submission, submissionId }: { submission: TeacherSubmiss
   )
 }
 
+function ProcessSummaryCard({
+  answer,
+  onReplay,
+}: {
+  answer: TeacherReviewAnswer
+  onReplay: (offsetMs: number) => void
+}) {
+  const summary = useResource<TeacherAnswerSummary>(
+    answer.type === 'short'
+      ? null
+      : endpoints.teacher.answerSummary(answer.answer_id),
+  )
+  const [generating, setGenerating] = useState(false)
+  const [generateError, setGenerateError] = useState('')
+
+  const generate = async () => {
+    setGenerating(true)
+    setGenerateError('')
+    try {
+      await api.post<TeacherAnswerSummary>(
+        endpoints.teacher.answerSummary(answer.answer_id),
+      )
+      summary.retry()
+    } catch (error) {
+      setGenerateError(summaryErrorMessage(error))
+    } finally {
+      setGenerating(false)
+    }
+  }
+
+  return (
+    <section className="mt-4 rounded-lg border border-line bg-surface p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="m-0 text-[10px]">Ringkasan Proses</h4>
+        {summary.status === 'ready' ? (
+          <Button
+            disabled={generating}
+            onClick={() => void generate()}
+            variant="secondary"
+          >
+            {generating ? 'Membuat ringkasan...' : 'Buat ulang'}
+          </Button>
+        ) : null}
+      </div>
+
+      {answer.type === 'short' ? (
+        <p className="mb-0 mt-2 text-[9px] text-muted">
+          Ringkasan proses tidak tersedia untuk soal jawaban singkat.
+        </p>
+      ) : summary.status === 'loading' ? (
+        <div className="mt-2">
+          <LoadingState compact>Memuat ringkasan proses...</LoadingState>
+        </div>
+      ) : summary.status === 'error' ? (
+        <ErrorState
+          action={
+            <Button onClick={summary.retry} variant="secondary">
+              Coba lagi
+            </Button>
+          }
+          className="mt-2"
+          compact
+          title="Ringkasan gagal dimuat."
+        >
+          {summary.error}
+        </ErrorState>
+      ) : summary.status === 'ready' ? (
+        <div className="mt-2">
+          <p className="m-0 text-[10px] leading-[1.6]">{summary.data.summary}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Badge tone={summary.data.source === 'ai' ? 'blue' : 'neutral'}>
+              {summary.data.source === 'ai'
+                ? 'AI'
+                : summary.data.source === 'template'
+                  ? 'Templat'
+                  : summary.data.source}
+            </Badge>
+            <Badge tone="neutral">Level: {summary.data.level}</Badge>
+          </div>
+          {summary.data.evidence.length ? (
+            <ul className="mb-0 mt-3 space-y-1 border-t border-line pt-2">
+              {summary.data.evidence.map((evidence) => (
+                <li key={`${evidence.seq}-${evidence.type}`}>
+                  <button
+                    className="border-0 bg-transparent p-0 text-left text-[9px] font-bold text-brand hover:underline"
+                    onClick={() => onReplay(evidence.offset_ms)}
+                    type="button"
+                  >
+                    {evidence.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : (
+        <div className="mt-2">
+          <p className="mb-2 mt-0 text-[9px] text-muted">
+            Ringkasan proses belum dibuat.
+          </p>
+          <Button
+            disabled={generating}
+            onClick={() => void generate()}
+            variant="secondary"
+          >
+            {generating ? 'Membuat ringkasan...' : 'Buat Ringkasan'}
+          </Button>
+        </div>
+      )}
+      {generateError ? (
+        <div
+          className="mt-2 rounded-lg bg-[#fbf0f1] p-2 text-[9px] text-[#8b4f5c]"
+          role="alert"
+        >
+          {generateError}
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
+function AIReferencesPanel({
+  assignmentId,
+  answers,
+}: {
+  assignmentId: number
+  answers: TeacherReviewAnswer[]
+}) {
+  const [selectedQuestionId, setSelectedQuestionId] = useState(
+    answers[0]?.question_id ? String(answers[0].question_id) : '',
+  )
+  const selectedAnswer = answers.find(
+    (answer) => String(answer.question_id) === selectedQuestionId,
+  )
+  const referencePath =
+    selectedAnswer && selectedAnswer.type !== 'short'
+      ? `${endpoints.teacher.assignmentAIReferences(assignmentId)}?question_id=${selectedAnswer.question_id}`
+      : null
+  const references = useResource<AIReferenceListResponse>(referencePath)
+
+  return (
+    <ContentCard>
+      <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
+        REFERENSI AI
+      </span>
+      <h2 className="mb-3 mt-1 font-heading text-[18px]">Pembanding per soal</h2>
+      {answers.length ? (
+        <label className="mb-4 block text-[9px] font-bold text-muted">
+          Pilih soal
+          <select
+            className="mt-1 block w-full rounded-lg border border-line bg-surface p-2 text-[10px]"
+            onChange={(event) => setSelectedQuestionId(event.target.value)}
+            value={selectedQuestionId}
+          >
+            {answers.map((answer, index) => (
+              <option key={answer.question_id} value={answer.question_id}>
+                Soal {index + 1} · {answer.prompt}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <EmptyState
+          description="Belum ada soal yang dapat ditampilkan."
+          title="Daftar soal kosong"
+        />
+      )}
+
+      {selectedAnswer?.type === 'short' ? (
+        <div className="rounded-lg bg-[#f7f9f8] p-3 text-[10px] text-muted">
+          Tidak dibuatkan referensi untuk soal jawaban singkat.
+        </div>
+      ) : answers.length ? references.status === 'loading' ? (
+        <LoadingState>Memuat referensi AI...</LoadingState>
+      ) : references.status === 'error' ? (
+        <ErrorState
+          action={
+            <Button onClick={references.retry} variant="secondary">
+              Coba lagi
+            </Button>
+          }
+          title="Referensi AI gagal dimuat."
+        >
+          {references.error}
+        </ErrorState>
+      ) : references.status === 'ready' ? (
+        (() => {
+          const question = references.data.items.find(
+            (item) => item.question_id === selectedAnswer?.question_id,
+          )
+          const items = question?.references ?? []
+          if (!items.length) {
+            return references.data.info ? (
+              <div className="rounded-lg bg-[#f7f9f8] p-3 text-[10px] text-muted">
+                {references.data.info}
+              </div>
+            ) : (
+              <EmptyState
+                description="Belum ada referensi AI untuk soal ini."
+                title="Referensi kosong"
+              />
+            )
+          }
+
+          return (
+            <div className="space-y-3">
+              {items.map((item) => (
+                <article
+                  className="rounded-lg border border-line p-3"
+                  key={`${item.provider}-${item.model}`}
+                >
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <b className="text-[10px]">
+                      {item.provider} · {item.model}
+                    </b>
+                    <Badge tone={item.status === 'success' ? 'green' : 'amber'}>
+                      {item.status === 'success' ? 'Berhasil' : 'Gagal'}
+                    </Badge>
+                  </div>
+                  {item.status === 'success' ? (
+                    <p className="m-0 whitespace-pre-wrap text-[10px] leading-[1.6]">
+                      {item.content ?? 'Konten referensi tidak tersedia.'}
+                    </p>
+                  ) : (
+                    <p className="m-0 text-[9px] text-muted">
+                      {item.error_message ?? 'Referensi ini tidak berhasil dibuat.'}
+                    </p>
+                  )}
+                </article>
+              ))}
+            </div>
+          )
+        })()
+      ) : null : null}
+    </ContentCard>
+  )
+}
+
+type SimilaritiesState =
+  | { status: 'loading' }
+  | { status: 'error'; error: string }
+  | { status: 'ready'; items: TeacherSimilarityItem[] }
+
+type PartnerSubmissionState =
+  | { status: 'idle'; resultId: null }
+  | { status: 'loading'; resultId: number }
+  | { status: 'error'; error: string; resultId: number }
+  | { status: 'ready'; submission: TeacherSubmissionDetail; resultId: number }
+
+function similarityLevelTone(level: string) {
+  if (level === 'tinggi') return 'pink'
+  if (level === 'sedang') return 'amber'
+  if (level === 'rendah') return 'green'
+  return 'neutral'
+}
+
+function MatchedAnswerText({
+  content,
+  parts,
+}: {
+  content: string
+  parts: Array<{ text: string }>
+}) {
+  const matches: Array<{ start: number; end: number }> = []
+  for (const part of parts) {
+    if (!part.text) continue
+    let start = 0
+    while ((start = content.indexOf(part.text, start)) !== -1) {
+      matches.push({ start, end: start + part.text.length })
+      start += part.text.length
+    }
+  }
+  matches.sort((left, right) => left.start - right.start || right.end - left.end)
+
+  const segments: Array<{ text: string; matched: boolean }> = []
+  let cursor = 0
+  for (const match of matches) {
+    if (match.start < cursor) continue
+    if (match.start > cursor) {
+      segments.push({ text: content.slice(cursor, match.start), matched: false })
+    }
+    segments.push({ text: content.slice(match.start, match.end), matched: true })
+    cursor = match.end
+  }
+  if (cursor < content.length) {
+    segments.push({ text: content.slice(cursor), matched: false })
+  }
+  if (!segments.length) return content
+
+  return (
+    <>
+      {segments.map((segment, index) =>
+        segment.matched ? (
+          <mark
+            className="rounded bg-[#ffe6a6] px-[1px] text-inherit"
+            key={`${index}-match`}
+          >
+            {segment.text}
+          </mark>
+        ) : (
+          <span key={`${index}-text`}>{segment.text}</span>
+        ),
+      )}
+    </>
+  )
+}
+
+function SimilarityReview({
+  assignmentId,
+  submission,
+  compareAnswerId,
+}: {
+  assignmentId: number
+  submission: TeacherSubmissionDetail
+  compareAnswerId: number | null
+}) {
+  const [similarities, setSimilarities] = useState<SimilaritiesState>({
+    status: 'loading',
+  })
+  const [retry, setRetry] = useState(0)
+  const [selectedResultId, setSelectedResultId] = useState<number | null>(null)
+  const [partnerRetry, setPartnerRetry] = useState(0)
+  const [partner, setPartner] = useState<PartnerSubmissionState>({
+    status: 'idle',
+    resultId: null,
+  })
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void listAllTeacherSimilarities(assignmentId, controller.signal)
+      .then((items) => {
+        if (!controller.signal.aborted) {
+          setSimilarities({ status: 'ready', items })
+        }
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setSimilarities({ status: 'error', error: errorMessage(error) })
+        }
+      })
+    return () => controller.abort()
+  }, [assignmentId, retry])
+
+  const studentPairs =
+    similarities.status === 'ready'
+      ? similarities.items.filter(
+          (item) =>
+            item.student_a.id === submission.student.id ||
+            item.student_b.id === submission.student.id,
+        )
+      : []
+  const linkedPair =
+    compareAnswerId === null
+      ? undefined
+      : studentPairs.find((item) =>
+          item.student_a.id === submission.student.id
+            ? item.answer_id_b === compareAnswerId
+            : item.answer_id_a === compareAnswerId,
+        )
+  const selectedPair =
+    studentPairs.find((item) => item.result_id === selectedResultId) ??
+    linkedPair ??
+    studentPairs[0]
+  const partnerStudentId = selectedPair
+    ? selectedPair.student_a.id === submission.student.id
+      ? selectedPair.student_b.id
+      : selectedPair.student_a.id
+    : null
+  const selectedPairId = selectedPair?.result_id ?? null
+
+  useEffect(() => {
+    if (selectedPairId === null || partnerStudentId === null) return
+
+    const controller = new AbortController()
+    void (async () => {
+      try {
+        const partnerSubmissionId = await findTeacherSubmissionId(
+          assignmentId,
+          partnerStudentId,
+          controller.signal,
+        )
+        if (controller.signal.aborted) return
+        if (partnerSubmissionId === null) {
+          throw new Error('Pengerjaan siswa pembanding tidak ditemukan.')
+        }
+        const detail = await api.get<TeacherSubmissionDetail>(
+          endpoints.teacher.submission(partnerSubmissionId),
+          { signal: controller.signal },
+        )
+        if (!controller.signal.aborted) {
+          setPartner({
+            status: 'ready',
+            submission: detail,
+            resultId: selectedPairId,
+          })
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setPartner({
+            status: 'error',
+            error: errorMessage(error),
+            resultId: selectedPairId,
+          })
+        }
+      }
+    })()
+    return () => controller.abort()
+  }, [assignmentId, partnerRetry, partnerStudentId, selectedPairId])
+
+  const activePartner: PartnerSubmissionState =
+    selectedPairId === null
+      ? { status: 'idle', resultId: null }
+      : partner.resultId === selectedPairId
+        ? partner
+        : { status: 'loading', resultId: selectedPairId }
+
+  const currentAnswerId = selectedPair
+    ? selectedPair.student_a.id === submission.student.id
+      ? selectedPair.answer_id_a
+      : selectedPair.answer_id_b
+    : null
+  const partnerAnswerId = selectedPair
+    ? selectedPair.student_a.id === submission.student.id
+      ? selectedPair.answer_id_b
+      : selectedPair.answer_id_a
+    : null
+  const currentAnswer = submission.answers.find(
+    (answer) => answer.answer_id === currentAnswerId,
+  )
+  const partnerAnswer =
+    activePartner.status === 'ready'
+      ? activePartner.submission.answers.find(
+          (answer) => answer.answer_id === partnerAnswerId,
+        )
+      : undefined
+  const currentName =
+    selectedPair?.student_a.id === submission.student.id
+      ? selectedPair.student_a.name
+      : selectedPair?.student_b.name
+  const partnerName =
+    selectedPair?.student_a.id === submission.student.id
+      ? selectedPair.student_b.name
+      : selectedPair?.student_a.name
+
+  return (
+    <ContentCard>
+      <span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">
+        KEMIRIPAN JAWABAN
+      </span>
+      <h2 className="mb-3 mt-1 font-heading text-[18px]">
+        Pasangan yang melibatkan {submission.student.name}
+      </h2>
+      {similarities.status === 'loading' ? (
+        <LoadingState>Memuat pasangan kemiripan...</LoadingState>
+      ) : similarities.status === 'error' ? (
+        <ErrorState
+          action={
+            <Button
+              onClick={() => {
+                setSimilarities({ status: 'loading' })
+                setRetry((value) => value + 1)
+              }}
+              variant="secondary"
+            >
+              Coba lagi
+            </Button>
+          }
+          title="Daftar kemiripan gagal dimuat."
+        >
+          {similarities.error}
+        </ErrorState>
+      ) : studentPairs.length === 0 ? (
+        <EmptyState
+          description="Tidak ada pasangan di atas ambang."
+          title="Tidak ada pasangan di atas ambang."
+        />
+      ) : (
+        <>
+          <div className="max-h-60 overflow-auto rounded-lg border border-line">
+            <table>
+              <thead>
+                <tr>
+                  <th>Pasangan</th>
+                  <th>Soal</th>
+                  <th>Skor</th>
+                  <th>Level</th>
+                </tr>
+              </thead>
+              <tbody>
+                {studentPairs.map((item) => (
+                  <tr
+                    className={
+                      item.result_id === selectedPair?.result_id
+                        ? 'bg-brand-soft'
+                        : undefined
+                    }
+                    key={item.result_id}
+                  >
+                    <td>
+                      <button
+                        aria-pressed={item.result_id === selectedPair?.result_id}
+                        className="border-0 bg-transparent p-0 text-left text-[9px] font-bold text-brand"
+                        onClick={() => setSelectedResultId(item.result_id)}
+                        type="button"
+                      >
+                        {item.student_a.name} — {item.student_b.name}
+                      </button>
+                      {item.paste_identical ? (
+                        <span className="mt-1 block">
+                          <Badge tone="pink">Tempelan identik</Badge>
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="max-w-[280px]">{item.question_prompt}</td>
+                    <td>{Math.round(item.score * 100)}%</td>
+                    <td>
+                      <Badge tone={similarityLevelTone(item.level)}>
+                        {item.level}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {selectedPair ? (
+            <section className="mt-4 border-t border-line pt-4">
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <b className="text-[10px]">
+                  Skor kemiripan {Math.round(selectedPair.score * 100)}%
+                </b>
+                <Badge tone={similarityLevelTone(selectedPair.level)}>
+                  {selectedPair.level}
+                </Badge>
+                {selectedPair.paste_identical ? (
+                  <Badge tone="pink">Tempelan identik</Badge>
+                ) : null}
+              </div>
+              <h3 className="mb-3 mt-0 text-[11px]">
+                {selectedPair.question_prompt}
+              </h3>
+              {activePartner.status === 'loading' ? (
+                <LoadingState>Memuat jawaban pembanding...</LoadingState>
+              ) : activePartner.status === 'error' ? (
+                <ErrorState
+                  action={
+                    <Button
+                      onClick={() => {
+                        if (selectedPairId === null) return
+                        setPartner({
+                          status: 'loading',
+                          resultId: selectedPairId,
+                        })
+                        setPartnerRetry((value) => value + 1)
+                      }}
+                      variant="secondary"
+                    >
+                      Coba lagi
+                    </Button>
+                  }
+                  compact
+                  title="Jawaban pembanding gagal dimuat."
+                >
+                  {activePartner.error}
+                </ErrorState>
+              ) : activePartner.status === 'ready' &&
+                currentAnswer &&
+                partnerAnswer ? (
+                <div className="grid grid-cols-2 gap-3 max-[760px]:grid-cols-1">
+                  <article className="min-w-0 rounded-lg border border-line p-3">
+                    <h4 className="mb-2 mt-0 text-[10px]">{currentName}</h4>
+                    <div className="whitespace-pre-wrap break-words rounded bg-[#f7f9f8] p-3 text-[10px] leading-[1.7]">
+                      <MatchedAnswerText
+                        content={currentAnswer.content}
+                        parts={selectedPair.matched_parts}
+                      />
+                    </div>
+                  </article>
+                  <article className="min-w-0 rounded-lg border border-line p-3">
+                    <h4 className="mb-2 mt-0 text-[10px]">{partnerName}</h4>
+                    <div className="whitespace-pre-wrap break-words rounded bg-[#f7f9f8] p-3 text-[10px] leading-[1.7]">
+                      <MatchedAnswerText
+                        content={partnerAnswer.content}
+                        parts={selectedPair.matched_parts}
+                      />
+                    </div>
+                  </article>
+                </div>
+              ) : (
+                <ErrorState compact title="Jawaban pasangan tidak ditemukan.">
+                  Muat ulang halaman untuk mencoba kembali.
+                </ErrorState>
+              )}
+            </section>
+          ) : null}
+        </>
+      )}
+      <p className="mb-0 mt-4 border-t border-line pt-3 text-[9px] leading-[1.6] text-muted">
+        Perhitungan otomatis. Kode sederhana wajar mirip; mengganti nama
+        variabel atau menulis ulang tidak tertangkap. Keputusan ada pada guru.
+      </p>
+    </ContentCard>
+  )
+}
+
 export function ReviewPage() {
   const { submissionId } = useParams()
+  const [searchParams] = useSearchParams()
   const id = parseRecordId(submissionId)
+  const compareAnswerId = parseRecordId(searchParams.get('compare') ?? undefined)
   const resource = useResource<TeacherSubmissionDetail>(id ? endpoints.teacher.submission(id) : null)
   if (resource.status !== 'ready') return <ResourceState emptyTitle="Detail pengerjaan kosong" resource={resource} />
-  return <ReviewEditor key={resource.data.submission_id} submission={resource.data} submissionId={resource.data.submission_id} />
+  return <ReviewEditor key={`${resource.data.submission_id}-${compareAnswerId ?? ''}`} submission={resource.data} submissionId={resource.data.submission_id} compareAnswerId={compareAnswerId} />
 }
