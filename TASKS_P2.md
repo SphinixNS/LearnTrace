@@ -265,6 +265,8 @@ Jangan memotong aturan netral/prompt: itu yang menjaga nama baik aplikasi saat d
 - Pengerjaan belum dikumpulkan → pesan "Kumpulkan dulu sebelum minta saran", bukan tampilan kosong.
 - `npm run build` dan `npm run lint` lulus.
 
+**Catatan implementasi FE-22:** Panel meminta saran hanya setelah klik guru melalui `POST /teacher/submissions/:id/ai-suggestion`. Saran dan feedback umum hanya mengisi state form, menandai perubahan belum disimpan, dan tetap harus disimpan lewat tombol nilai yang sudah ada. Pesan persetujuan pengiriman teks jawaban tampil dekat tombol; error AI dipetakan ke pesan yang netral dan bisa dicoba ulang. Saran jawaban singkat yang memakai hasil auto-grade diberi label sistem.
+
 ---
 
 ### FE-23 — Panel "Penjelas kode" di Tinjau

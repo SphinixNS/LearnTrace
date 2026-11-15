@@ -17,6 +17,7 @@ import type {
   GradeSubmissionInput,
   Paginated,
   TeacherAnswerSummary,
+  TeacherAISuggestionResponse,
   TeacherReviewAnswer,
   TeacherSimilarityItem,
   TeacherSubmissionDetail,
@@ -164,6 +165,17 @@ function summaryErrorMessage(error: unknown) {
   return errorMessage(error)
 }
 
+function aiSuggestionErrorMessage(error: unknown) {
+  if (error instanceof ApiError) {
+    if (error.code === 'AI_NOT_CONFIGURED') return 'AI belum dikonfigurasi. Hubungi Admin di Pengaturan Sistem.'
+    if (error.code === 'AI_TIMEOUT') return 'AI tidak menjawab, coba lagi.'
+    if (error.code === 'FORBIDDEN' || error.code === 'TEACHER_SUBMISSION_FORBIDDEN') return 'Anda tidak memiliki akses untuk meminta saran nilai ini.'
+    if (error.code === 'SUBMISSION_NOT_SUBMITTED') return 'Kumpulkan dulu sebelum minta saran.'
+    if (error.code.startsWith('AI_')) return 'Saran AI gagal dibuat. Coba lagi atau hubungi Admin di Pengaturan Sistem.'
+  }
+  return errorMessage(error)
+}
+
 function useSubmissionNavigation(assignmentId: number, submissionId: number) {
   const [state, setState] = useState<{ status: 'loading' } | { status: 'error'; error: string } | { status: 'ready'; page: number; totalPages: number; rows: TeacherSubmissionRow[] }>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -233,6 +245,12 @@ function ReviewEditor({
   const [gradeResult, setGradeResult] = useState<{ total_score: number; graded_at: string } | null>(null)
   const [autoGrading, setAutoGrading] = useState(false)
   const [autoGradeNotice, setAutoGradeNotice] = useState('')
+  const [autoGradedAnswerIds, setAutoGradedAnswerIds] = useState<Set<number>>(
+    () => new Set(submission.answers.filter((answer) => answer.auto_graded).map((answer) => answer.answer_id)),
+  )
+  const [aiSuggestion, setAiSuggestion] = useState<TeacherAISuggestionResponse | null>(null)
+  const [aiSuggestionLoading, setAiSuggestionLoading] = useState(false)
+  const [aiSuggestionError, setAiSuggestionError] = useState('')
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null)
 
   const loadReplay = async (signal: AbortSignal) => {
@@ -395,6 +413,7 @@ function ReviewEditor({
         for (const answer of result.answers) next[answer.answer_id] = answer.feedback ?? ''
         return next
       })
+      setAutoGradedAnswerIds((current) => new Set([...current, ...result.answers.map((answer) => answer.answer_id)]))
       setSaveState('dirty')
       setAutoGradeNotice(result.updated_count ? `${result.updated_count} jawaban singkat dinilai otomatis. Periksa hasil lalu simpan penilaian.` : 'Tidak ada jawaban singkat yang dapat dinilai otomatis.')
     } catch (error) {
@@ -402,6 +421,51 @@ function ReviewEditor({
     } finally {
       setAutoGrading(false)
     }
+  }
+
+  const requestAISuggestions = async () => {
+    setAiSuggestionLoading(true)
+    setAiSuggestionError('')
+    setAiSuggestion(null)
+    try {
+      const response = await api.post<TeacherAISuggestionResponse>(
+        endpoints.teacher.submissionAISuggestion(submissionId),
+      )
+      setAiSuggestion({
+        ...response,
+        suggestions: Array.isArray(response.suggestions) ? response.suggestions : [],
+      })
+    } catch (error) {
+      setAiSuggestionError(aiSuggestionErrorMessage(error))
+    } finally {
+      setAiSuggestionLoading(false)
+    }
+  }
+
+  const applyAISuggestion = (suggestion: TeacherAISuggestionResponse['suggestions'][number]) => {
+    setScores((current) => ({ ...current, [suggestion.answer_id]: String(suggestion.suggested_score) }))
+    setFeedback((current) => ({ ...current, [suggestion.answer_id]: suggestion.suggested_feedback ?? '' }))
+    setScoreErrors((current) => ({ ...current, [suggestion.answer_id]: '' }))
+    setSaveError('')
+    setSaveState('dirty')
+  }
+
+  const applyAllAISuggestions = () => {
+    if (!aiSuggestion) return
+    setScores((current) => {
+      const next = { ...current }
+      for (const suggestion of aiSuggestion.suggestions) next[suggestion.answer_id] = String(suggestion.suggested_score)
+      return next
+    })
+    setFeedback((current) => {
+      const next = { ...current }
+      for (const suggestion of aiSuggestion.suggestions) next[suggestion.answer_id] = suggestion.suggested_feedback ?? ''
+      return next
+    })
+    if (aiSuggestion.general_feedback_suggestion != null) setGeneralFeedback(aiSuggestion.general_feedback_suggestion)
+    setScoreErrors({})
+    setSaveError('')
+    setSaveState('dirty')
   }
 
   const tabs: ReviewTab[] = [
@@ -506,6 +570,29 @@ function ReviewEditor({
 
       {tab === 'Penilaian' ? <ContentCard>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><span className="mb-[6px] block font-heading text-[9px] font-extrabold tracking-[0.13em] text-brand">PENILAIAN</span><h2 className="mb-0 mt-1 font-heading text-[18px]">Nilai dan feedback</h2></div><Button disabled={autoGrading || isGraded || !submission.answers.some((answer) => answer.type === 'short')} onClick={() => void runAutoGrade()} variant="secondary">{autoGrading ? 'Menilai...' : 'Nilai otomatis jawaban singkat'}</Button></div>
+        <section aria-label="Saran nilai AI" className="mb-5 rounded-xl border border-[#d9e5de] bg-[#f8fbf9] p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <div><h3 className="m-0 font-heading text-[14px]">Saran nilai (AI)</h3><p className="mb-0 mt-1 max-w-[760px] text-[9px] leading-[1.6] text-muted">Teks jawaban akan dikirim ke penyedia AI. Semua saran bisa diubah. Bukan bukti pelanggaran. Keputusan ada pada guru.</p></div>
+            <Button disabled={aiSuggestionLoading} onClick={() => void requestAISuggestions()} variant="secondary">{aiSuggestionLoading ? 'Meminta saran...' : aiSuggestion ? 'Minta saran baru' : 'Saran nilai (AI)'}</Button>
+          </div>
+          {aiSuggestionLoading ? <LoadingState compact>Meminta saran dari server...</LoadingState> : null}
+          {aiSuggestionError ? <ErrorState action={<Button disabled={aiSuggestionLoading} onClick={() => void requestAISuggestions()} variant="secondary">Coba lagi</Button>} compact title="Saran nilai tidak tersedia.">{aiSuggestionError}</ErrorState> : null}
+          {aiSuggestion && !aiSuggestionLoading ? <div className="mt-3 border-t border-line pt-3">
+            <div className="mb-3 flex flex-wrap items-center gap-2"><Badge tone="blue">Model: {aiSuggestion.model_used || 'Tidak ada panggilan AI (hasil otomatis)'}</Badge><span className="text-[9px] text-muted">Saran tidak mengubah nilai resmi sampai disimpan lewat form.</span><Button className="ml-auto" disabled={isGraded || aiSuggestion.suggestions.length === 0} onClick={applyAllAISuggestions} variant="secondary">Pakai semua</Button></div>
+            {aiSuggestion.suggestions.length ? <div className="space-y-2">{aiSuggestion.suggestions.map((suggestion, index) => {
+              const answer = answerById.get(suggestion.answer_id)
+              const followsAutoGrade = suggestion.type === 'short' && (autoGradedAnswerIds.has(suggestion.answer_id) || answer?.auto_graded === true)
+              return <article className="rounded-lg border border-line bg-white p-3" key={suggestion.answer_id}>
+                <div className="mb-2 flex flex-wrap items-center gap-2"><b className="text-[10px]">Soal {index + 1}</b><Badge tone="blue">{questionType(suggestion.type)}</Badge><span className="ml-auto text-[10px] font-bold">Saran {suggestion.suggested_score} / {suggestion.weight}</span></div>
+                <p className="mb-2 mt-0 text-[9px] font-semibold leading-[1.5]">{suggestion.question_prompt}</p>
+                {followsAutoGrade ? <p className="mb-2 mt-0 text-[9px] text-brand">Dinilai otomatis oleh sistem; saran mengikuti hasil tersebut.</p> : null}
+                <p className="mb-3 mt-0 whitespace-pre-wrap text-[10px] leading-[1.6]">{suggestion.suggested_feedback || 'Tidak ada saran feedback untuk soal ini.'}</p>
+                <Button disabled={isGraded} onClick={() => applyAISuggestion(suggestion)} variant="secondary">Pakai saran</Button>
+              </article>
+            })}</div> : <EmptyState description="Server tidak mengembalikan saran untuk soal mana pun." title="Saran kosong" />}
+            {aiSuggestion.general_feedback_suggestion ? <div className="mt-3 rounded-lg border border-line bg-white p-3"><b className="text-[10px]">Saran feedback umum</b><p className="mb-0 mt-2 whitespace-pre-wrap text-[10px] leading-[1.6]">{aiSuggestion.general_feedback_suggestion}</p></div> : null}
+          </div> : null}
+        </section>
         {autoGradeNotice ? <div className="mb-3 rounded-lg bg-brand-soft p-3 text-[9px] text-brand" role="status">{autoGradeNotice}</div> : null}
         {submission.answers.length ? submission.answers.map((answer, index) => <article className="border-t border-line py-4" key={answer.answer_id}>
           <div className="mb-2 flex items-center gap-2"><b className="text-[10px]">Soal {index + 1}</b><Badge tone="blue">{questionType(answer.type)}</Badge>{answer.auto_graded ? <Badge tone="green">Dinilai otomatis</Badge> : null}<span className="ml-auto text-[9px] text-muted">Bobot {answer.weight}</span></div>

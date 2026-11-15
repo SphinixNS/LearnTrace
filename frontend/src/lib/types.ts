@@ -760,3 +760,20 @@ export type GradeSubmissionInput = {
   answers: GradeAnswerInput[]
   general_feedback?: string | null
 }
+
+export type TeacherAISuggestionAnswer = {
+  answer_id: number
+  question_id: number
+  question_prompt: string
+  type: QuestionType
+  weight: number
+  suggested_score: number
+  suggested_feedback: string | null
+}
+
+export type TeacherAISuggestionResponse = {
+  suggestions: TeacherAISuggestionAnswer[]
+  general_feedback_suggestion: string | null
+  model_used: string
+  created_at: ApiDate
+}
