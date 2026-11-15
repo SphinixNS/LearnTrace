@@ -1,0 +1,70 @@
+info:
+  name: 1. Minta Penjelasan Kode
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/answers/1/ai-explanation"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** meminta penjelasan AI untuk satu jawaban bertipe `code` atau
+  `query`. Isi permintaan kosong - semua disusun backend dari teks jawaban.
+
+  **Token:** `{{guruToken}}`. Ganti ID `1` pada URL dengan ID jawaban milik
+  tugas guru yang login.
+
+  **Hasil yang diharapkan - 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Penjelasan kode AI berhasil dibuat",
+    "data": {
+      "answer_id": 501,
+      "question_id": 104,
+      "explanation": "Fungsi ini menerima dua angka lalu mengembalikan hasil penjumlahannya. Nilai dikembalikan langsung tanpa menyimpan variabel antara.",
+      "issues": [
+        {
+          "description": "Tipe parameter belum diperiksa, sehingga pemanggilan dengan teks dapat menghasilkan penggabungan, bukan penjumlahan.",
+          "line": 1
+        }
+      ],
+      "summary": "Fungsi penjumlahan sederhana tanpa pemeriksaan tipe.",
+      "model_used": "model-a",
+      "created_at": "2026-11-15T09:00:00.123456Z"
+    }
+  }
+  ```
+
+  - `issues` boleh kosong (`[]`).
+  - `line` hanya ada bila AI yakin nomor barisnya; selain itu tidak dikirim.
+  - Penjelasan bukan vonis dan tidak mengubah nilai. Menyimpan nilai tetap
+    lewat `PUT /api/v1/teacher/submissions/:id/grade` (BE-17).
+  - Kode tidak pernah dijalankan.
+
+  **Kalau gagal:**
+
+  | HTTP | Kode | Penyebab |
+  |---|---|---|
+  | 400 | `VALIDATION_ERROR` | ID jawaban tidak valid |
+  | 400 | `TYPE_NOT_SUPPORTED` | Jawaban bukan tipe `code`/`query` |
+  | 400 | `CONTENT_EMPTY` | Jawaban kosong atau terlalu pendek |
+  | 400 | `AI_NOT_CONFIGURED` | Base URL / API key / model belum lengkap di Pengaturan Sistem |
+  | 403 | `FORBIDDEN` | Jawaban bukan milik tugas guru ini |
+  | 404 | `ANSWER_NOT_FOUND` | Jawaban tidak ada |
+  | 502 | `AI_AUTH_FAILED` | API key ditolak penyedia |
+  | 502 | `AI_TIMEOUT` | Penyedia terlalu lambat |
+  | 502 | `AI_UNAVAILABLE` | Penyedia tidak bisa dihubungi |
+  | 502 | `AI_RESPONSE_INVALID` | Keluaran tidak bisa dibaca, sudah diulang sekali |

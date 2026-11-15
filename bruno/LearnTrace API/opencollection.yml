@@ -28,7 +28,7 @@ docs:
     | **0. Mulai di Sini** | Cek server, login tiga peran, contoh login gagal, uji 404. |
     | **1. Autentikasi & Sesi** | `GET /auth/me` untuk tiap peran, ganti password beserta semua kegagalannya, token lama yang ditolak. |
     | **2. Admin** | Semua endpoint `/admin/...`, dikelompokkan per fitur: Dashboard, Pengguna, Kelas, Mapel, Penautan Kelas-Mapel, Ganti Mapel Guru, Pengaturan Sistem, dan Log Audit (termasuk impor CSV akun/keanggotaan). |
-    | **3. Guru** | Endpoint guru: dashboard, kelas, tugas (BE-07..BE-09), monitoring pengerjaan (BE-15..BE-18), kemiripan antar siswa (BE-22), ringkasan proses (BE-23), referensi AI per soal (BE-24), dan saran nilai AI (BE-25). |
+    | **3. Guru** | Endpoint guru: dashboard, kelas, tugas (BE-07..BE-09), monitoring pengerjaan (BE-15..BE-18), kemiripan antar siswa (BE-22), ringkasan proses (BE-23), referensi AI per soal (BE-24), saran nilai AI (BE-25), dan penjelas kode (BE-26). |
     | **4. Siswa** | Endpoint siswa: tugas, mulai mengerjakan, workspace & autosave, catatan aktivitas, dan hasil (BE-10..BE-14). |
 
     Kondisi gagal tidak lagi diletakkan di folder terpisah. Setiap kondisi berada di **folder fitur yang bersangkutan** — misalnya penolakan input pengguna ada di `2. Admin/2.2 Pengguna`, penolakan akses admin ada di `2. Admin/2.1 Dashboard`.

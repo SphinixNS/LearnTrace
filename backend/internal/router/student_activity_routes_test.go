@@ -20,7 +20,7 @@ func TestStudentActivityEventsRouteRequiresStudent(t *testing.T) {
 	studentHandler := handler.NewStudentHandler(service.NewStudentService(nil))
 	r := newWithHandlersAndClass(
 		&config.Config{JWTSecret: secret},
-		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, studentHandler,
+		nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, studentHandler,
 	)
 
 	teacherToken, err := jwt.GenerateToken(2, "teacher@example.test", "teacher", "session", secret, time.Hour)

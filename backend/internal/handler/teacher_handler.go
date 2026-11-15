@@ -338,6 +338,16 @@ func writeTeacherError(c *gin.Context, err error) {
 	case errors.Is(err, service.ErrAIReferenceNotConfigured):
 		response.Error(c, http.StatusBadRequest, err.Error(), "AI_NOT_CONFIGURED")
 
+	// BE-26 errors
+	case errors.Is(err, service.ErrExplanationAnswerNotFound):
+		response.Error(c, http.StatusNotFound, err.Error(), "ANSWER_NOT_FOUND")
+	case errors.Is(err, service.ErrExplanationForbidden):
+		response.Error(c, http.StatusForbidden, err.Error(), "FORBIDDEN")
+	case errors.Is(err, service.ErrExplanationTypeNotSupported):
+		response.Error(c, http.StatusBadRequest, err.Error(), "TYPE_NOT_SUPPORTED")
+	case errors.Is(err, service.ErrExplanationContentEmpty):
+		response.Error(c, http.StatusBadRequest, err.Error(), "CONTENT_EMPTY")
+
 	// BE-25 errors: AI_NOT_CONFIGURED 400 (pengaturan belum lengkap),
 	// sisanya kegagalan upstream AI → 502 Bad Gateway.
 	case errors.Is(err, service.ErrAINotConfigured):
