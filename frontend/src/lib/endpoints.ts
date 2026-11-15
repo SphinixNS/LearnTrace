@@ -13,9 +13,12 @@ export const endpoints = {
     userOptions: '/admin/user-options',
     userStatus: (id: number | string) => `/admin/users/${id}/status`,
     userResetPassword: (id: number | string) => `/admin/users/${id}/reset-password`,
+    userImport: '/admin/users/import',
     classes: '/admin/classes',
     class: (id: number | string) => `/admin/classes/${id}`,
     classStudents: (id: number | string) => `/admin/classes/${id}/students`,
+    classStudentImport: (id: number | string) =>
+      `/admin/classes/${id}/students/import`,
     classStudent: (classId: number | string, studentId: number | string) =>
       `/admin/classes/${classId}/students/${studentId}`,
     subjects: '/admin/subjects',
@@ -38,8 +41,13 @@ export const endpoints = {
     assignmentPublish: (id: number | string) => `/teacher/assignments/${id}/publish`,
     assignmentClose: (id: number | string) => `/teacher/assignments/${id}/close`,
     assignmentSubmissions: (id: number | string) => `/teacher/assignments/${id}/submissions`,
+    assignmentSimilarities: (id: number | string) =>
+      `/teacher/assignments/${id}/similarities`,
+    assignmentAIReferences: (id: number | string) =>
+      `/teacher/assignments/${id}/ai-references`,
     assignmentExportCsv: (id: number | string) => `/teacher/assignments/${id}/export.csv`,
     submission: (id: number | string) => `/teacher/submissions/${id}`,
+    answerSummary: (id: number | string) => `/teacher/answers/${id}/summary`,
     submissionReplay: (id: number | string) => `/teacher/submissions/${id}/replay`,
     submissionTimeline: (id: number | string) => `/teacher/submissions/${id}/timeline`,
     submissionGrade: (id: number | string) => `/teacher/submissions/${id}/grade`,

@@ -10,11 +10,14 @@ import { Modal } from '../../components/app/Modal'
 import { Page, PageHeader } from '../../components/app/Page'
 import { ErrorState, LoadingState, ResourceState } from '../../components/app/states'
 import { ApiError, api, errorMessage } from '../../lib/api'
+import { downloadCsv } from '../../lib/csv'
 import { endpoints } from '../../lib/endpoints'
 import { parseRecordId } from '../../app/paths'
 import type {
   AdminClassDetail,
   AdminClassSubjectLink,
+  ImportClassStudentsResult,
+  ImportFailedRow,
   AdminSubjectOption,
   AdminTeacherOptions,
   AdminUserListItem,
@@ -26,6 +29,7 @@ import { useResource } from '../../lib/useResource'
 type ModalKind =
   | null
   | 'student'
+  | 'import-students'
   | 'subject'
   | 'rename'
   | 'detach'
@@ -99,6 +103,203 @@ function classSubjectErrorMessage(error: unknown): string {
   }
 
   return errorMessage(error)
+}
+
+function importFailureLabel(row: ImportFailedRow): string {
+  const reasons: Record<string, string> = {
+    ROW_EMAIL_INVALID: 'Format email tidak valid.',
+    ROW_STUDENT_ALREADY_HAS_CLASS: 'Siswa sudah terdaftar di kelas lain.',
+    ROW_STUDENT_NOT_FOUND: 'Akun siswa tidak ditemukan.',
+  }
+  return reasons[row.reason] ?? row.reason
+}
+
+function importStudentsErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    const messages: Record<string, string> = {
+      FILE_MISSING: 'Pilih berkas CSV terlebih dahulu.',
+      EMPTY_FILE: 'Berkas kosong atau hanya berisi header.',
+      HEADER_INVALID: 'Header CSV tidak cocok dengan template.',
+      ROWS_TOO_MANY: 'Berkas CSV maksimal berisi 500 baris data.',
+      FILE_TOO_LARGE: 'Ukuran berkas CSV maksimal 2 MB.',
+      CLASS_NOT_FOUND: 'Kelas tidak ditemukan. Muat ulang halaman ini.',
+    }
+    return messages[error.code] ?? error.message
+  }
+  return errorMessage(error)
+}
+
+function ImportStudentsModal({
+  classId,
+  onClose,
+  onImported,
+}: {
+  classId: number
+  onClose: () => void
+  onImported: (result: ImportClassStudentsResult) => void
+}) {
+  const [file, setFile] = useState<File | null>(null)
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (!file) {
+      setError('Pilih berkas CSV terlebih dahulu.')
+      return
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setError('Ukuran berkas CSV maksimal 2 MB.')
+      return
+    }
+
+    const formData = new FormData()
+    formData.append('file', file)
+    setSubmitting(true)
+    setError('')
+    try {
+      const result = await api.post<ImportClassStudentsResult>(
+        endpoints.admin.classStudentImport(classId),
+        formData,
+      )
+      onImported(result)
+    } catch (requestError) {
+      setError(importStudentsErrorMessage(requestError))
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  return (
+    <Modal onClose={submitting ? undefined : onClose} variant="admin">
+      <header className="mb-[18px] flex items-start justify-between">
+        <div>
+          <h2 className="m-0 font-heading text-[18px]">Impor siswa (CSV)</h2>
+          <p className="mb-0 mt-1 text-[9px] text-muted">
+            Maksimal 500 baris dan 2 MB. Isi kolom email dengan akun siswa yang
+            sudah ada; siswa yang masih terdaftar di kelas lain akan dilaporkan
+            gagal.
+          </p>
+        </div>
+        <button
+          aria-label="Tutup"
+          className="border-0 bg-transparent disabled:opacity-45"
+          disabled={submitting}
+          onClick={onClose}
+          type="button"
+        >
+          <Icon name="close" />
+        </button>
+      </header>
+      <form onSubmit={(event) => void submit(event)}>
+        <label className="mb-2 block text-[9px] font-bold" htmlFor="class-student-import-file">
+          Berkas CSV
+        </label>
+        <input
+          accept=".csv,text/csv"
+          className="block w-full rounded-lg border border-line p-3 text-[10px]"
+          disabled={submitting}
+          id="class-student-import-file"
+          onChange={(event) => {
+            setFile(event.target.files?.[0] ?? null)
+            setError('')
+          }}
+          type="file"
+        />
+        {error ? (
+          <div
+            className="mt-[13px] rounded-lg bg-[#fbf0f1] p-[10px] text-[9px] text-[#8b4f5c]"
+            role="alert"
+          >
+            {error}
+          </div>
+        ) : null}
+        <div className="mt-5 flex flex-wrap justify-between gap-2">
+          <Button
+            disabled={submitting}
+            onClick={() =>
+              downloadCsv('contoh-impor-siswa-kelas.csv', [
+                ['email'],
+                ['siswa@example.com'],
+              ])
+            }
+            type="button"
+            variant="secondary"
+          >
+            Unduh contoh CSV
+          </Button>
+          <div className="flex gap-2">
+            <Button
+              disabled={submitting}
+              onClick={onClose}
+              type="button"
+              variant="ghost"
+            >
+              Batal
+            </Button>
+            <Button disabled={submitting} type="submit">
+              {submitting ? 'Mengimpor...' : 'Kirim'}
+            </Button>
+          </div>
+        </div>
+      </form>
+    </Modal>
+  )
+}
+
+function ClassImportResultModal({
+  result,
+  onClose,
+}: {
+  result: ImportClassStudentsResult
+  onClose: () => void
+}) {
+  return (
+    <Modal onClose={onClose} variant="admin">
+      <header className="mb-4 flex items-start justify-between">
+        <div>
+          <h2 className="m-0 font-heading text-[18px]">Hasil impor siswa</h2>
+          <p className="mb-0 mt-1 text-[10px] text-muted">
+            {result.added_count} siswa ditambahkan · {result.failed_rows.length}{' '}
+            baris gagal
+          </p>
+        </div>
+        <button
+          aria-label="Tutup laporan impor"
+          className="border-0 bg-transparent"
+          onClick={onClose}
+          type="button"
+        >
+          <Icon name="close" />
+        </button>
+      </header>
+      {result.failed_rows.length ? (
+        <div className="max-h-64 overflow-auto rounded-lg border border-line">
+          <table>
+            <thead>
+              <tr>
+                <th>Baris</th>
+                <th>Email</th>
+                <th>Alasan</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.failed_rows.map((row, index) => (
+                <tr key={`${row.row}-${row.email}-${index}`}>
+                  <td>{row.row}</td>
+                  <td>{row.email || '-'}</td>
+                  <td>{importFailureLabel(row)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      <Button className="mt-5 w-full" onClick={onClose}>
+        Selesai
+      </Button>
+    </Modal>
+  )
 }
 
 function AddStudentModal({
@@ -815,6 +1016,8 @@ export function AdminClassDetailPage() {
     null,
   )
   const [notice, setNotice] = useState('')
+  const [importResult, setImportResult] =
+    useState<ImportClassStudentsResult | null>(null)
   const resource = useResource<AdminClassDetail>(
     id ? endpoints.admin.class(id) : null,
   )
@@ -833,7 +1036,17 @@ export function AdminClassDetailPage() {
   }, [notice])
 
   if (resource.status !== 'ready') {
-    return <ResourceState emptyTitle="Detail kelas kosong" resource={resource} />
+    return (
+      <>
+        <ResourceState emptyTitle="Detail kelas kosong" resource={resource} />
+        {importResult ? (
+          <ClassImportResultModal
+            onClose={() => setImportResult(null)}
+            result={importResult}
+          />
+        ) : null}
+      </>
+    )
   }
 
   const classroom = resource.data
@@ -925,6 +1138,12 @@ export function AdminClassDetailPage() {
               </h2>
             </div>
             <div className="flex gap-2 max-[760px]:flex-wrap">
+              <Button
+                onClick={() => setModal('import-students')}
+                variant="secondary"
+              >
+                Impor siswa (CSV)
+              </Button>
               <Button onClick={() => setModal('student')}>
                 <Icon name="plus" size={15} /> Tambah Siswa
               </Button>
@@ -1070,6 +1289,25 @@ export function AdminClassDetailPage() {
           }}
         />
       )}
+
+      {modal === 'import-students' && (
+        <ImportStudentsModal
+          classId={classroom.id}
+          onClose={() => setModal(null)}
+          onImported={(result) => {
+            setModal(null)
+            setImportResult(result)
+            resource.retry()
+          }}
+        />
+      )}
+
+      {importResult ? (
+        <ClassImportResultModal
+          onClose={() => setImportResult(null)}
+          result={importResult}
+        />
+      ) : null}
 
       {modal === 'subject' && (
         <LinkSubjectModal

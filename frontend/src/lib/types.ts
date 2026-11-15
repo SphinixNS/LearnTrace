@@ -85,6 +85,29 @@ export type ResetAdminPasswordResponse = {
   must_change_password: boolean
 }
 
+export type ImportFailedRow = {
+  row: number
+  email: string
+  reason: string
+}
+
+export type ImportTemporaryPassword = {
+  name: string
+  email: string
+  temporary_password: string
+}
+
+export type ImportUsersResult = {
+  created_count: number
+  failed_rows: ImportFailedRow[]
+  temporary_passwords: ImportTemporaryPassword[]
+}
+
+export type ImportClassStudentsResult = {
+  added_count: number
+  failed_rows: ImportFailedRow[]
+}
+
 export type ClassRoom = {
   id: number
   name: string
@@ -334,6 +357,7 @@ export type AdminClassSubjectLink = {
 }
 
 export type TeacherAssignmentDetail = AssignmentDetail & {
+  ai_reference_enabled: boolean
   paste_high: number
   paste_medium: number
   submissions: Array<{
@@ -407,6 +431,62 @@ export type TeacherSubmissionDetail = {
   metrics: TeacherReviewMetrics
   level: IndicatorLevel
   level_reason: string
+}
+
+export type TeacherSimilarityItem = {
+  result_id: number
+  question_id: number
+  question_prompt: string
+  student_a: { id: number; name: string }
+  student_b: { id: number; name: string }
+  answer_id_a: number
+  answer_id_b: number
+  score: number
+  level: string
+  paste_identical: boolean
+  matched_parts: Array<{ text: string }>
+}
+
+export type TeacherSimilarityListResponse = {
+  items: TeacherSimilarityItem[]
+  total: number
+  page: number
+  limit: number
+}
+
+export type TeacherAnswerSummary = {
+  answer_id: number
+  level: string
+  summary: string
+  evidence: Array<{
+    label: string
+    type: string
+    seq: number
+    offset_ms: number
+  }>
+  source: string
+  created_at: ApiDate
+}
+
+export type AIReference = {
+  provider: string
+  model: string
+  status: 'success' | 'failed'
+  error_message: string | null
+  content: string | null
+}
+
+export type AIReferenceQuestion = {
+  question_id: number
+  prompt: string
+  type: QuestionType
+  references: AIReference[]
+  generated_at: ApiDate | null
+}
+
+export type AIReferenceListResponse = {
+  items: AIReferenceQuestion[]
+  info?: string
 }
 
 // ---------------------------------------------------------------------------
