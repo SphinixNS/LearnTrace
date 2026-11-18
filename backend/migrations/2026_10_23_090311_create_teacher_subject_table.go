@@ -17,11 +17,11 @@ func CreateTeacherSubjectTable() interfaces.Migration {
 }
 
 func (t *TeacherSubjectTable) Up() error {
-	return mysql.Schema.Create("TeacherSubject", teacherSubjectTableBlueprint)
+	return mysql.Schema.Create("teachersubject", teacherSubjectTableBlueprint)
 }
 
 func (t *TeacherSubjectTable) Down() error {
-	return mysql.Schema.DropIfExists("TeacherSubject")
+	return mysql.Schema.DropIfExists("teachersubject")
 }
 
 // Note: unique composite (teacher_id, subject_id) belum bisa dibuat lewat DSL.
@@ -31,6 +31,6 @@ func teacherSubjectTableBlueprint(table interfaces.Blueprint) {
 	table.Integer("subject_id", 20).Index()
 	table.DateTime("created_at")
 	table.DateTime("updated_at")
-	table.Foreign("teacher_id").Reference("id").On("Teacher").OnDelete("RESTRICT").OnUpdate("RESTRICT")
-	table.Foreign("subject_id").Reference("id").On("Subject").OnDelete("RESTRICT").OnUpdate("RESTRICT")
+	table.Foreign("teacher_id").Reference("id").On("teacher").OnDelete("RESTRICT").OnUpdate("RESTRICT")
+	table.Foreign("subject_id").Reference("id").On("subject").OnDelete("RESTRICT").OnUpdate("RESTRICT")
 }

@@ -17,11 +17,11 @@ func CreateAIReferenceAnswerTable() interfaces.Migration {
 }
 
 func (t *AIReferenceAnswerTable) Up() error {
-	return mysql.Schema.Create("AIReferenceAnswer", aiReferenceAnswerTableBlueprint)
+	return mysql.Schema.Create("aireferenceanswer", aiReferenceAnswerTableBlueprint)
 }
 
 func (t *AIReferenceAnswerTable) Down() error {
-	return mysql.Schema.DropIfExists("AIReferenceAnswer")
+	return mysql.Schema.DropIfExists("aireferenceanswer")
 }
 
 // Note: unique composite (question_id, model) belum bisa dibuat lewat DSL.
@@ -34,5 +34,5 @@ func aiReferenceAnswerTableBlueprint(table interfaces.Blueprint) {
 	table.Text("content").Nullable()
 	table.String("error_message", 255).Nullable()
 	table.DateTime("created_at")
-	table.Foreign("question_id").Reference("id").On("Question").OnDelete("CASCADE").OnUpdate("RESTRICT")
+	table.Foreign("question_id").Reference("id").On("question").OnDelete("CASCADE").OnUpdate("RESTRICT")
 }

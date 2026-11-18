@@ -17,11 +17,11 @@ func CreateAdminTable() interfaces.Migration {
 }
 
 func (t *AdminTable) Up() error {
-	return mysql.Schema.Create("Admin", adminTableBlueprint)
+	return mysql.Schema.Create("admin", adminTableBlueprint)
 }
 
 func (t *AdminTable) Down() error {
-	return mysql.Schema.DropIfExists("Admin")
+	return mysql.Schema.DropIfExists("admin")
 }
 
 func adminTableBlueprint(table interfaces.Blueprint) {
@@ -30,5 +30,5 @@ func adminTableBlueprint(table interfaces.Blueprint) {
 	table.String("name", 120)
 	table.DateTime("created_at")
 	table.DateTime("updated_at")
-	table.Foreign("user_id").Reference("id").On("User").OnDelete("RESTRICT").OnUpdate("RESTRICT")
+	table.Foreign("user_id").Reference("id").On("user").OnDelete("RESTRICT").OnUpdate("RESTRICT")
 }

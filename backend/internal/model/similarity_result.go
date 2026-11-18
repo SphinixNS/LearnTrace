@@ -22,5 +22,5 @@ type SimilarityResult struct {
 }
 
 func (SimilarityResult) TableName() string {
-	return "SimilarityResult"
+	return "similarityresult"
 }

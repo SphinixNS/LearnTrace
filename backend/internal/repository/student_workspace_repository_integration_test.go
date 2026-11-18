@@ -324,7 +324,7 @@ func TestUpdateAnswerContent_LongContentNoTruncation_Integration(t *testing.T) {
 	}
 
 	var stored string
-	if err := db.Raw("SELECT content FROM `Answer` WHERE id = ?", answerID).Scan(&stored).Error; err != nil {
+	if err := db.Raw("SELECT content FROM `answer` WHERE id = ?", answerID).Scan(&stored).Error; err != nil {
 		t.Fatalf("membaca ulang jawaban gagal: %v", err)
 	}
 	if len(stored) != 100000 {
@@ -332,10 +332,10 @@ func TestUpdateAnswerContent_LongContentNoTruncation_Integration(t *testing.T) {
 	}
 
 	var colType string
-	if err := db.Raw("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_NAME = 'Answer' AND COLUMN_NAME = 'content' AND TABLE_SCHEMA = DATABASE()").Scan(&colType).Error; err != nil {
+	if err := db.Raw("SELECT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_NAME = 'answer' AND COLUMN_NAME = 'content' AND TABLE_SCHEMA = DATABASE()").Scan(&colType).Error; err != nil {
 		t.Fatalf("cek tipe kolom gagal: %v", err)
 	}
 	if colType != "mediumtext" {
-		t.Fatalf("Answer.content harus mediumtext, didapat %s", colType)
+		t.Fatalf("answer.content harus mediumtext, didapat %s", colType)
 	}
 }

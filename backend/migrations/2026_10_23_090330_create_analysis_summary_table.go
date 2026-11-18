@@ -17,11 +17,11 @@ func CreateAnalysisSummaryTable() interfaces.Migration {
 }
 
 func (t *AnalysisSummaryTable) Up() error {
-	return mysql.Schema.Create("AnalysisSummary", analysisSummaryTableBlueprint)
+	return mysql.Schema.Create("analysissummary", analysisSummaryTableBlueprint)
 }
 
 func (t *AnalysisSummaryTable) Down() error {
-	return mysql.Schema.DropIfExists("AnalysisSummary")
+	return mysql.Schema.DropIfExists("analysissummary")
 }
 
 func analysisSummaryTableBlueprint(table interfaces.Blueprint) {
@@ -33,5 +33,5 @@ func analysisSummaryTableBlueprint(table interfaces.Blueprint) {
 	table.String("source", 20)
 	table.DateTime("created_at")
 	table.DateTime("updated_at")
-	table.Foreign("answer_id").Reference("id").On("Answer").OnDelete("CASCADE").OnUpdate("RESTRICT")
+	table.Foreign("answer_id").Reference("id").On("answer").OnDelete("CASCADE").OnUpdate("RESTRICT")
 }

@@ -13,5 +13,5 @@ type SystemSetting struct {
 }
 
 func (SystemSetting) TableName() string {
-	return "SystemSetting"
+	return "systemsetting"
 }

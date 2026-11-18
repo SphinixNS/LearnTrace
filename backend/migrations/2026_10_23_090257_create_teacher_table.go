@@ -17,11 +17,11 @@ func CreateTeacherTable() interfaces.Migration {
 }
 
 func (t *TeacherTable) Up() error {
-	return mysql.Schema.Create("Teacher", teacherTableBlueprint)
+	return mysql.Schema.Create("teacher", teacherTableBlueprint)
 }
 
 func (t *TeacherTable) Down() error {
-	return mysql.Schema.DropIfExists("Teacher")
+	return mysql.Schema.DropIfExists("teacher")
 }
 
 func teacherTableBlueprint(table interfaces.Blueprint) {
@@ -30,5 +30,5 @@ func teacherTableBlueprint(table interfaces.Blueprint) {
 	table.String("name", 120)
 	table.DateTime("created_at")
 	table.DateTime("updated_at")
-	table.Foreign("user_id").Reference("id").On("User").OnDelete("RESTRICT").OnUpdate("RESTRICT")
+	table.Foreign("user_id").Reference("id").On("user").OnDelete("RESTRICT").OnUpdate("RESTRICT")
 }

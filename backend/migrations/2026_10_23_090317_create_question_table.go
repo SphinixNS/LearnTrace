@@ -17,11 +17,11 @@ func CreateQuestionTable() interfaces.Migration {
 }
 
 func (t *QuestionTable) Up() error {
-	return mysql.Schema.Create("Question", questionTableBlueprint)
+	return mysql.Schema.Create("question", questionTableBlueprint)
 }
 
 func (t *QuestionTable) Down() error {
-	return mysql.Schema.DropIfExists("Question")
+	return mysql.Schema.DropIfExists("question")
 }
 
 // Note: unique composite (assignment_id, order_no) belum bisa dibuat lewat DSL.
@@ -38,5 +38,5 @@ func questionTableBlueprint(table interfaces.Blueprint) {
 	table.DateTime("created_at")
 	table.DateTime("updated_at")
 	table.DateTime("deleted_at").Nullable().Index()
-	table.Foreign("assignment_id").Reference("id").On("Assignment").OnDelete("CASCADE").OnUpdate("RESTRICT")
+	table.Foreign("assignment_id").Reference("id").On("assignment").OnDelete("CASCADE").OnUpdate("RESTRICT")
 }

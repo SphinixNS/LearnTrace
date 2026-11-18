@@ -17,11 +17,11 @@ func CreateUserTable() interfaces.Migration {
 }
 
 func (t *UserTable) Up() error {
-	return mysql.Schema.Create("User", userTableBlueprint)
+	return mysql.Schema.Create("user", userTableBlueprint)
 }
 
 func (t *UserTable) Down() error {
-	return mysql.Schema.DropIfExists("User")
+	return mysql.Schema.DropIfExists("user")
 }
 
 func userTableBlueprint(table interfaces.Blueprint) {

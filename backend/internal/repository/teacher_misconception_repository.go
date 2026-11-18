@@ -52,7 +52,7 @@ func NewMisconceptionRepository(db *gorm.DB) MisconceptionRepository {
 
 func (r *gormMisconceptionRepository) FindMisconceptionQuestionContext(assignmentID, questionID int64) (*MisconceptionQuestionContext, error) {
 	var row MisconceptionQuestionContext
-	err := r.db.Table("`Question` AS q").
+	err := r.db.Table("`question` AS q").
 		Select("q.id AS question_id, q.assignment_id, q.type AS question_type, q.prompt, q.language").
 		Where("q.id = ? AND q.assignment_id = ?", questionID, assignmentID).
 		Scan(&row).Error
@@ -67,9 +67,9 @@ func (r *gormMisconceptionRepository) FindMisconceptionQuestionContext(assignmen
 
 func (r *gormMisconceptionRepository) ListMisconceptionAnswers(assignmentID, questionID int64) ([]MisconceptionAnswerRow, error) {
 	var rows []MisconceptionAnswerRow
-	err := r.db.Table("`Answer` AS ans").
+	err := r.db.Table("`answer` AS ans").
 		Select("ans.id AS answer_id, ans.submission_id, ans.content").
-		Joins("JOIN `Submission` AS s ON s.id = ans.submission_id").
+		Joins("JOIN `submission` AS s ON s.id = ans.submission_id").
 		Where("s.assignment_id = ? AND ans.question_id = ?", assignmentID, questionID).
 		Where("s.status IN ?", []string{"submitted", "graded"}).
 		Where("ans.content IS NOT NULL AND CHAR_LENGTH(TRIM(ans.content)) > 0").

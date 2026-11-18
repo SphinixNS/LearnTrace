@@ -17,11 +17,11 @@ func CreateClassTable() interfaces.Migration {
 }
 
 func (t *ClassTable) Up() error {
-	return mysql.Schema.Create("Class", classTableBlueprint)
+	return mysql.Schema.Create("class", classTableBlueprint)
 }
 
 func (t *ClassTable) Down() error {
-	return mysql.Schema.DropIfExists("Class")
+	return mysql.Schema.DropIfExists("class")
 }
 
 func classTableBlueprint(table interfaces.Blueprint) {

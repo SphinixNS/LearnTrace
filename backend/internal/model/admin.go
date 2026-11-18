@@ -13,5 +13,5 @@ type Admin struct {
 }
 
 func (Admin) TableName() string {
-	return "Admin"
+	return "admin"
 }

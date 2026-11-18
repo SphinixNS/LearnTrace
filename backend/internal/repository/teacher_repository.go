@@ -222,12 +222,12 @@ func (r *gormTeacherRepository) GetDashboard(teacherID int64, now time.Time) (*T
 	// Jumlah kelas unik dan seluruh tugas pada mapel yang diajar guru ini.
 	var counts TeacherDashboardCounts
 	err := r.db.
-		Table("`ClassSubject` AS cs").
+		Table("`classsubject` AS cs").
 		Select(
 			"COUNT(DISTINCT cs.class_id) AS class_count, "+
 				"COUNT(a.id) AS assignment_count",
 		).
-		Joins("LEFT JOIN `Assignment` AS a ON a.class_subject_id = cs.id").
+		Joins("LEFT JOIN `assignment` AS a ON a.class_subject_id = cs.id").
 		Where("cs.teacher_id = ?", teacherID).
 		Scan(&counts).Error
 	if err != nil {
@@ -239,14 +239,14 @@ func (r *gormTeacherRepository) GetDashboard(teacherID int64, now time.Time) (*T
 	// hanya yang menunggu penilaian.
 	var submissionCounts TeacherDashboardCounts
 	err = r.db.
-		Table("`Submission` AS s").
+		Table("`submission` AS s").
 		Select(
 			"COALESCE(SUM(CASE WHEN s.submitted_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS submitted_count, "+
 				"COALESCE(SUM(CASE WHEN s.status = 'graded' THEN 1 ELSE 0 END), 0) AS graded_count, "+
 				"COALESCE(SUM(CASE WHEN s.status = 'submitted' THEN 1 ELSE 0 END), 0) AS pending_review_count",
 		).
-		Joins("JOIN `Assignment` AS a ON a.id = s.assignment_id").
-		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
+		Joins("JOIN `assignment` AS a ON a.id = s.assignment_id").
+		Joins("JOIN `classsubject` AS cs ON cs.id = a.class_subject_id").
 		Where("cs.teacher_id = ?", teacherID).
 		Scan(&submissionCounts).Error
 	if err != nil {
@@ -263,10 +263,10 @@ func (r *gormTeacherRepository) GetDashboard(teacherID int64, now time.Time) (*T
 	// punya tenggat yang berlaku bagi siswa.
 	var deadlines []TeacherDeadline
 	err = r.db.
-		Table("`Assignment` AS a").
+		Table("`assignment` AS a").
 		Select("a.id AS assignment_id, a.title, c.name AS class_name, a.due_at").
-		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
-		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
+		Joins("JOIN `classsubject` AS cs ON cs.id = a.class_subject_id").
+		Joins("JOIN `class` AS c ON c.id = cs.class_id").
 		Where("cs.teacher_id = ? AND a.status = ? AND a.due_at >= ?", teacherID, "published", now).
 		Order("a.due_at ASC, a.id ASC").
 		Limit(5).
@@ -284,17 +284,17 @@ func (r *gormTeacherRepository) GetDashboard(teacherID int64, now time.Time) (*T
 func (r *gormTeacherRepository) ListClasses(teacherID int64) ([]TeacherClassSummary, error) {
 	var classes []TeacherClassSummary
 	err := r.db.
-		Table("`ClassSubject` AS cs").
+		Table("`classsubject` AS cs").
 		Select(
 			"c.id AS class_id, c.name AS class_name, "+
 				"cs.subject_id, s.name AS subject_name, "+
 				"COUNT(DISTINCT cst.student_id) AS student_count, "+
 				"COUNT(DISTINCT a.id) AS assignment_count",
 		).
-		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
-		Joins("JOIN `Subject` AS s ON s.id = cs.subject_id").
-		Joins("LEFT JOIN `ClassStudent` AS cst ON cst.class_id = c.id").
-		Joins("LEFT JOIN `Assignment` AS a ON a.class_subject_id = cs.id").
+		Joins("JOIN `class` AS c ON c.id = cs.class_id").
+		Joins("JOIN `subject` AS s ON s.id = cs.subject_id").
+		Joins("LEFT JOIN `classstudent` AS cst ON cst.class_id = c.id").
+		Joins("LEFT JOIN `assignment` AS a ON a.class_subject_id = cs.id").
 		Where("cs.teacher_id = ?", teacherID).
 		Group("c.id, c.name, cs.subject_id, s.name").
 		Order("c.name ASC, s.name ASC").
@@ -318,9 +318,9 @@ func (r *gormTeacherRepository) FindClassDetail(teacherID, classID int64) (*Teac
 	// Kelas hanya boleh dibuka kalau guru terhubung lewat ClassSubject.
 	var subjects []TeacherClassSubject
 	err = r.db.
-		Table("`ClassSubject` AS cs").
+		Table("`classsubject` AS cs").
 		Select("cs.id AS class_subject_id, cs.subject_id, s.name AS subject_name").
-		Joins("JOIN `Subject` AS s ON s.id = cs.subject_id").
+		Joins("JOIN `subject` AS s ON s.id = cs.subject_id").
 		Where("cs.class_id = ? AND cs.teacher_id = ?", classID, teacherID).
 		Order("s.name ASC, cs.id ASC").
 		Scan(&subjects).Error
@@ -334,10 +334,10 @@ func (r *gormTeacherRepository) FindClassDetail(teacherID, classID int64) (*Teac
 	// Siswa hanya nama, email, dan status aktif. Nilai tidak diambil.
 	var students []TeacherClassStudent
 	err = r.db.
-		Table("`ClassStudent` AS cst").
+		Table("`classstudent` AS cst").
 		Select("st.id AS id, st.name AS name, u.email AS email, u.is_active AS is_active").
-		Joins("JOIN `Student` AS st ON st.id = cst.student_id").
-		Joins("JOIN `User` AS u ON u.id = st.user_id").
+		Joins("JOIN `student` AS st ON st.id = cst.student_id").
+		Joins("JOIN `user` AS u ON u.id = st.user_id").
 		Where("cst.class_id = ?", classID).
 		Order("st.name ASC, st.id ASC").
 		Scan(&students).Error
@@ -348,9 +348,9 @@ func (r *gormTeacherRepository) FindClassDetail(teacherID, classID int64) (*Teac
 	// Tugas dibatasi pada mapel yang diajar guru ini di kelas tersebut.
 	var assignments []TeacherClassAssignment
 	err = r.db.
-		Table("`Assignment` AS a").
+		Table("`assignment` AS a").
 		Select("a.id, a.title, a.status, a.due_at").
-		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
+		Joins("JOIN `classsubject` AS cs ON cs.id = a.class_subject_id").
 		Where("cs.class_id = ? AND cs.teacher_id = ?", classID, teacherID).
 		Order("a.due_at ASC, a.id ASC").
 		Scan(&assignments).Error
@@ -372,17 +372,17 @@ func (r *gormTeacherRepository) ListAssignments(teacherID int64, statusFilter *s
 	offset := (page - 1) * limit
 
 	query := r.db.
-		Table("`Assignment` AS a").
+		Table("`assignment` AS a").
 		Select(`a.id, a.title, c.id AS class_id, c.name AS class_name, s.name AS subject_name,
 			a.status, a.due_at,
 			COUNT(DISTINCT q.id) AS question_count,
 			COUNT(DISTINCT sub.id) AS submission_count,
 			COUNT(DISTINCT CASE WHEN sub.status = 'graded' THEN sub.id END) AS graded_count`).
-		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
-		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
-		Joins("JOIN `Subject` AS s ON s.id = cs.subject_id").
-		Joins("LEFT JOIN `Question` AS q ON q.assignment_id = a.id").
-		Joins("LEFT JOIN `Submission` AS sub ON sub.assignment_id = a.id").
+		Joins("JOIN `classsubject` AS cs ON cs.id = a.class_subject_id").
+		Joins("JOIN `class` AS c ON c.id = cs.class_id").
+		Joins("JOIN `subject` AS s ON s.id = cs.subject_id").
+		Joins("LEFT JOIN `question` AS q ON q.assignment_id = a.id").
+		Joins("LEFT JOIN `submission` AS sub ON sub.assignment_id = a.id").
 		Where("cs.teacher_id = ?", teacherID).
 		Group("a.id, a.title, c.id, c.name, s.name, a.status, a.due_at")
 
@@ -396,9 +396,9 @@ func (r *gormTeacherRepository) ListAssignments(teacherID int64, statusFilter *s
 	// Hitung total
 	var total int64
 	countQuery := r.db.
-		Table("`Assignment` AS a").
-		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
-		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
+		Table("`assignment` AS a").
+		Joins("JOIN `classsubject` AS cs ON cs.id = a.class_subject_id").
+		Joins("JOIN `class` AS c ON c.id = cs.class_id").
 		Where("cs.teacher_id = ?", teacherID)
 	if statusFilter != nil {
 		countQuery = countQuery.Where("a.status = ?", *statusFilter)
@@ -425,7 +425,7 @@ func (r *gormTeacherRepository) FindAssignmentByID(assignmentID int64) (*Assignm
 	var assignment model.Assignment
 	err := r.db.
 		Preload("Questions", func(db *gorm.DB) *gorm.DB {
-			return db.Order("`Question`.order_no ASC")
+			return db.Order("`question`.order_no ASC")
 		}).
 		First(&assignment, assignmentID).Error
 	if err != nil {
@@ -442,10 +442,10 @@ func (r *gormTeacherRepository) FindAssignmentByID(assignmentID int64) (*Assignm
 		SubjectName string
 	}
 	err = r.db.
-		Table("`ClassSubject` AS cs").
+		Table("`classsubject` AS cs").
 		Select("cs.class_id, c.name AS class_name, s.name AS subject_name").
-		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
-		Joins("JOIN `Subject` AS s ON s.id = cs.subject_id").
+		Joins("JOIN `class` AS c ON c.id = cs.class_id").
+		Joins("JOIN `subject` AS s ON s.id = cs.subject_id").
 		Where("cs.id = ?", assignment.ClassSubjectID).
 		Scan(&classSubject).Error
 	if err != nil {
@@ -455,9 +455,9 @@ func (r *gormTeacherRepository) FindAssignmentByID(assignmentID int64) (*Assignm
 	// Ambil ringkasan submissions
 	var submissions []SubmissionBrief
 	err = r.db.
-		Table("`Submission` AS sub").
+		Table("`submission` AS sub").
 		Select("sub.student_id, st.name AS student_name, sub.status, sub.submitted_at, sub.total_score").
-		Joins("JOIN `Student` AS st ON st.id = sub.student_id").
+		Joins("JOIN `student` AS st ON st.id = sub.student_id").
 		Where("sub.assignment_id = ?", assignmentID).
 		Order("st.name ASC").
 		Scan(&submissions).Error
@@ -479,8 +479,8 @@ func (r *gormTeacherRepository) FindAssignmentByID(assignmentID int64) (*Assignm
 func (r *gormTeacherRepository) CheckAssignmentOwnership(assignmentID, teacherID int64) (bool, error) {
 	var count int64
 	err := r.db.
-		Table("`Assignment` AS a").
-		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
+		Table("`assignment` AS a").
+		Joins("JOIN `classsubject` AS cs ON cs.id = a.class_subject_id").
 		Where("a.id = ? AND cs.teacher_id = ?", assignmentID, teacherID).
 		Count(&count).Error
 	return count > 0, err

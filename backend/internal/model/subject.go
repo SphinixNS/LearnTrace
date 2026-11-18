@@ -15,5 +15,5 @@ type Subject struct {
 }
 
 func (Subject) TableName() string {
-	return "Subject"
+	return "subject"
 }

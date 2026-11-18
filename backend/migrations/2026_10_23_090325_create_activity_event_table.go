@@ -17,11 +17,11 @@ func CreateActivityEventTable() interfaces.Migration {
 }
 
 func (t *ActivityEventTable) Up() error {
-	return mysql.Schema.Create("ActivityEvent", activityEventTableBlueprint)
+	return mysql.Schema.Create("activityevent", activityEventTableBlueprint)
 }
 
 func (t *ActivityEventTable) Down() error {
-	return mysql.Schema.DropIfExists("ActivityEvent")
+	return mysql.Schema.DropIfExists("activityevent")
 }
 
 // Note: unique composite (submission_id, seq) dan index composite belum bisa
@@ -35,6 +35,6 @@ func activityEventTableBlueprint(table interfaces.Blueprint) {
 	table.Integer("client_offset_ms", 11)
 	table.Text("payload").Nullable()
 	table.DateTime("created_at")
-	table.Foreign("submission_id").Reference("id").On("Submission").OnDelete("CASCADE").OnUpdate("RESTRICT")
-	table.Foreign("answer_id").Reference("id").On("Answer").OnDelete("CASCADE").OnUpdate("RESTRICT")
+	table.Foreign("submission_id").Reference("id").On("submission").OnDelete("CASCADE").OnUpdate("RESTRICT")
+	table.Foreign("answer_id").Reference("id").On("answer").OnDelete("CASCADE").OnUpdate("RESTRICT")
 }

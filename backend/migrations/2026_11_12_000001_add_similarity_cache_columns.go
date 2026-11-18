@@ -31,18 +31,18 @@ func (t *AddSimilarityCacheColumnsTable) Down() error {
 }
 
 var similarityCacheUpStatements = []string{
-	"ALTER TABLE `SimilarityResult` " +
+	"ALTER TABLE `similarityresult` " +
 		"ADD COLUMN `question_id` INT(20) NOT NULL DEFAULT 0, " +
 		"ADD COLUMN `level` VARCHAR(10) NOT NULL DEFAULT 'sedang', " +
 		"ADD COLUMN `paste_identical` TINYINT NOT NULL DEFAULT 0, " +
 		"ADD COLUMN `matched_parts` JSON NULL, " +
 		"ADD COLUMN `updated_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)",
-	"ALTER TABLE `SimilarityResult` ADD INDEX `idx_similarityresult_question_id` (`question_id`)",
+	"ALTER TABLE `similarityresult` ADD INDEX `idx_similarityresult_question_id` (`question_id`)",
 }
 
 var similarityCacheDownStatements = []string{
-	"ALTER TABLE `SimilarityResult` DROP INDEX `idx_similarityresult_question_id`",
-	"ALTER TABLE `SimilarityResult` " +
+	"ALTER TABLE `similarityresult` DROP INDEX `idx_similarityresult_question_id`",
+	"ALTER TABLE `similarityresult` " +
 		"DROP COLUMN `updated_at`, " +
 		"DROP COLUMN `matched_parts`, " +
 		"DROP COLUMN `paste_identical`, " +

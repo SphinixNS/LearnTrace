@@ -22,5 +22,5 @@ type Answer struct {
 }
 
 func (Answer) TableName() string {
-	return "Answer"
+	return "answer"
 }

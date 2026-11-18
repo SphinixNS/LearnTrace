@@ -17,11 +17,11 @@ func CreateAssignmentTable() interfaces.Migration {
 }
 
 func (t *AssignmentTable) Up() error {
-	return mysql.Schema.Create("Assignment", assignmentTableBlueprint)
+	return mysql.Schema.Create("assignment", assignmentTableBlueprint)
 }
 
 func (t *AssignmentTable) Down() error {
-	return mysql.Schema.DropIfExists("Assignment")
+	return mysql.Schema.DropIfExists("assignment")
 }
 
 // Note: index composite (status, due_at) belum bisa dibuat lewat DSL.
@@ -43,6 +43,6 @@ func assignmentTableBlueprint(table interfaces.Blueprint) {
 	table.DateTime("created_at")
 	table.DateTime("updated_at")
 	table.DateTime("deleted_at").Nullable().Index()
-	table.Foreign("class_subject_id").Reference("id").On("ClassSubject").OnDelete("RESTRICT").OnUpdate("RESTRICT")
-	table.Foreign("created_by").Reference("id").On("Teacher").OnDelete("RESTRICT").OnUpdate("RESTRICT")
+	table.Foreign("class_subject_id").Reference("id").On("classsubject").OnDelete("RESTRICT").OnUpdate("RESTRICT")
+	table.Foreign("created_by").Reference("id").On("teacher").OnDelete("RESTRICT").OnUpdate("RESTRICT")
 }

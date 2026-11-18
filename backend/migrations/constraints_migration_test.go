@@ -55,31 +55,31 @@ func TestHardenDatabaseConstraintsStatements(t *testing.T) {
 		fragment string
 	}{
 		// 1. Soft delete dihapus.
-		{"hapus deleted_at Class", "ALTER TABLE `Class` DROP COLUMN `deleted_at`"},
-		{"hapus deleted_at Subject", "ALTER TABLE `Subject` DROP COLUMN `deleted_at`"},
-		{"hapus deleted_at Assignment", "ALTER TABLE `Assignment` DROP COLUMN `deleted_at`"},
-		{"hapus deleted_at Question", "ALTER TABLE `Question` DROP COLUMN `deleted_at`"},
+		{"hapus deleted_at Class", "ALTER TABLE `class` DROP COLUMN `deleted_at`"},
+		{"hapus deleted_at Subject", "ALTER TABLE `subject` DROP COLUMN `deleted_at`"},
+		{"hapus deleted_at Assignment", "ALTER TABLE `assignment` DROP COLUMN `deleted_at`"},
+		{"hapus deleted_at Question", "ALTER TABLE `question` DROP COLUMN `deleted_at`"},
 
 		// 2. Aturan tidak boleh dobel.
-		{"unique Submission", "ALTER TABLE `Submission` ADD UNIQUE KEY `uq_submission_assignment_student` (`assignment_id`, `student_id`)"},
-		{"unique Answer", "ALTER TABLE `Answer` ADD UNIQUE KEY `uq_answer_submission_question` (`submission_id`, `question_id`)"},
-		{"unique ActivityEvent", "ALTER TABLE `ActivityEvent` ADD UNIQUE KEY `uq_activityevent_submission_seq` (`submission_id`, `seq`)"},
-		{"unique Question", "ALTER TABLE `Question` ADD UNIQUE KEY `uq_question_assignment_order` (`assignment_id`, `order_no`)"},
-		{"unique ClassSubject", "ALTER TABLE `ClassSubject` ADD UNIQUE KEY `uq_classsubject_class_subject` (`class_id`, `subject_id`)"},
-		{"unique TeacherSubject", "ALTER TABLE `TeacherSubject` ADD UNIQUE KEY `uq_teachersubject_teacher_subject` (`teacher_id`, `subject_id`)"},
-		{"unique AIReferenceAnswer", "ALTER TABLE `AIReferenceAnswer` ADD UNIQUE KEY `uq_aireference_question_model` (`question_id`, `model`)"},
-		{"unique SimilarityResult", "ALTER TABLE `SimilarityResult` ADD UNIQUE KEY `uq_similarityresult_answer_pair` (`answer_id_a`, `answer_id_b`)"},
+		{"unique Submission", "ALTER TABLE `submission` ADD UNIQUE KEY `uq_submission_assignment_student` (`assignment_id`, `student_id`)"},
+		{"unique Answer", "ALTER TABLE `answer` ADD UNIQUE KEY `uq_answer_submission_question` (`submission_id`, `question_id`)"},
+		{"unique ActivityEvent", "ALTER TABLE `activityevent` ADD UNIQUE KEY `uq_activityevent_submission_seq` (`submission_id`, `seq`)"},
+		{"unique Question", "ALTER TABLE `question` ADD UNIQUE KEY `uq_question_assignment_order` (`assignment_id`, `order_no`)"},
+		{"unique ClassSubject", "ALTER TABLE `classsubject` ADD UNIQUE KEY `uq_classsubject_class_subject` (`class_id`, `subject_id`)"},
+		{"unique TeacherSubject", "ALTER TABLE `teachersubject` ADD UNIQUE KEY `uq_teachersubject_teacher_subject` (`teacher_id`, `subject_id`)"},
+		{"unique AIReferenceAnswer", "ALTER TABLE `aireferenceanswer` ADD UNIQUE KEY `uq_aireference_question_model` (`question_id`, `model`)"},
+		{"unique SimilarityResult", "ALTER TABLE `similarityresult` ADD UNIQUE KEY `uq_similarityresult_answer_pair` (`answer_id_a`, `answer_id_b`)"},
 		{"urutan pasangan SimilarityResult", "CHECK (`answer_id_a` < `answer_id_b`)"},
 
 		// 3. FK komposit guru-mapel.
-		{"fk komposit ClassSubject", "FOREIGN KEY (`teacher_id`, `subject_id`) REFERENCES `TeacherSubject` (`teacher_id`, `subject_id`)"},
+		{"fk komposit ClassSubject", "FOREIGN KEY (`teacher_id`, `subject_id`) REFERENCES `teachersubject` (`teacher_id`, `subject_id`)"},
 
 		// 4. Tipe JSON.
-		{"payload JSON", "ALTER TABLE `ActivityEvent` MODIFY `payload` JSON NULL"},
-		{"alt_keywords JSON", "ALTER TABLE `Question` MODIFY `alt_keywords` JSON NULL"},
+		{"payload JSON", "ALTER TABLE `activityevent` MODIFY `payload` JSON NULL"},
+		{"alt_keywords JSON", "ALTER TABLE `question` MODIFY `alt_keywords` JSON NULL"},
 
 		// 5. Presisi milidetik.
-		{"created_at DATETIME(3)", "ALTER TABLE `ActivityEvent` MODIFY `created_at` DATETIME(3) NOT NULL"},
+		{"created_at DATETIME(3)", "ALTER TABLE `activityevent` MODIFY `created_at` DATETIME(3) NOT NULL"},
 
 		// 6. Pemeriksaan nilai.
 		{"check role", "`chk_user_role` CHECK (`role` IN ('admin', 'teacher', 'student'))"},
@@ -88,9 +88,9 @@ func TestHardenDatabaseConstraintsStatements(t *testing.T) {
 		{"check tipe soal", "`chk_question_type` CHECK (`type` IN ('essay', 'code', 'query', 'short'))"},
 
 		// 7. Index pencarian.
-		{"index Submission", "ALTER TABLE `Submission` ADD INDEX `idx_submission_assignment_status` (`assignment_id`, `status`)"},
-		{"index ActivityEvent", "ALTER TABLE `ActivityEvent` ADD INDEX `idx_activityevent_submission_type` (`submission_id`, `type`)"},
-		{"index Answer", "ALTER TABLE `Answer` ADD INDEX `idx_answer_submission_id` (`submission_id`)"},
+		{"index Submission", "ALTER TABLE `submission` ADD INDEX `idx_submission_assignment_status` (`assignment_id`, `status`)"},
+		{"index ActivityEvent", "ALTER TABLE `activityevent` ADD INDEX `idx_activityevent_submission_type` (`submission_id`, `type`)"},
+		{"index Answer", "ALTER TABLE `answer` ADD INDEX `idx_answer_submission_id` (`submission_id`)"},
 	}
 
 	all := strings.Join(hardenUpStatements, "\n")

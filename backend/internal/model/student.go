@@ -15,5 +15,5 @@ type Student struct {
 }
 
 func (Student) TableName() string {
-	return "Student"
+	return "student"
 }

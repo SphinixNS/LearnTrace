@@ -10,9 +10,8 @@ import (
 	"gorm.io/gorm"
 )
 
-// Connect membuka koneksi ke MySQL menggunakan GORM dan mengembalikan *gorm.DB.
+// ConnectLocal digunakan khusus untuk pengembangan di komputer lokal
 func Connect(cfg *config.Config) *gorm.DB {
-	// DSN (Data Source Name) untuk GORM, formatnya sama seperti driver MySQL biasa.
 	dsn := fmt.Sprintf(
 		"%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=Local",
 		cfg.DBUser, cfg.DBPassword, cfg.DBHost, cfg.DBPort, cfg.DBName,
@@ -20,9 +19,25 @@ func Connect(cfg *config.Config) *gorm.DB {
 
 	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
 	if err != nil {
-		log.Fatalf("Gagal koneksi ke database: %v", err)
+		log.Fatalf("Gagal koneksi ke MySQL Lokal: %v", err)
 	}
 
-	log.Println("Berhasil terhubung ke database MySQL dengan GORM")
+	log.Println("Berhasil terhubung ke database MySQL Lokal")
+	return db
+}
+
+// ConnectAiven digunakan khusus untuk deployment di Render (menuju Aiven dengan SSL)
+func ConnectAiven(cfg *config.Config) *gorm.DB {
+	dsn := fmt.Sprintf(
+		"%s:%s@tcp(%s:%s)/%s?charset=utf8mb4&parseTime=True&loc=Local&tls=skip-verify",
+		cfg.DBUser, cfg.DBPassword, cfg.DBHost, cfg.DBPort, cfg.DBName,
+	)
+
+	db, err := gorm.Open(mysql.Open(dsn), &gorm.Config{})
+	if err != nil {
+		log.Fatalf("Gagal koneksi ke MySQL Aiven (Render): %v", err)
+	}
+
+	log.Println("Berhasil terhubung ke database Aiven (Render)")
 	return db
 }

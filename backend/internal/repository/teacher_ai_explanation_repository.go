@@ -34,13 +34,13 @@ func NewAIExplanationRepository(db *gorm.DB) AIExplanationRepository {
 
 func (r *gormAIExplanationRepository) FindAnswerExplanationContext(answerID int64) (*AnswerExplanationContext, error) {
 	var row AnswerExplanationContext
-	err := r.db.Table("`Answer` AS ans").
+	err := r.db.Table("`answer` AS ans").
 		Select(
 			"ans.id AS answer_id, ans.submission_id, s.assignment_id, ans.question_id, "+
 				"q.type AS question_type, q.prompt, q.language, ans.content",
 		).
-		Joins("JOIN `Submission` AS s ON s.id = ans.submission_id").
-		Joins("JOIN `Question` AS q ON q.id = ans.question_id").
+		Joins("JOIN `submission` AS s ON s.id = ans.submission_id").
+		Joins("JOIN `question` AS q ON q.id = ans.question_id").
 		Where("ans.id = ?", answerID).
 		Scan(&row).Error
 	if err != nil {

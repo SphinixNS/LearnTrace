@@ -17,11 +17,11 @@ func CreateSubjectTable() interfaces.Migration {
 }
 
 func (t *SubjectTable) Up() error {
-	return mysql.Schema.Create("Subject", subjectTableBlueprint)
+	return mysql.Schema.Create("subject", subjectTableBlueprint)
 }
 
 func (t *SubjectTable) Down() error {
-	return mysql.Schema.DropIfExists("Subject")
+	return mysql.Schema.DropIfExists("subject")
 }
 
 func subjectTableBlueprint(table interfaces.Blueprint) {

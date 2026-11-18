@@ -16,5 +16,5 @@ type AIReferenceAnswer struct {
 }
 
 func (AIReferenceAnswer) TableName() string {
-	return "AIReferenceAnswer"
+	return "aireferenceanswer"
 }

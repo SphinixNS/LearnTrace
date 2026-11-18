@@ -62,15 +62,15 @@ func NewSimilarityRepository(db *gorm.DB) SimilarityRepository {
 }
 
 func (r *gormSimilarityRepository) ListSimilarityAnswers(assignmentID int64, questionID *int64) ([]SimilarityAnswerRow, error) {
-	query := r.db.Table("`Answer` AS ans").
+	query := r.db.Table("`answer` AS ans").
 		Select(
 			"ans.id AS answer_id, ans.question_id, ans.content, ans.updated_at, "+
 				"q.prompt AS question_prompt, q.type AS question_type, q.order_no AS question_order_no, "+
 				"s.id AS submission_id, st.id AS student_id, st.name AS student_name",
 		).
-		Joins("JOIN `Submission` AS s ON s.id = ans.submission_id").
-		Joins("JOIN `Question` AS q ON q.id = ans.question_id").
-		Joins("JOIN `Student` AS st ON st.id = s.student_id").
+		Joins("JOIN `submission` AS s ON s.id = ans.submission_id").
+		Joins("JOIN `question` AS q ON q.id = ans.question_id").
+		Joins("JOIN `student` AS st ON st.id = s.student_id").
 		Where("s.assignment_id = ?", assignmentID).
 		Where("s.status IN ?", []string{"submitted", "graded"}).
 		Where("q.type <> ?", "short").
@@ -87,9 +87,9 @@ func (r *gormSimilarityRepository) ListSimilarityAnswers(assignmentID int64, que
 
 func (r *gormSimilarityRepository) ListSimilarityPasteEvents(assignmentID int64) ([]SimilarityPasteEvent, error) {
 	var rows []SimilarityPasteEvent
-	err := r.db.Table("`ActivityEvent` AS e").
+	err := r.db.Table("`activityevent` AS e").
 		Select("e.submission_id, e.answer_id, e.payload").
-		Joins("JOIN `Submission` AS s ON s.id = e.submission_id").
+		Joins("JOIN `submission` AS s ON s.id = e.submission_id").
 		Where("s.assignment_id = ? AND e.type IN ?", assignmentID, []string{"paste", "drop"}).
 		Scan(&rows).Error
 	return rows, err
@@ -122,7 +122,7 @@ func (r *gormSimilarityRepository) UpsertSimilarities(rows []model.SimilarityRes
 
 func (r *gormSimilarityRepository) QuestionBelongsToAssignment(assignmentID, questionID int64) (bool, error) {
 	var count int64
-	err := r.db.Table("`Question`").
+	err := r.db.Table("`question`").
 		Where("id = ? AND assignment_id = ?", questionID, assignmentID).
 		Count(&count).Error
 	return count > 0, err

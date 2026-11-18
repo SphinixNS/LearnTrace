@@ -19,5 +19,5 @@ type AnalysisSummary struct {
 }
 
 func (AnalysisSummary) TableName() string {
-	return "AnalysisSummary"
+	return "analysissummary"
 }

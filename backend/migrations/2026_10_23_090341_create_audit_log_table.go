@@ -17,11 +17,11 @@ func CreateAuditLogTable() interfaces.Migration {
 }
 
 func (t *AuditLogTable) Up() error {
-	return mysql.Schema.Create("AuditLog", auditLogTableBlueprint)
+	return mysql.Schema.Create("auditlog", auditLogTableBlueprint)
 }
 
 func (t *AuditLogTable) Down() error {
-	return mysql.Schema.DropIfExists("AuditLog")
+	return mysql.Schema.DropIfExists("auditlog")
 }
 
 func auditLogTableBlueprint(table interfaces.Blueprint) {
@@ -33,5 +33,5 @@ func auditLogTableBlueprint(table interfaces.Blueprint) {
 	table.Integer("target_id", 20).Nullable()
 	table.Text("detail").Nullable()
 	table.DateTime("created_at").Index()
-	table.Foreign("actor_user_id").Reference("id").On("User").OnDelete("RESTRICT").OnUpdate("RESTRICT")
+	table.Foreign("actor_user_id").Reference("id").On("user").OnDelete("RESTRICT").OnUpdate("RESTRICT")
 }

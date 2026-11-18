@@ -13,5 +13,5 @@ type Class struct {
 }
 
 func (Class) TableName() string {
-	return "Class"
+	return "class"
 }

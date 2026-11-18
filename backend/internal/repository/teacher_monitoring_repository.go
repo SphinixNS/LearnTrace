@@ -67,10 +67,10 @@ type TeacherSubmissionRow struct {
 // metode ini dipanggil.
 func (r *gormTeacherRepository) ListAssignmentSubmissions(assignmentID, classID int64, statusFilter *string, search string, page, limit int) ([]AssignmentSubmissionRow, int64, error) {
 	base := func() *gorm.DB {
-		return r.db.Table("`ClassStudent` AS cs").
-			Joins("JOIN `Student` AS st ON st.id = cs.student_id").
-			Joins("JOIN `User` AS u ON u.id = st.user_id").
-			Joins("LEFT JOIN `Submission` AS s ON s.student_id = cs.student_id AND s.assignment_id = ?", assignmentID).
+		return r.db.Table("`classstudent` AS cs").
+			Joins("JOIN `student` AS st ON st.id = cs.student_id").
+			Joins("JOIN `user` AS u ON u.id = st.user_id").
+			Joins("LEFT JOIN `submission` AS s ON s.student_id = cs.student_id AND s.assignment_id = ?", assignmentID).
 			Where("cs.class_id = ?", classID)
 	}
 
@@ -112,7 +112,7 @@ func (r *gormTeacherRepository) ListAssignmentSubmissions(assignmentID, classID 
 // seluruh jawabannya. Pemeriksaan pemilik tugas dilakukan service.
 func (r *gormTeacherRepository) FindTeacherSubmission(submissionID int64) (*TeacherSubmissionRow, error) {
 	var row TeacherSubmissionRow
-	err := r.db.Table("`Submission` AS s").
+	err := r.db.Table("`submission` AS s").
 		Select(
 			"s.id AS submission_id, s.assignment_id, a.title AS assignment_title, "+
 				"c.name AS class_name, subj.name AS subject_name, "+
@@ -120,12 +120,12 @@ func (r *gormTeacherRepository) FindTeacherSubmission(submissionID int64) (*Teac
 				"s.student_id, st.name AS student_name, u.email AS student_email, "+
 				"s.status, s.started_at, s.submitted_at, s.graded_at, s.total_score, s.general_feedback",
 		).
-		Joins("JOIN `Assignment` AS a ON a.id = s.assignment_id").
-		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
-		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
-		Joins("JOIN `Subject` AS subj ON subj.id = cs.subject_id").
-		Joins("JOIN `Student` AS st ON st.id = s.student_id").
-		Joins("JOIN `User` AS u ON u.id = st.user_id").
+		Joins("JOIN `assignment` AS a ON a.id = s.assignment_id").
+		Joins("JOIN `classsubject` AS cs ON cs.id = a.class_subject_id").
+		Joins("JOIN `class` AS c ON c.id = cs.class_id").
+		Joins("JOIN `subject` AS subj ON subj.id = cs.subject_id").
+		Joins("JOIN `student` AS st ON st.id = s.student_id").
+		Joins("JOIN `user` AS u ON u.id = st.user_id").
 		Where("s.id = ?", submissionID).
 		Scan(&row).Error
 	if err != nil {
@@ -136,12 +136,12 @@ func (r *gormTeacherRepository) FindTeacherSubmission(submissionID int64) (*Teac
 	}
 
 	var answers []TeacherSubmissionAnswerRow
-	err = r.db.Table("`Answer` AS ans").
+	err = r.db.Table("`answer` AS ans").
 		Select(
 			"ans.id AS answer_id, ans.question_id, q.order_no, q.prompt, q.type, "+
 				"q.weight, ans.content, ans.score, ans.feedback, ans.auto_graded",
 		).
-		Joins("JOIN `Question` AS q ON q.id = ans.question_id").
+		Joins("JOIN `question` AS q ON q.id = ans.question_id").
 		Where("ans.submission_id = ?", submissionID).
 		Order("q.order_no ASC").
 		Scan(&answers).Error
@@ -171,13 +171,13 @@ type ExportSubmissionRow struct {
 // Pemilik tugas diperiksa service sebelum metode ini dipanggil.
 func (r *gormTeacherRepository) ListAssignmentExportRows(assignmentID int64) ([]ExportSubmissionRow, error) {
 	var rows []ExportSubmissionRow
-	err := r.db.Table("`Submission` AS s").
+	err := r.db.Table("`submission` AS s").
 		Select(
 			"s.id AS submission_id, st.name AS student_name, u.email AS student_email, "+
 				"s.status, s.total_score, s.general_feedback, s.submitted_at",
 		).
-		Joins("JOIN `Student` AS st ON st.id = s.student_id").
-		Joins("JOIN `User` AS u ON u.id = st.user_id").
+		Joins("JOIN `student` AS st ON st.id = s.student_id").
+		Joins("JOIN `user` AS u ON u.id = st.user_id").
 		Where("s.assignment_id = ? AND s.status IN ('submitted', 'graded')", assignmentID).
 		Order("st.name ASC, st.id ASC").
 		Scan(&rows).Error
@@ -251,7 +251,7 @@ type TeacherSubmissionReplayRow struct {
 // ErrTeacherSubmissionForbidden.
 func (r *gormTeacherRepository) FindTeacherSubmissionForReplay(teacherID, submissionID int64) (*TeacherSubmissionReplayRow, error) {
 	var row TeacherSubmissionReplayRow
-	err := r.db.Table("`Submission` AS s").
+	err := r.db.Table("`submission` AS s").
 		Select("s.id AS submission_id, s.status, s.started_at, s.submitted_at").
 		Where("s.id = ?", submissionID).
 		Scan(&row).Error
@@ -263,9 +263,9 @@ func (r *gormTeacherRepository) FindTeacherSubmissionForReplay(teacherID, submis
 	}
 
 	var ownershipCount int64
-	if err := r.db.Table("`Assignment` AS a").
-		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
-		Joins("JOIN `Submission` AS s ON s.assignment_id = a.id").
+	if err := r.db.Table("`assignment` AS a").
+		Joins("JOIN `classsubject` AS cs ON cs.id = a.class_subject_id").
+		Joins("JOIN `submission` AS s ON s.assignment_id = a.id").
 		Where("s.id = ? AND cs.teacher_id = ?", submissionID, teacherID).
 		Count(&ownershipCount).Error; err != nil {
 		return nil, err
@@ -275,9 +275,9 @@ func (r *gormTeacherRepository) FindTeacherSubmissionForReplay(teacherID, submis
 	}
 
 	var answers []TeacherSubmissionReplayAnswerRow
-	err = r.db.Table("`Answer` AS ans").
+	err = r.db.Table("`answer` AS ans").
 		Select("ans.id AS answer_id, ans.question_id, q.type").
-		Joins("JOIN `Question` AS q ON q.id = ans.question_id").
+		Joins("JOIN `question` AS q ON q.id = ans.question_id").
 		Where("ans.submission_id = ?", submissionID).
 		Order("q.order_no ASC").
 		Scan(&answers).Error
@@ -334,7 +334,7 @@ func (r *gormTeacherRepository) SumAnswerContentLengths(submissionIDs []int64) (
 		SubmissionID int64
 		Chars        int
 	}
-	err := r.db.Table("`Answer`").
+	err := r.db.Table("`answer`").
 		Select("submission_id, COALESCE(SUM(CHAR_LENGTH(COALESCE(content, ''))), 0) AS chars").
 		Where("submission_id IN ?", submissionIDs).
 		Group("submission_id").

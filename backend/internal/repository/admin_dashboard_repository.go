@@ -73,7 +73,7 @@ func (r *gormAdminDashboardRepository) GetAdminDashboard() (*AdminDashboardSnaps
 	}
 
 	var studentsWithoutClass int64
-	if err := r.db.Table("`User` u").Joins("JOIN Student s ON s.user_id = u.id").Joins("LEFT JOIN ClassStudent cs ON cs.student_id = s.id").Where("u.role = ? AND cs.id IS NULL", "student").Count(&studentsWithoutClass).Error; err != nil {
+	if err := r.db.Table("`user` u").Joins("JOIN student s ON s.user_id = u.id").Joins("LEFT JOIN classstudent cs ON cs.student_id = s.id").Where("u.role = ? AND cs.id IS NULL", "student").Count(&studentsWithoutClass).Error; err != nil {
 		return nil, err
 	}
 	if studentsWithoutClass > 0 {
@@ -81,7 +81,7 @@ func (r *gormAdminDashboardRepository) GetAdminDashboard() (*AdminDashboardSnaps
 	}
 
 	var teachersWithoutSubject int64
-	if err := r.db.Table("`User` u").Joins("JOIN Teacher t ON t.user_id = u.id").Joins("LEFT JOIN TeacherSubject ts ON ts.teacher_id = t.id").Where("u.role = ? AND ts.id IS NULL", "teacher").Count(&teachersWithoutSubject).Error; err != nil {
+	if err := r.db.Table("`user` u").Joins("JOIN teacher t ON t.user_id = u.id").Joins("LEFT JOIN teachersubject ts ON ts.teacher_id = t.id").Where("u.role = ? AND ts.id IS NULL", "teacher").Count(&teachersWithoutSubject).Error; err != nil {
 		return nil, err
 	}
 	if teachersWithoutSubject > 0 {
@@ -89,7 +89,7 @@ func (r *gormAdminDashboardRepository) GetAdminDashboard() (*AdminDashboardSnaps
 	}
 
 	var classesWithoutSubject int64
-	if err := r.db.Table("`Class` c").Joins("LEFT JOIN ClassSubject cs ON cs.class_id = c.id").Where("cs.id IS NULL").Count(&classesWithoutSubject).Error; err != nil {
+	if err := r.db.Table("`class` c").Joins("LEFT JOIN classsubject cs ON cs.class_id = c.id").Where("cs.id IS NULL").Count(&classesWithoutSubject).Error; err != nil {
 		return nil, err
 	}
 	if classesWithoutSubject > 0 {

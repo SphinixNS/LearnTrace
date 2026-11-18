@@ -25,5 +25,5 @@ type Submission struct {
 }
 
 func (Submission) TableName() string {
-	return "Submission"
+	return "submission"
 }

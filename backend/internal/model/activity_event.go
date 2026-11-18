@@ -20,5 +20,5 @@ type ActivityEvent struct {
 }
 
 func (ActivityEvent) TableName() string {
-	return "ActivityEvent"
+	return "activityevent"
 }

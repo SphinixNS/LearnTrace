@@ -58,7 +58,7 @@ func NewAuditLogRepository(db *gorm.DB) AuditLogRepository {
 // actor_user_id, jadi email dari isi form disimpan di detail.email. Nilai
 // terakhir ” menjaga hasil tetap string saat kedua sumber kosong, supaya
 // pemindaian baris lama tidak gagal karena NULL.
-const auditActorEmailExpr = "COALESCE(`User`.email, JSON_UNQUOTE(JSON_EXTRACT(`AuditLog`.detail, '$.email')), '')"
+const auditActorEmailExpr = "COALESCE(`user`.email, JSON_UNQUOTE(JSON_EXTRACT(`auditlog`.detail, '$.email')), '')"
 
 func (r *gormAuditLogRepository) Create(entry *model.AuditLog) error {
 	return r.db.Create(entry).Error
@@ -68,11 +68,11 @@ func (r *gormAuditLogRepository) List(filter AuditLogFilter) ([]AuditLogRow, err
 	var rows []AuditLogRow
 	query := r.auditQuery(filter).
 		Select(
-			"`AuditLog`.id, `AuditLog`.actor_user_id, " + auditActorEmailExpr + " AS actor_email, " +
-				"`AuditLog`.actor_role, `AuditLog`.action, `AuditLog`.target_type, " +
-				"`AuditLog`.target_id, `AuditLog`.detail, `AuditLog`.created_at",
+			"`auditlog`.id, `auditlog`.actor_user_id, " + auditActorEmailExpr + " AS actor_email, " +
+				"`auditlog`.actor_role, `auditlog`.action, `auditlog`.target_type, " +
+				"`auditlog`.target_id, `auditlog`.detail, `auditlog`.created_at",
 		).
-		Order("`AuditLog`.created_at DESC, `AuditLog`.id DESC").
+		Order("`auditlog`.created_at DESC, `auditlog`.id DESC").
 		Offset(filter.Offset).
 		Limit(filter.Limit)
 
@@ -90,23 +90,23 @@ func (r *gormAuditLogRepository) Count(filter AuditLogFilter) (int64, error) {
 
 func (r *gormAuditLogRepository) auditQuery(filter AuditLogFilter) *gorm.DB {
 	query := r.db.
-		Table("AuditLog").
-		Joins("LEFT JOIN `User` ON `User`.id = `AuditLog`.actor_user_id")
+		Table("auditlog").
+		Joins("LEFT JOIN `user` ON `user`.id = `auditlog`.actor_user_id")
 
 	if filter.Action != "" {
-		query = query.Where("`AuditLog`.action = ?", filter.Action)
+		query = query.Where("`auditlog`.action = ?", filter.Action)
 	}
 	if filter.ActorRole != "" {
-		query = query.Where("`AuditLog`.actor_role = ?", filter.ActorRole)
+		query = query.Where("`auditlog`.actor_role = ?", filter.ActorRole)
 	}
 	if filter.TargetType != "" {
-		query = query.Where("`AuditLog`.target_type = ?", filter.TargetType)
+		query = query.Where("`auditlog`.target_type = ?", filter.TargetType)
 	}
 	if filter.DateFrom != nil {
-		query = query.Where("`AuditLog`.created_at >= ?", *filter.DateFrom)
+		query = query.Where("`auditlog`.created_at >= ?", *filter.DateFrom)
 	}
 	if filter.DateTo != nil {
-		query = query.Where("`AuditLog`.created_at < ?", *filter.DateTo)
+		query = query.Where("`auditlog`.created_at < ?", *filter.DateTo)
 	}
 	if filter.ActorEmail != "" {
 		query = query.Where(auditActorEmailExpr+" LIKE ?", "%"+escapeLike(filter.ActorEmail)+"%")

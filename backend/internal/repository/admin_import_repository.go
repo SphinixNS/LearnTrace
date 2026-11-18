@@ -28,8 +28,8 @@ func NewAdminImportRepository(db *gorm.DB) AdminImportRepository {
 func (r *gormAdminImportRepository) FindStudentByEmail(email string) (*model.Student, error) {
 	var student model.Student
 	err := r.db.
-		Joins("JOIN `User` ON `User`.id = `Student`.user_id").
-		Where("`User`.email = ? AND `User`.role = ?", strings.ToLower(strings.TrimSpace(email)), "student").
+		Joins("JOIN `user` ON `user`.id = `student`.user_id").
+		Where("`user`.email = ? AND `user`.role = ?", strings.ToLower(strings.TrimSpace(email)), "student").
 		First(&student).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

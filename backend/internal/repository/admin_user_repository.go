@@ -162,7 +162,7 @@ func (r *gormAdminUserRepository) ListSubjects() ([]model.Subject, error) {
 func (r *gormAdminUserRepository) ListUsers(filter AdminUserFilter) ([]model.User, error) {
 	var users []model.User
 	err := withUserRelations(r.userQuery(filter)).
-		Order("`User`.id ASC").
+		Order("`user`.id ASC").
 		Offset(filter.Offset).
 		Limit(filter.Limit).
 		Find(&users).Error
@@ -183,7 +183,7 @@ func (r *gormAdminUserRepository) CountUsers(filter AdminUserFilter) (int64, err
 func (r *gormAdminUserRepository) FindUserByID(id int64) (*model.User, error) {
 	var user model.User
 	err := withUserRelations(r.db).
-		Where("`User`.id = ?", id).
+		Where("`user`.id = ?", id).
 		First(&user).Error
 
 	if err != nil {
@@ -402,10 +402,10 @@ func (r *gormAdminUserRepository) GetTeacherSubjectChangeImpact(teacherID int64)
 	}
 	var rows []impactRow
 	err = r.db.
-		Table("ClassSubject AS cs").
+		Table("classsubject AS cs").
 		Select("cs.id AS class_subject_id, cs.class_id, c.name AS class_name, COUNT(a.id) AS assignment_count").
-		Joins("JOIN `Class` AS c ON c.id = cs.class_id").
-		Joins("LEFT JOIN Assignment AS a ON a.class_subject_id = cs.id").
+		Joins("JOIN `class` AS c ON c.id = cs.class_id").
+		Joins("LEFT JOIN assignment AS a ON a.class_subject_id = cs.id").
 		Where("cs.teacher_id = ?", teacherID).
 		Group("cs.id, cs.class_id, c.name").
 		Order("c.name ASC, cs.id ASC").
@@ -440,12 +440,12 @@ func (r *gormAdminUserRepository) GetTeacherSubjectChangeImpact(teacherID int64)
 func (r *gormAdminUserRepository) ListReplacementTeachers(subjectID, excludeTeacherID int64) ([]model.Teacher, error) {
 	var links []model.TeacherSubject
 	err := r.db.
-		Select("TeacherSubject.*").
-		Joins("JOIN Teacher ON Teacher.id = TeacherSubject.teacher_id").
-		Joins("JOIN `User` ON `User`.id = Teacher.user_id").
-		Where("TeacherSubject.subject_id = ? AND TeacherSubject.teacher_id <> ? AND `User`.is_active = ?", subjectID, excludeTeacherID, true).
+		Select("teachersubject.*").
+		Joins("JOIN teacher ON teacher.id = teachersubject.teacher_id").
+		Joins("JOIN `user` ON `user`.id = teacher.user_id").
+		Where("teachersubject.subject_id = ? AND teachersubject.teacher_id <> ? AND `user`.is_active = ?", subjectID, excludeTeacherID, true).
 		Preload("Teacher").
-		Order("Teacher.name ASC").
+		Order("teacher.name ASC").
 		Find(&links).Error
 	if err != nil {
 		return nil, err
@@ -648,17 +648,17 @@ func (r *gormAdminUserRepository) userQuery(filter AdminUserFilter) *gorm.DB {
 	// Halaman ini hanya mengelola akun guru dan siswa. Akun admin tidak ikut
 	// ditampilkan supaya tidak bisa diubah/dinonaktifkan lewat halaman ini.
 	query := r.db.Model(&model.User{}).
-		Where("`User`.role IN ?", []string{"teacher", "student"})
+		Where("`user`.role IN ?", []string{"teacher", "student"})
 
 	if filter.Role != "" {
-		query = query.Where("`User`.role = ?", filter.Role)
+		query = query.Where("`user`.role = ?", filter.Role)
 	}
 
 	switch filter.Status {
 	case "active":
-		query = query.Where("`User`.is_active = ?", true)
+		query = query.Where("`user`.is_active = ?", true)
 	case "inactive":
-		query = query.Where("`User`.is_active = ?", false)
+		query = query.Where("`user`.is_active = ?", false)
 	}
 
 	if filter.Search != "" {
@@ -667,10 +667,10 @@ func (r *gormAdminUserRepository) userQuery(filter AdminUserFilter) *gorm.DB {
 		// jadi pencarian nama memakai EXISTS ke tabel profil. Cara ini dipilih
 		// agar tidak perlu JOIN yang bisa menggandakan baris.
 		query = query.Where(
-			"`User`.email LIKE ? OR "+
-				"EXISTS (SELECT 1 FROM `Student` s WHERE s.user_id = `User`.id AND s.name LIKE ?) OR "+
-				"EXISTS (SELECT 1 FROM `Teacher` t WHERE t.user_id = `User`.id AND t.name LIKE ?) OR "+
-				"EXISTS (SELECT 1 FROM `Admin` a WHERE a.user_id = `User`.id AND a.name LIKE ?)",
+			"`user`.email LIKE ? OR "+
+				"EXISTS (SELECT 1 FROM `student` s WHERE s.user_id = `user`.id AND s.name LIKE ?) OR "+
+				"EXISTS (SELECT 1 FROM `teacher` t WHERE t.user_id = `user`.id AND t.name LIKE ?) OR "+
+				"EXISTS (SELECT 1 FROM `admin` a WHERE a.user_id = `user`.id AND a.name LIKE ?)",
 			like, like, like, like,
 		)
 	}

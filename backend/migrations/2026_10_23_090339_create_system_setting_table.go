@@ -17,11 +17,11 @@ func CreateSystemSettingTable() interfaces.Migration {
 }
 
 func (t *SystemSettingTable) Up() error {
-	return mysql.Schema.Create("SystemSetting", systemSettingTableBlueprint)
+	return mysql.Schema.Create("systemsetting", systemSettingTableBlueprint)
 }
 
 func (t *SystemSettingTable) Down() error {
-	return mysql.Schema.DropIfExists("SystemSetting")
+	return mysql.Schema.DropIfExists("systemsetting")
 }
 
 func systemSettingTableBlueprint(table interfaces.Blueprint) {
@@ -31,5 +31,5 @@ func systemSettingTableBlueprint(table interfaces.Blueprint) {
 	table.Boolean("is_secret").Default(0)
 	table.Integer("updated_by", 20).Nullable().Index()
 	table.DateTime("updated_at")
-	table.Foreign("updated_by").Reference("id").On("Admin").OnDelete("RESTRICT").OnUpdate("RESTRICT")
+	table.Foreign("updated_by").Reference("id").On("admin").OnDelete("RESTRICT").OnUpdate("RESTRICT")
 }

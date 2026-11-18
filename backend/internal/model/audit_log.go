@@ -19,5 +19,5 @@ type AuditLog struct {
 }
 
 func (AuditLog) TableName() string {
-	return "AuditLog"
+	return "auditlog"
 }

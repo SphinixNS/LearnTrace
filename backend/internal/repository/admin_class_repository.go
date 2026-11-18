@@ -57,14 +57,14 @@ func (r *gormAdminClassRepository) ListClassSummaries(filter AdminClassFilter) (
 	var classes []AdminClassSummary
 	query := r.classQuery(filter.Search).
 		Select(
-			"`Class`.id, `Class`.name, `Class`.created_at, " +
-				"COUNT(DISTINCT `ClassStudent`.student_id) AS student_count, " +
-				"COUNT(DISTINCT `ClassSubject`.subject_id) AS subject_count",
+			"`class`.id, `class`.name, `class`.created_at, " +
+				"COUNT(DISTINCT `classstudent`.student_id) AS student_count, " +
+				"COUNT(DISTINCT `classsubject`.subject_id) AS subject_count",
 		).
-		Joins("LEFT JOIN `ClassStudent` ON `ClassStudent`.class_id = `Class`.id").
-		Joins("LEFT JOIN `ClassSubject` ON `ClassSubject`.class_id = `Class`.id").
-		Group("`Class`.id, `Class`.name, `Class`.created_at").
-		Order("`Class`.name ASC, `Class`.id ASC").
+		Joins("LEFT JOIN `classstudent` ON `classstudent`.class_id = `class`.id").
+		Joins("LEFT JOIN `classsubject` ON `classsubject`.class_id = `class`.id").
+		Group("`class`.id, `class`.name, `class`.created_at").
+		Order("`class`.name ASC, `class`.id ASC").
 		Offset(filter.Offset).
 		Limit(filter.Limit)
 
@@ -160,8 +160,8 @@ func (r *gormAdminClassRepository) DeleteClass(id int64) error {
 		}
 		var assignmentCount int64
 		if err := tx.Model(&model.Assignment{}).
-			Joins("JOIN `ClassSubject` ON `ClassSubject`.id = `Assignment`.class_subject_id").
-			Where("`ClassSubject`.class_id = ?", id).
+			Joins("JOIN `classsubject` ON `classsubject`.id = `assignment`.class_subject_id").
+			Where("`classsubject`.class_id = ?", id).
 			Count(&assignmentCount).Error; err != nil {
 			return err
 		}
@@ -191,8 +191,8 @@ func (r *gormAdminClassRepository) AddStudentToClass(classID, studentID int64, m
 
 		var student model.Student
 		err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
-			Joins("JOIN `User` ON `User`.id = `Student`.user_id").
-			Where("`Student`.id = ? AND `User`.role = ?", studentID, "student").
+			Joins("JOIN `user` ON `user`.id = `student`.user_id").
+			Where("`student`.id = ? AND `user`.role = ?", studentID, "student").
 			First(&student).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -232,8 +232,8 @@ func (r *gormAdminClassRepository) RemoveStudentFromClass(classID, studentID int
 		}
 
 		var student model.Student
-		err := tx.Joins("JOIN `User` ON `User`.id = `Student`.user_id").
-			Where("`Student`.id = ? AND `User`.role = ?", studentID, "student").
+		err := tx.Joins("JOIN `user` ON `user`.id = `student`.user_id").
+			Where("`student`.id = ? AND `user`.role = ?", studentID, "student").
 			First(&student).Error
 		if err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -257,7 +257,7 @@ func (r *gormAdminClassRepository) RemoveStudentFromClass(classID, studentID int
 func (r *gormAdminClassRepository) classQuery(search string) *gorm.DB {
 	query := r.db.Model(&model.Class{})
 	if search != "" {
-		query = query.Where("`Class`.name LIKE ?", "%"+search+"%")
+		query = query.Where("`class`.name LIKE ?", "%"+search+"%")
 	}
 	return query
 }

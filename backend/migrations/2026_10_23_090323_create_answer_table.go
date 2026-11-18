@@ -17,11 +17,11 @@ func CreateAnswerTable() interfaces.Migration {
 }
 
 func (t *AnswerTable) Up() error {
-	return mysql.Schema.Create("Answer", answerTableBlueprint)
+	return mysql.Schema.Create("answer", answerTableBlueprint)
 }
 
 func (t *AnswerTable) Down() error {
-	return mysql.Schema.DropIfExists("Answer")
+	return mysql.Schema.DropIfExists("answer")
 }
 
 // Note: unique composite (submission_id, question_id) belum bisa dibuat lewat DSL.
@@ -35,6 +35,6 @@ func answerTableBlueprint(table interfaces.Blueprint) {
 	table.Boolean("auto_graded").Default(0)
 	table.DateTime("created_at")
 	table.DateTime("updated_at")
-	table.Foreign("submission_id").Reference("id").On("Submission").OnDelete("CASCADE").OnUpdate("RESTRICT")
-	table.Foreign("question_id").Reference("id").On("Question").OnDelete("RESTRICT").OnUpdate("RESTRICT")
+	table.Foreign("submission_id").Reference("id").On("submission").OnDelete("CASCADE").OnUpdate("RESTRICT")
+	table.Foreign("question_id").Reference("id").On("question").OnDelete("RESTRICT").OnUpdate("RESTRICT")
 }

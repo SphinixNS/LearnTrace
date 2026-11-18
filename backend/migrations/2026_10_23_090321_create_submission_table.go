@@ -17,11 +17,11 @@ func CreateSubmissionTable() interfaces.Migration {
 }
 
 func (t *SubmissionTable) Up() error {
-	return mysql.Schema.Create("Submission", submissionTableBlueprint)
+	return mysql.Schema.Create("submission", submissionTableBlueprint)
 }
 
 func (t *SubmissionTable) Down() error {
-	return mysql.Schema.DropIfExists("Submission")
+	return mysql.Schema.DropIfExists("submission")
 }
 
 // Note: unique composite (assignment_id, student_id) belum bisa dibuat lewat DSL.
@@ -39,7 +39,7 @@ func submissionTableBlueprint(table interfaces.Blueprint) {
 	table.Integer("graded_by", 20).Nullable().Index()
 	table.DateTime("created_at")
 	table.DateTime("updated_at")
-	table.Foreign("assignment_id").Reference("id").On("Assignment").OnDelete("RESTRICT").OnUpdate("RESTRICT")
-	table.Foreign("student_id").Reference("id").On("Student").OnDelete("RESTRICT").OnUpdate("RESTRICT")
-	table.Foreign("graded_by").Reference("id").On("Teacher").OnDelete("RESTRICT").OnUpdate("RESTRICT")
+	table.Foreign("assignment_id").Reference("id").On("assignment").OnDelete("RESTRICT").OnUpdate("RESTRICT")
+	table.Foreign("student_id").Reference("id").On("student").OnDelete("RESTRICT").OnUpdate("RESTRICT")
+	table.Foreign("graded_by").Reference("id").On("teacher").OnDelete("RESTRICT").OnUpdate("RESTRICT")
 }

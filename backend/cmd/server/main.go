@@ -12,6 +12,7 @@ func main() {
 	cfg := config.Load()
 
 	db := database.Connect(cfg)
+	// db := database.ConnectAiven(cfg)
 
 	r := router.New(cfg, db)
 

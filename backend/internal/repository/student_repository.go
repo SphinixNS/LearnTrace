@@ -241,18 +241,18 @@ func (r *studentRepository) GetDashboardCounts(studentID int64) (*DashboardCount
 	}
 
 	// Subquery untuk assignment_ids dari kelas siswa yang berstatus published/closed.
-	assignmentIDs := r.db.Table("Assignment").
-		Select("Assignment.id").
-		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
-		Where("ClassSubject.class_id = ?", classStudent.ClassID).
-		Where("Assignment.status IN ?", []string{"published", "closed"})
+	assignmentIDs := r.db.Table("assignment").
+		Select("assignment.id").
+		Joins("JOIN classsubject ON assignment.class_subject_id = classsubject.id").
+		Where("classsubject.class_id = ?", classStudent.ClassID).
+		Where("assignment.status IN ?", []string{"published", "closed"})
 
 	// Tugas yang masih bisa dimulai hanya yang berstatus published.
-	publishedAssignmentIDs := r.db.Table("Assignment").
-		Select("Assignment.id").
-		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
-		Where("ClassSubject.class_id = ?", classStudent.ClassID).
-		Where("Assignment.status = ?", "published")
+	publishedAssignmentIDs := r.db.Table("assignment").
+		Select("assignment.id").
+		Joins("JOIN classsubject ON assignment.class_subject_id = classsubject.id").
+		Where("classsubject.class_id = ?", classStudent.ClassID).
+		Where("assignment.status = ?", "published")
 
 	// Hitung per status submission
 	type statusCount struct {
@@ -261,7 +261,7 @@ func (r *studentRepository) GetDashboardCounts(studentID int64) (*DashboardCount
 	}
 	var results []statusCount
 
-	err := r.db.Table("Submission").
+	err := r.db.Table("submission").
 		Select("status, COUNT(*) as count").
 		Where("student_id = ?", studentID).
 		Where("assignment_id IN (?)", assignmentIDs).
@@ -288,16 +288,16 @@ func (r *studentRepository) GetDashboardCounts(studentID int64) (*DashboardCount
 
 	// Hitung tugas yang belum ada submission-nya (otomatis not_started)
 	var totalAssignments int64
-	if err := r.db.Table("Assignment").
-		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
-		Where("ClassSubject.class_id = ?", classStudent.ClassID).
-		Where("Assignment.status = ?", "published").
+	if err := r.db.Table("assignment").
+		Joins("JOIN classsubject ON assignment.class_subject_id = classsubject.id").
+		Where("classsubject.class_id = ?", classStudent.ClassID).
+		Where("assignment.status = ?", "published").
 		Count(&totalAssignments).Error; err != nil {
 		return nil, err
 	}
 
 	var existingSubmissions int64
-	if err := r.db.Table("Submission").
+	if err := r.db.Table("submission").
 		Where("student_id = ?", studentID).
 		Where("assignment_id IN (?)", publishedAssignmentIDs).
 		Count(&existingSubmissions).Error; err != nil {
@@ -317,16 +317,16 @@ func (r *studentRepository) GetNearestDeadlines(studentID int64, limit int) ([]N
 	}
 
 	var items []NearestDeadlineItem
-	err := r.db.Table("Assignment").
-		Select("Assignment.id as assignment_id, Assignment.title, Subject.name as subject_name, Assignment.due_at").
-		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
-		Joins("JOIN Subject ON ClassSubject.subject_id = Subject.id").
-		Joins("LEFT JOIN Submission ON Submission.assignment_id = Assignment.id AND Submission.student_id = ?", studentID).
-		Where("ClassSubject.class_id = ?", classStudent.ClassID).
-		Where("Assignment.status = ?", "published").
-		Where("Assignment.due_at > ?", time.Now()).
-		Where("(Submission.id IS NULL OR Submission.status = ?)", "in_progress").
-		Order("Assignment.due_at ASC").
+	err := r.db.Table("assignment").
+		Select("assignment.id as assignment_id, assignment.title, subject.name as subject_name, assignment.due_at").
+		Joins("JOIN classsubject ON assignment.class_subject_id = classsubject.id").
+		Joins("JOIN subject ON classsubject.subject_id = subject.id").
+		Joins("LEFT JOIN submission ON submission.assignment_id = assignment.id AND submission.student_id = ?", studentID).
+		Where("classsubject.class_id = ?", classStudent.ClassID).
+		Where("assignment.status = ?", "published").
+		Where("assignment.due_at > ?", time.Now()).
+		Where("(submission.id IS NULL OR submission.status = ?)", "in_progress").
+		Order("assignment.due_at ASC").
 		Limit(limit).
 		Find(&items).Error
 
@@ -341,40 +341,40 @@ func (r *studentRepository) ListAssignments(studentID int64, statusFilter *strin
 
 	offset := (page - 1) * limit
 
-	query := r.db.Table("Assignment").
+	query := r.db.Table("assignment").
 		Select(`
-			Assignment.id,
-			Assignment.title,
-			ClassSubject.subject_id as subject_id,
-			Assignment.status as assignment_status,
-			Subject.name as subject_name,
-			Class.name as class_name,
-			Assignment.due_at,
-			COALESCE(Submission.status, 'not_started') as status,
-			(SELECT COUNT(*) FROM Question WHERE Question.assignment_id = Assignment.id) as question_count,
-			CASE WHEN Submission.status = 'graded' THEN Submission.total_score ELSE NULL END as score
+			assignment.id,
+			assignment.title,
+			classsubject.subject_id as subject_id,
+			assignment.status as assignment_status,
+			subject.name as subject_name,
+			class.name as class_name,
+			assignment.due_at,
+			COALESCE(submission.status, 'not_started') as status,
+			(SELECT COUNT(*) FROM question WHERE question.assignment_id = assignment.id) as question_count,
+			CASE WHEN submission.status = 'graded' THEN submission.total_score ELSE NULL END as score
 		`).
-		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
-		Joins("JOIN Subject ON ClassSubject.subject_id = Subject.id").
-		Joins("JOIN Class ON ClassSubject.class_id = Class.id").
-		Joins("LEFT JOIN Submission ON Assignment.id = Submission.assignment_id AND Submission.student_id = ?", studentID).
-		Where("ClassSubject.class_id = ?", classStudent.ClassID).
-		Where("Assignment.status IN ?", []string{"published", "closed"})
+		Joins("JOIN classsubject ON assignment.class_subject_id = classsubject.id").
+		Joins("JOIN subject ON classsubject.subject_id = subject.id").
+		Joins("JOIN class ON classsubject.class_id = class.id").
+		Joins("LEFT JOIN submission ON assignment.id = submission.assignment_id AND submission.student_id = ?", studentID).
+		Where("classsubject.class_id = ?", classStudent.ClassID).
+		Where("assignment.status IN ?", []string{"published", "closed"})
 
 	// Filter status
 	if statusFilter != nil && *statusFilter != "" {
 		if *statusFilter == "closed" {
-			query = query.Where("Assignment.status = ?", "closed")
+			query = query.Where("assignment.status = ?", "closed")
 		} else if *statusFilter == "not_started" {
-			query = query.Where("Submission.id IS NULL OR Submission.status = ?", "not_started")
+			query = query.Where("submission.id IS NULL OR submission.status = ?", "not_started")
 		} else {
-			query = query.Where("Submission.status = ?", *statusFilter)
+			query = query.Where("submission.status = ?", *statusFilter)
 		}
 	}
 
 	// Filter subject
 	if subjectIDFilter != nil {
-		query = query.Where("ClassSubject.subject_id = ?", *subjectIDFilter)
+		query = query.Where("classsubject.subject_id = ?", *subjectIDFilter)
 	}
 
 	// Count total
@@ -386,7 +386,7 @@ func (r *studentRepository) ListAssignments(studentID int64, statusFilter *strin
 
 	// Fetch items
 	var items []StudentAssignmentItem
-	err := query.Order("Assignment.due_at DESC").Limit(limit).Offset(offset).Find(&items).Error
+	err := query.Order("assignment.due_at DESC").Limit(limit).Offset(offset).Find(&items).Error
 
 	return items, total, err
 }
@@ -398,11 +398,11 @@ func (r *studentRepository) ListStudentSubjectOptions(studentID int64) ([]Studen
 	}
 
 	var subjects []StudentSubjectOption
-	err := r.db.Table("ClassSubject").
-		Select("DISTINCT Subject.id as id, Subject.name as name").
-		Joins("JOIN Subject ON ClassSubject.subject_id = Subject.id").
-		Where("ClassSubject.class_id = ?", classStudent.ClassID).
-		Order("Subject.name ASC").
+	err := r.db.Table("classsubject").
+		Select("DISTINCT subject.id as id, subject.name as name").
+		Joins("JOIN subject ON classsubject.subject_id = subject.id").
+		Where("classsubject.class_id = ?", classStudent.ClassID).
+		Order("subject.name ASC").
 		Find(&subjects).Error
 	return subjects, err
 }
@@ -450,10 +450,10 @@ func (r *studentRepository) FindAssignmentDetailForStudent(assignmentID, student
 
 func (r *studentRepository) GetAssignmentAccess(assignmentID int64) (*AssignmentAccess, error) {
 	var access AssignmentAccess
-	err := r.db.Table("Assignment").
-		Select("Assignment.status, ClassSubject.class_id, Assignment.due_at, Assignment.time_limit_minutes").
-		Joins("JOIN ClassSubject ON Assignment.class_subject_id = ClassSubject.id").
-		Where("Assignment.id = ?", assignmentID).
+	err := r.db.Table("assignment").
+		Select("assignment.status, classsubject.class_id, assignment.due_at, assignment.time_limit_minutes").
+		Joins("JOIN classsubject ON assignment.class_subject_id = classsubject.id").
+		Where("assignment.id = ?", assignmentID).
 		Scan(&access).Error
 	if err != nil {
 		return nil, err
@@ -733,11 +733,11 @@ func (r *studentRepository) SubmitSubmission(submissionID int64, now time.Time) 
 
 func (r *studentRepository) ListSubmissionAnswers(submissionID int64) ([]SubmissionAnswerResult, error) {
 	var results []SubmissionAnswerResult
-	err := r.db.Table("Answer").
-		Select("Answer.question_id, Question.prompt, Question.type, Question.weight, Answer.content, Answer.score, Answer.feedback, Answer.auto_graded").
-		Joins("JOIN Question ON Answer.question_id = Question.id").
-		Where("Answer.submission_id = ?", submissionID).
-		Order("Question.order_no ASC").
+	err := r.db.Table("answer").
+		Select("answer.question_id, question.prompt, question.type, question.weight, answer.content, answer.score, answer.feedback, answer.auto_graded").
+		Joins("JOIN question ON answer.question_id = question.id").
+		Where("answer.submission_id = ?", submissionID).
+		Order("question.order_no ASC").
 		Scan(&results).Error
 	return results, err
 }

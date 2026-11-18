@@ -54,13 +54,13 @@ func (r *studentRepository) FindStudentSubmissionDetail(submissionID int64) (*St
 		DueAt            time.Time
 		TimeLimitMinutes *int
 	}
-	err := r.db.Table("`Submission` AS s").
+	err := r.db.Table("`submission` AS s").
 		Select(
 			"s.id, s.assignment_id, s.student_id, s.status, s.consent_at, s.started_at, " +
 				"s.submitted_at, s.total_score, s.general_feedback, s.graded_at, s.graded_by, " +
 				"s.created_at, s.updated_at, a.title, a.due_at, a.time_limit_minutes",
 		).
-		Joins("JOIN `Assignment` AS a ON a.id = s.assignment_id").
+		Joins("JOIN `assignment` AS a ON a.id = s.assignment_id").
 		Where("s.id = ?", submissionID).
 		Scan(&row).Error
 	if err != nil {
@@ -71,13 +71,13 @@ func (r *studentRepository) FindStudentSubmissionDetail(submissionID int64) (*St
 	}
 
 	var questions []StudentSubmissionQuestion
-	err = r.db.Table("`Question` AS q").
+	err = r.db.Table("`question` AS q").
 		Select(
 			"q.id AS question_id, COALESCE(ans.id, 0) AS answer_id, q.order_no, q.type, " +
 				"q.prompt, q.language, q.weight, ans.content, ans.score, ans.feedback, " +
 				"COALESCE(ans.auto_graded, 0) AS auto_graded",
 		).
-		Joins("LEFT JOIN `Answer` AS ans ON ans.question_id = q.id AND ans.submission_id = ?", submissionID).
+		Joins("LEFT JOIN `answer` AS ans ON ans.question_id = q.id AND ans.submission_id = ?", submissionID).
 		Where("q.assignment_id = ?", row.AssignmentID).
 		Order("q.order_no ASC").
 		Scan(&questions).Error
@@ -105,13 +105,13 @@ func (r *studentRepository) FindAnswerContext(answerID int64) (*AnswerContext, e
 		DueAt            time.Time
 		TimeLimitMinutes *int
 	}
-	err := r.db.Table("`Answer` AS ans").
+	err := r.db.Table("`answer` AS ans").
 		Select(
 			"ans.id AS answer_id, s.id AS submission_id, s.student_id, s.status, " +
 				"s.started_at, s.created_at AS submission_at, a.due_at, a.time_limit_minutes",
 		).
-		Joins("JOIN `Submission` AS s ON s.id = ans.submission_id").
-		Joins("JOIN `Assignment` AS a ON a.id = s.assignment_id").
+		Joins("JOIN `submission` AS s ON s.id = ans.submission_id").
+		Joins("JOIN `assignment` AS a ON a.id = s.assignment_id").
 		Where("ans.id = ?", answerID).
 		Scan(&row).Error
 	if err != nil {
@@ -141,9 +141,9 @@ func (r *studentRepository) FindAnswerContext(answerID int64) (*AnswerContext, e
 // antara due_at dan started_at + time_limit_minutes.
 func (r *studentRepository) UpdateAnswerContent(studentID, answerID int64, content string, now time.Time) (bool, error) {
 	res := r.db.Exec(
-		"UPDATE `Answer` AS ans "+
-			"JOIN `Submission` AS s ON s.id = ans.submission_id "+
-			"JOIN `Assignment` AS a ON a.id = s.assignment_id "+
+		"UPDATE `answer` AS ans "+
+			"JOIN `submission` AS s ON s.id = ans.submission_id "+
+			"JOIN `assignment` AS a ON a.id = s.assignment_id "+
 			"SET ans.content = ?, ans.updated_at = ? "+
 			"WHERE ans.id = ? "+
 			"AND s.student_id = ? "+

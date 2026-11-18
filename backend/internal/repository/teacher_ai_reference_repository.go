@@ -62,7 +62,7 @@ func NewAIReferenceRepository(db *gorm.DB) AIReferenceRepository {
 
 func (r *gormAIReferenceRepository) FindAssignmentReferenceContext(assignmentID int64) (*AssignmentReferenceContext, error) {
 	var row AssignmentReferenceContext
-	err := r.db.Table("`Assignment`").
+	err := r.db.Table("`assignment`").
 		Select("id AS assignment_id, ai_reference_enabled").
 		Where("id = ?", assignmentID).
 		Scan(&row).Error
@@ -77,7 +77,7 @@ func (r *gormAIReferenceRepository) FindAssignmentReferenceContext(assignmentID 
 
 func (r *gormAIReferenceRepository) ListReferenceQuestions(assignmentID int64) ([]ReferenceQuestionRow, error) {
 	var rows []ReferenceQuestionRow
-	err := r.db.Table("`Question`").
+	err := r.db.Table("`question`").
 		Select("id, prompt, type, language").
 		Where("assignment_id = ? AND type IN ('essay', 'code', 'query')", assignmentID).
 		Order("order_no ASC, id ASC").
@@ -99,12 +99,12 @@ func (r *gormAIReferenceRepository) ListReferencesByQuestions(questionIDs []int6
 
 func (r *gormAIReferenceRepository) FindQuestionReferenceContext(questionID int64) (*QuestionReferenceContext, error) {
 	var row QuestionReferenceContext
-	err := r.db.Table("`Question` AS q").
+	err := r.db.Table("`question` AS q").
 		Select(
 			"q.id AS question_id, q.assignment_id, q.type AS question_type, q.prompt, q.language, "+
 				"a.ai_reference_enabled",
 		).
-		Joins("JOIN `Assignment` AS a ON a.id = q.assignment_id").
+		Joins("JOIN `assignment` AS a ON a.id = q.assignment_id").
 		Where("q.id = ?", questionID).
 		Scan(&row).Error
 	if err != nil {

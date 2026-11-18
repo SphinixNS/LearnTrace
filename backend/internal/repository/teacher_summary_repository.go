@@ -56,15 +56,15 @@ func NewAnalysisSummaryRepository(db *gorm.DB) AnalysisSummaryRepository {
 
 func (r *gormAnalysisSummaryRepository) FindAnswerSummaryContext(answerID int64) (*AnswerSummaryContext, error) {
 	var row AnswerSummaryContext
-	err := r.db.Table("`Answer` AS ans").
+	err := r.db.Table("`answer` AS ans").
 		Select(
 			"ans.id AS answer_id, ans.submission_id, s.assignment_id, ans.question_id, "+
 				"q.type AS question_type, s.status AS submission_status, s.started_at, "+
 				"a.paste_high, a.paste_medium",
 		).
-		Joins("JOIN `Submission` AS s ON s.id = ans.submission_id").
-		Joins("JOIN `Assignment` AS a ON a.id = s.assignment_id").
-		Joins("JOIN `Question` AS q ON q.id = ans.question_id").
+		Joins("JOIN `submission` AS s ON s.id = ans.submission_id").
+		Joins("JOIN `assignment` AS a ON a.id = s.assignment_id").
+		Joins("JOIN `question` AS q ON q.id = ans.question_id").
 		Where("ans.id = ?", answerID).
 		Scan(&row).Error
 	if err != nil {
@@ -95,7 +95,7 @@ func (r *gormAnalysisSummaryRepository) FindAnswerContentLength(answerID int64) 
 	var row struct {
 		Chars int
 	}
-	err := r.db.Table("`Answer`").
+	err := r.db.Table("`answer`").
 		Select("COALESCE(CHAR_LENGTH(COALESCE(content, '')), 0) AS chars").
 		Where("id = ?", answerID).
 		Scan(&row).Error

@@ -30,10 +30,10 @@ func (t *EnlargeAnswerContentTable) Down() error {
 }
 
 var enlargeAnswerContentUpStatements = []string{
-	"ALTER TABLE `Answer` MODIFY `content` MEDIUMTEXT NULL",
+	"ALTER TABLE `answer` MODIFY `content` MEDIUMTEXT NULL",
 }
 
 var enlargeAnswerContentDownStatements = []string{
 	// Down bersifat merusak: MEDIUMTEXT dipangkas kembali ke TEXT.
-	"ALTER TABLE `Answer` MODIFY `content` TEXT NULL",
+	"ALTER TABLE `answer` MODIFY `content` TEXT NULL",
 }

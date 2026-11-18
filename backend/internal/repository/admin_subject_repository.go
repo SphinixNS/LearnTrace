@@ -117,7 +117,7 @@ func (r *gormAdminSubjectRepository) ListSubjects(filter SubjectFilter) ([]Subje
 	query := r.db.Model(&model.Subject{})
 	if filter.Search != "" {
 		escaped := escapeLike(filter.Search)
-		query = query.Where("`Subject`.name LIKE ?", "%"+escaped+"%")
+		query = query.Where("`subject`.name LIKE ?", "%"+escaped+"%")
 	}
 
 	var total int64
@@ -131,13 +131,13 @@ func (r *gormAdminSubjectRepository) ListSubjects(filter SubjectFilter) ([]Subje
 
 	var items []SubjectItem
 	err := query.Select(
-		"`Subject`.id",
-		"`Subject`.name",
-		"`Subject`.created_at",
-		"`Subject`.updated_at",
-		"(SELECT COUNT(DISTINCT ts.teacher_id) FROM TeacherSubject ts WHERE ts.subject_id = `Subject`.id) AS teacher_count",
-		"(SELECT COUNT(DISTINCT cs.class_id) FROM ClassSubject cs WHERE cs.subject_id = `Subject`.id) AS class_count",
-	).Order("`Subject`.id ASC").Offset(filter.Offset).Limit(filter.Limit).Scan(&items).Error
+		"`subject`.id",
+		"`subject`.name",
+		"`subject`.created_at",
+		"`subject`.updated_at",
+		"(SELECT COUNT(DISTINCT ts.teacher_id) FROM teachersubject ts WHERE ts.subject_id = `subject`.id) AS teacher_count",
+		"(SELECT COUNT(DISTINCT cs.class_id) FROM classsubject cs WHERE cs.subject_id = `subject`.id) AS class_count",
+	).Order("`subject`.id ASC").Offset(filter.Offset).Limit(filter.Limit).Scan(&items).Error
 	if err != nil {
 		return nil, 0, err
 	}
@@ -152,14 +152,14 @@ func (r *gormAdminSubjectRepository) GetSubjectByID(id int64) (*SubjectDetail, e
 	var item SubjectItem
 	err := r.db.Model(&model.Subject{}).
 		Select(
-			"`Subject`.id",
-			"`Subject`.name",
-			"`Subject`.created_at",
-			"`Subject`.updated_at",
-			"(SELECT COUNT(DISTINCT ts.teacher_id) FROM TeacherSubject ts WHERE ts.subject_id = `Subject`.id) AS teacher_count",
-			"(SELECT COUNT(DISTINCT cs.class_id) FROM ClassSubject cs WHERE cs.subject_id = `Subject`.id) AS class_count",
+			"`subject`.id",
+			"`subject`.name",
+			"`subject`.created_at",
+			"`subject`.updated_at",
+			"(SELECT COUNT(DISTINCT ts.teacher_id) FROM teachersubject ts WHERE ts.subject_id = `subject`.id) AS teacher_count",
+			"(SELECT COUNT(DISTINCT cs.class_id) FROM classsubject cs WHERE cs.subject_id = `subject`.id) AS class_count",
 		).
-		Where("`Subject`.id = ?", id).
+		Where("`subject`.id = ?", id).
 		Scan(&item).Error
 	if err != nil {
 		return nil, err
@@ -169,13 +169,13 @@ func (r *gormAdminSubjectRepository) GetSubjectByID(id int64) (*SubjectDetail, e
 	}
 
 	var teachers []SubjectTeacherItem
-	err = r.db.Table("TeacherSubject ts").
+	err = r.db.Table("teachersubject ts").
 		Select(
 			"t.id",
 			"t.name",
-			"(SELECT COUNT(cs.id) FROM ClassSubject cs WHERE cs.teacher_id = t.id AND cs.subject_id = ts.subject_id) AS class_count",
+			"(SELECT COUNT(cs.id) FROM classsubject cs WHERE cs.teacher_id = t.id AND cs.subject_id = ts.subject_id) AS class_count",
 		).
-		Joins("JOIN Teacher t ON t.id = ts.teacher_id").
+		Joins("JOIN teacher t ON t.id = ts.teacher_id").
 		Where("ts.subject_id = ?", id).
 		Order("t.name ASC").
 		Scan(&teachers).Error
@@ -317,17 +317,17 @@ func (r *gormAdminSubjectRepository) ListTeacherOptions() ([]TeacherOptionItem, 
 	}
 
 	var rows []row
-	err := r.db.Table("Teacher t").
+	err := r.db.Table("teacher t").
 		Select(
 			"t.id",
 			"t.name",
 			"s.id AS subject_id",
 			"s.name AS subject_name",
-			"(SELECT COUNT(cs.id) FROM ClassSubject cs WHERE cs.teacher_id = t.id) AS class_count",
+			"(SELECT COUNT(cs.id) FROM classsubject cs WHERE cs.teacher_id = t.id) AS class_count",
 		).
-		Joins("JOIN `User` u ON u.id = t.user_id").
-		Joins("LEFT JOIN TeacherSubject ts ON ts.teacher_id = t.id").
-		Joins("LEFT JOIN `Subject` s ON s.id = ts.subject_id").
+		Joins("JOIN `user` u ON u.id = t.user_id").
+		Joins("LEFT JOIN teachersubject ts ON ts.teacher_id = t.id").
+		Joins("LEFT JOIN `subject` s ON s.id = ts.subject_id").
 		Where("u.is_active = ?", true).
 		Order("t.name ASC").
 		Scan(&rows).Error
@@ -349,10 +349,10 @@ func (r *gormAdminSubjectRepository) ListTeacherOptions() ([]TeacherOptionItem, 
 }
 
 func (r *gormAdminSubjectRepository) ListClassSubjects(filter ClassSubjectFilter) ([]ClassSubjectItem, int64, error) {
-	query := r.db.Table("ClassSubject cs").
-		Joins("JOIN Class c ON c.id = cs.class_id").
-		Joins("JOIN `Subject` s ON s.id = cs.subject_id").
-		Joins("JOIN Teacher t ON t.id = cs.teacher_id")
+	query := r.db.Table("classsubject cs").
+		Joins("JOIN class c ON c.id = cs.class_id").
+		Joins("JOIN `subject` s ON s.id = cs.subject_id").
+		Joins("JOIN teacher t ON t.id = cs.teacher_id")
 
 	if filter.ClassID > 0 {
 		query = query.Where("cs.class_id = ?", filter.ClassID)

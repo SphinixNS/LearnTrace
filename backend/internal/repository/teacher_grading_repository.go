@@ -216,8 +216,8 @@ func lockSubmissionForTeacher(tx *gorm.DB, teacherID, submissionID int64) (*mode
 	}
 
 	var ownershipCount int64
-	if err := tx.Table("`Assignment` AS a").
-		Joins("JOIN `ClassSubject` AS cs ON cs.id = a.class_subject_id").
+	if err := tx.Table("`assignment` AS a").
+		Joins("JOIN `classsubject` AS cs ON cs.id = a.class_subject_id").
 		Where("a.id = ? AND cs.teacher_id = ?", submission.AssignmentID, teacherID).
 		Count(&ownershipCount).Error; err != nil {
 		return nil, nil, err
@@ -246,9 +246,9 @@ func (r *gormTeacherRepository) ListShortAnswerKeys(submissionID int64) (map[int
 		QuestionID int64
 		AnswerKey  *string
 	}
-	err := r.db.Table("`Answer` AS an").
+	err := r.db.Table("`answer` AS an").
 		Select("an.question_id, q.answer_key").
-		Joins("JOIN `Question` AS q ON q.id = an.question_id").
+		Joins("JOIN `question` AS q ON q.id = an.question_id").
 		Where("an.submission_id = ? AND q.type = 'short' AND q.answer_key IS NOT NULL", submissionID).
 		Scan(&rows).Error
 	if err != nil {
