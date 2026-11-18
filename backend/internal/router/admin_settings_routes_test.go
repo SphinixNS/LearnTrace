@@ -42,7 +42,7 @@ func (s *settingsServiceStub) Update(adminUserID int64, req *dto.UpdateSystemSet
 	}, nil
 }
 
-func (s *settingsServiceStub) TestConnection() (*dto.SystemSettingTestResponse, string, error) {
+func (s *settingsServiceStub) TestConnection(override ...*dto.TestConnectionRequest) (*dto.SystemSettingTestResponse, string, error) {
 	s.called = true
 	return &dto.SystemSettingTestResponse{OK: true, LatencyMS: 100, Message: "Koneksi berhasil."}, "", nil
 }

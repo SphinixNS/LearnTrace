@@ -1,0 +1,14 @@
+const B='http://127.0.0.1:8090/api/v1';
+const j=async(r)=>{const t=await r.text();try{return JSON.parse(t)}catch{return {raw:t}}};
+const login=async(e,p)=>(await j(await fetch(B+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:e,password:p})}))).data.token;
+const t=await login('admin@learntrace.test','Admin123!');
+const stamp=Date.now();
+const cls=(await j(await fetch(B+'/admin/user-options',{headers:{Authorization:'Bearer '+t}}))).data.classes[0].name;
+const csv=`name,email,role,class,subject\nValid ${stamp},valid${stamp}@learntrace.test,student,${cls},\nDuplikat,admin@learntrace.test,student,${cls},\n`;
+const fd=new FormData(); fd.append('file',new Blob([csv],{type:'text/csv'}),'mixed.csv');
+const r=await fetch(B+'/admin/users/import',{method:'POST',headers:{Authorization:'Bearer '+t},body:fd});
+const body=await j(r);
+console.log('status',r.status);
+console.log(JSON.stringify(body.data,null,1).slice(0,800));
+const list=await j(await fetch(B+'/admin/users?search=valid'+stamp,{headers:{Authorization:'Bearer '+t}}));
+console.log('user created count',list.data.items.length);

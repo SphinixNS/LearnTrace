@@ -49,7 +49,7 @@ func (m *mockAdminSettingsService) Update(adminUserID int64, req *dto.UpdateSyst
 	return m.updateRes, nil
 }
 
-func (m *mockAdminSettingsService) TestConnection() (*dto.SystemSettingTestResponse, string, error) {
+func (m *mockAdminSettingsService) TestConnection(override ...*dto.TestConnectionRequest) (*dto.SystemSettingTestResponse, string, error) {
 	m.testCalled = true
 	return m.testRes, m.testCode, m.testErr
 }
@@ -248,5 +248,29 @@ func TestAdminSettingsHandler_TestConnectionSuccess(t *testing.T) {
 	data := res.Data.(map[string]any)
 	if data["ok"] != true {
 		t.Fatalf("ok harusnya true: %v", data)
+	}
+}
+
+func TestAdminSettingsHandler_TestConnectionWithOverride(t *testing.T) {
+	svc := &mockAdminSettingsService{
+		testRes: &dto.SystemSettingTestResponse{
+			OK:        true,
+			LatencyMS: 85,
+			Message:   "Koneksi berhasil. Model m1 menjawab dalam 85 ms.",
+		},
+	}
+	r := newSettingsRouter(svc)
+
+	body := dto.TestConnectionRequest{
+		AIBaseURL: "https://router.local/v1",
+		AIAPIKey:  "sk-test",
+		AIModels:  []string{"m1", "m2", "m3", "m4", "m5"},
+	}
+	rec := doSettingsRequest(r, http.MethodPost, "/api/v1/admin/settings/test-connection", body)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("HTTP %d: %s", rec.Code, rec.Body.String())
+	}
+	if !svc.testCalled {
+		t.Fatalf("test connection service harus dipanggil")
 	}
 }

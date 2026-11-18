@@ -61,7 +61,7 @@ function settingsErrorMessage(error: unknown): string {
       return 'Hanya Admin yang dapat mengubah pengaturan sistem.'
     }
     if (error.code === 'AI_NOT_CONFIGURED') {
-      return 'Koneksi AI belum lengkap. Isi base URL, API key, dan 5 model lalu simpan.'
+      return error.message || 'Koneksi AI belum lengkap. Isi base URL, API key, dan 5 model lalu simpan.'
     }
     if (error.code === 'VALIDATION_ERROR') {
       return error.message || 'Isian pengaturan belum lengkap atau formatnya salah.'
@@ -115,7 +115,17 @@ function SettingsForm({
     new Set(trimmedModels).size !== trimmedModels.length
   const similarityInvalid = thresholdInvalid(similarityHigh, similarityMedium)
   const pasteInvalid = thresholdInvalid(pasteHigh, pasteMedium)
-  const invalid = urlInvalid || modelsInvalid || similarityInvalid || pasteInvalid
+  // Pesan validasi pertama yang menghalangi penyimpanan, dipakai sebagai alasan
+  // agar tombol simpan tidak diam-diam tidak bisa ditekan.
+  const validationMessage = urlInvalid
+    ? 'Base URL harus alamat http/https yang sah.'
+    : modelsInvalid
+      ? 'Isi tepat 5 model tanpa nama kosong atau dobel.'
+      : similarityInvalid
+        ? 'Ambang kemiripan harus 0–100 dan nilai Tinggi lebih besar dari Sedang.'
+        : pasteInvalid
+          ? 'Ambang tempel harus 0–100 dan nilai Tinggi lebih besar dari Sedang.'
+          : ''
 
   const updateModel = (index: number, value: string) => {
     setModels((current) =>
@@ -136,7 +146,10 @@ function SettingsForm({
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (invalid) return
+    if (validationMessage) {
+      setSaveError(validationMessage)
+      return
+    }
 
     setSaving(true)
     setSaveError('')
@@ -153,6 +166,10 @@ function SettingsForm({
       if (trimmedKey) payload.ai_api_key = trimmedKey
 
       await api.put<SystemSettings>(endpoints.admin.settings, payload)
+      // Nilai yang baru saja dikirim kini sama dengan yang tersimpan, jadi
+      // form tidak lagi "kotor" dan kolom API key dikosongkan.
+      setDirty(false)
+      setApiKey('')
       onSaved()
     } catch (error) {
       setSaveError(settingsErrorMessage(error))
@@ -162,13 +179,48 @@ function SettingsForm({
   }
 
   const testConnection = async () => {
+    if (urlInvalid) {
+      setTestResult(null)
+      setTestError('Base URL harus alamat http/https yang sah.')
+      setTestState('failed')
+      return
+    }
+    if (modelsInvalid) {
+      setTestResult(null)
+      setTestError('Isi tepat 5 model tanpa nama kosong atau dobel.')
+      setTestState('failed')
+      return
+    }
+    if (!apiKey.trim() && !initial.ai_api_key_set) {
+      setTestResult(null)
+      setTestError('Masukkan API key terlebih dahulu.')
+      setTestState('failed')
+      return
+    }
+
     setTestState('loading')
     setTestResult(null)
     setTestError('')
     try {
+      const payload: {
+        ai_base_url: string
+        ai_models: string[]
+        ai_api_key?: string
+      } = {
+        ai_base_url: baseUrl.trim(),
+        ai_models: trimmedModels,
+      }
+      const trimmedKey = apiKey.trim()
+      if (trimmedKey) {
+        payload.ai_api_key = trimmedKey
+      }
+
       const envelope = await requestEnvelope<SystemSettingsTestResult>(
         endpoints.admin.settingsTestConnection,
-        { method: 'POST' },
+        {
+          method: 'POST',
+          body: payload,
+        },
       )
       if (envelope.data) {
         setTestResult(envelope.data)
@@ -324,7 +376,9 @@ function SettingsForm({
               )}
             </Button>
             <span className="text-[8px] text-muted">
-              Memakai pengaturan yang sudah tersimpan.
+              {dirty
+                ? 'Menguji isian saat ini. Uji koneksi tidak menyimpan.'
+                : 'Memakai pengaturan tersimpan. Uji koneksi tidak menyimpan.'}
             </span>
           </div>
 
@@ -351,6 +405,14 @@ function SettingsForm({
               <p className="mb-0 mt-[4px] text-[8px] leading-[1.5]">
                 {testResult.message}
               </p>
+            </div>
+          ) : null}
+
+          {testResult?.ok && dirty ? (
+            <div className="mt-[10px] rounded-[7px] bg-[#fff8e6] p-[10px] text-[9px] leading-[1.5] text-[#7a5b12]">
+              Koneksi berhasil, tetapi pengaturan <b>belum tersimpan</b>. Klik{' '}
+              <b>Simpan perubahan</b> agar tersimpan dan tetap ada setelah halaman
+              dimuat ulang.
             </div>
           ) : null}
 
@@ -476,7 +538,7 @@ function SettingsForm({
             ? `Terakhir diperbarui${initial.updated_by_name ? ` oleh ${initial.updated_by_name}` : ''} pada ${new Date(initial.updated_at).toLocaleString('id-ID')}.`
             : 'Pengaturan belum pernah diperbarui.'}
         </p>
-        <Button disabled={saving || !dirty || invalid} type="submit">
+        <Button disabled={saving || !dirty} type="submit">
           {saving ? 'Menyimpan...' : 'Simpan perubahan'}
         </Button>
       </div>

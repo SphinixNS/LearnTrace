@@ -82,7 +82,7 @@ func (f *fakeSettingsForSummary) Update(int64, *dto.UpdateSystemSettingRequest) 
 	return &dto.SystemSettingResponse{}, nil
 }
 
-func (f *fakeSettingsForSummary) TestConnection() (*dto.SystemSettingTestResponse, string, error) {
+func (f *fakeSettingsForSummary) TestConnection(override ...*dto.TestConnectionRequest) (*dto.SystemSettingTestResponse, string, error) {
 	return nil, "", nil
 }
 

@@ -95,7 +95,9 @@ func Chat(cfg Config, model, system, user string, timeout time.Duration) (string
 		return "", fmt.Errorf("gagal menyiapkan permintaan: %w", err)
 	}
 
-	url := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/") + "/chat/completions"
+	cleanBase := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
+	cleanBase = strings.TrimSuffix(cleanBase, "/chat/completions")
+	url := cleanBase + "/chat/completions"
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 
@@ -124,6 +126,10 @@ func Chat(cfg Config, model, system, user string, timeout time.Duration) (string
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
 		// lanjut ke parsing di bawah
 	default:
+		errMsg := extractErrorMessage(respBody)
+		if errMsg != "" {
+			return "", fmt.Errorf("%w: server menjawab HTTP %d: %s", ErrConnectFailed, resp.StatusCode, sanitize(errMsg))
+		}
 		return "", fmt.Errorf("%w: server menjawab HTTP %d", ErrConnectFailed, resp.StatusCode)
 	}
 
@@ -136,6 +142,35 @@ func Chat(cfg Config, model, system, user string, timeout time.Duration) (string
 	}
 
 	return parsed.Choices[0].Message.Content, nil
+}
+
+// extractErrorMessage mencoba mengambil pesan kesalahan dari response body.
+func extractErrorMessage(body []byte) string {
+	if len(body) == 0 {
+		return ""
+	}
+	var errObj struct {
+		Error   any    `json:"error"`
+		Message string `json:"message"`
+	}
+	if err := json.Unmarshal(body, &errObj); err == nil {
+		if str, ok := errObj.Error.(string); ok && str != "" {
+			return str
+		}
+		if errMap, ok := errObj.Error.(map[string]any); ok {
+			if msg, ok := errMap["message"].(string); ok && msg != "" {
+				return msg
+			}
+		}
+		if errObj.Message != "" {
+			return errObj.Message
+		}
+	}
+	trimmed := strings.TrimSpace(string(body))
+	if len(trimmed) > 0 && len(trimmed) <= 200 && !strings.HasPrefix(trimmed, "<") {
+		return trimmed
+	}
+	return ""
 }
 
 // ChatWithFallback mencoba daftar model berurutan dan mengembalikan jawaban

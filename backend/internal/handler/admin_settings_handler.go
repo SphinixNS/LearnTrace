@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"backend/internal/audit"
 	"backend/internal/dto"
@@ -74,12 +75,32 @@ func (h *AdminSettingsHandler) UpdateSettings(c *gin.Context) {
 // (AI_CONNECT_FAILED, AI_AUTH_FAILED, AI_TIMEOUT). Koneksi yang belum
 // lengkap sama sekali tetap ditolak 400 AI_NOT_CONFIGURED.
 func (h *AdminSettingsHandler) TestConnection(c *gin.Context) {
-	result, errorCode, err := h.settingsService.TestConnection()
+	var override *dto.TestConnectionRequest
+	if c.Request.Body != nil {
+		var req dto.TestConnectionRequest
+		if err := c.ShouldBindJSON(&req); err == nil {
+			if strings.TrimSpace(req.AIBaseURL) != "" || strings.TrimSpace(req.AIAPIKey) != "" || len(req.AIModels) > 0 {
+				override = &req
+			}
+		}
+	}
+
+	result, errorCode, err := h.settingsService.TestConnection(override)
 	if err != nil {
 		detail := map[string]any{"ok": false, "reason": errorCode}
 		if errors.Is(err, service.ErrAISettingsNotConfigured) {
 			recordAudit(c, h.auditWriter, audit.ActionConnectionTested, audit.TargetSettings, nil, detail)
 			response.Error(c, http.StatusBadRequest, "Koneksi AI belum lengkap: isi base URL, API key, dan 5 model terlebih dahulu", "AI_NOT_CONFIGURED")
+			return
+		}
+		if errors.Is(err, service.ErrSettingsURLInvalid) {
+			recordAudit(c, h.auditWriter, audit.ActionConnectionTested, audit.TargetSettings, nil, detail)
+			response.Error(c, http.StatusBadRequest, err.Error(), "URL_INVALID")
+			return
+		}
+		if errors.Is(err, service.ErrSettingsModelListInvalid) {
+			recordAudit(c, h.auditWriter, audit.ActionConnectionTested, audit.TargetSettings, nil, detail)
+			response.Error(c, http.StatusBadRequest, err.Error(), "MODEL_LIST_INVALID")
 			return
 		}
 		// Kegagalan saat mencoba: tetap laporkan hasil pengukuran. Pesan

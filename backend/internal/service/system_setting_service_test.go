@@ -300,6 +300,51 @@ func TestSystemSetting_TestConnection(t *testing.T) {
 	}
 }
 
+
+func TestSystemSetting_TestConnectionWithOverride(t *testing.T) {
+	repo := newMockSystemSettingRepo()
+	var usedURL, usedKey, usedModel string
+	svc := newSettingsService(t, repo, "", func(cfg aigateway.Config, model, system, user string, timeout time.Duration) (string, error) {
+		usedURL = cfg.BaseURL
+		usedKey = cfg.APIKey
+		usedModel = model
+		return "siap", nil
+	})
+
+	override := &dto.TestConnectionRequest{
+		AIBaseURL: "https://router.local/v1",
+		AIAPIKey:  "sk-override-123",
+		AIModels:  []string{"mod1", "mod2", "mod3", "mod4", "mod5"},
+	}
+	res, code, err := svc.TestConnection(override)
+	if err != nil || code != "" || !res.OK {
+		t.Fatalf("test connection dengan override gagal: %v (%s)", err, code)
+	}
+	if usedURL != "https://router.local/v1" || usedKey != "sk-override-123" || usedModel != "mod1" {
+		t.Fatalf("nilai override tidak dipakai dengan benar: url=%s key=%s model=%s", usedURL, usedKey, usedModel)
+	}
+
+	badURL := &dto.TestConnectionRequest{
+		AIBaseURL: "invalid-url",
+		AIAPIKey:  "sk-123",
+		AIModels:  []string{"m1", "m2", "m3", "m4", "m5"},
+	}
+	_, code, err = svc.TestConnection(badURL)
+	if !errors.Is(err, ErrSettingsURLInvalid) || code != "URL_INVALID" {
+		t.Fatalf("URL tidak valid harusnya URL_INVALID, dapat %v (%s)", err, code)
+	}
+
+	badModels := &dto.TestConnectionRequest{
+		AIBaseURL: "https://router.local/v1",
+		AIAPIKey:  "sk-123",
+		AIModels:  []string{"m1", "m2"},
+	}
+	_, code, err = svc.TestConnection(badModels)
+	if !errors.Is(err, ErrSettingsModelListInvalid) || code != "MODEL_LIST_INVALID" {
+		t.Fatalf("model < 5 harusnya MODEL_LIST_INVALID, dapat %v (%s)", err, code)
+	}
+}
+
 // TestSystemSetting_UpdateGagalTidakMengubahCache membuktikan mutasi rows
 // di Update tidak menyentuh isi cache: kalau Save gagal, pembacaan berikut
 // masih menampilkan nilai lama (dan tidak ada balapan baca-tulis map).

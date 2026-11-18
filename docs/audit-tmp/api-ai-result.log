@@ -1,0 +1,16 @@
+PASS | AI setup dua submission | s1=200 s2=200
+PASS | AI setup total lima submission | users=201/201/201 subs=200/200/200
+PASS | AI explanation menolak jawaban kosong | status=400 error=CONTENT_EMPTY
+PASS | AI explanation gagal terkontrol | status=502 error=AI_UNAVAILABLE
+PASS | AI explanation bukan 500 | status=502
+PASS | AI summary fallback tersedia | status=200 provider=template
+PASS | AI summary fallback memuat narasi proses | len=283 text={"answer_id":47,"level":"tinggi","summary":"Sebagian besar teks masuk lewat tempel (100%). Tempelan terbesar 66 karakter.","evidence":[{"label":"Tempel besar (66 karakter)","type":"paste","seq":3,"offset_ms":900}],"source":"template","created_at":"2026-11-17T07:10:40.5557033+07:00"}
+PASS | AI summary dapat dibaca ulang | status=200
+PASS | AI suggestion gagal terkontrol | status=502 error=AI_UNAVAILABLE
+PASS | AI suggestion bukan 500 | status=502
+PASS | AI reference list tetap dapat dibaca | status=200 count=2
+PASS | AI reference regenerate gagal terkontrol | status=200 error=undefined statuses=["failed","failed","failed","failed","failed"]
+PASS | AI misconception gagal terkontrol | status=502 error=AI_UNAVAILABLE
+PASS | AI misconception bukan 500 | status=502
+
+=== RINGKASAN AI: PASS=14 FAIL=0 TOTAL=14 ===

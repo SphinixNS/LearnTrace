@@ -1,0 +1,39 @@
+PASS | UI-01 anonymous diarahkan ke login | path=/login
+PASS | UI-02 login salah menampilkan error | path=/login
+PASS | UI-03 setup user wajib ganti password | status=201
+PASS | UI-04 gate wajib ganti password | path=/ganti-password
+PASS | UI-05 login admin ke dashboard | path=/admin/dashboard
+PASS | UI-06 dashboard admin | /admin/dashboard len=645 :: LearnTrace / ADMINISTRASI / Dashboard / Pengguna / Kelas / Mapel / Pengaturan Sistem / Log Audit / Profil / 
+PASS | UI-06 dashboard admin memuat angka | digits=true
+PASS | UI-07 halaman pengguna | /admin/pengguna len=2526 :: LearnTrace / ADMINISTRASI / Dashboard / Pengguna / Kelas / Mapel / Pengaturan Sistem / Log Audit / Profil / 
+PASS | UI-07 daftar pengguna termuat | hasEmail=true
+PASS | UI-08 halaman kelas | /admin/kelas len=910 :: LearnTrace / ADMINISTRASI / Dashboard / Pengguna / Kelas / Mapel / Pengaturan Sistem / Log Audit / Profil / 
+PASS | UI-09 detail kelas | /admin/kelas/1 len=1341 :: LearnTrace / ADMINISTRASI / Dashboard / Pengguna / Kelas / Mapel / Pengaturan Sistem / Log Audit / Profil / 
+PASS | UI-10 halaman mapel | /admin/mapel len=376 :: LearnTrace / ADMINISTRASI / Dashboard / Pengguna / Kelas / Mapel / Pengaturan Sistem / Log Audit / Profil / 
+PASS | UI-11 pengaturan sistem | /admin/pengaturan-sistem len=898 :: LearnTrace / ADMINISTRASI / Dashboard / Pengguna / Kelas / Mapel / Pengaturan Sistem / Log Audit / Profil / 
+PASS | UI-12 log audit | /admin/log-audit len=3384 :: LearnTrace / ADMINISTRASI / Dashboard / Pengguna / Kelas / Mapel / Pengaturan Sistem / Log Audit / Profil / 
+PASS | UI-12 log audit berisi entri | hasEntry=true
+PASS | UI-13 profil admin | /admin/profil len=372 :: LearnTrace / ADMINISTRASI / Dashboard / Pengguna / Kelas / Mapel / Pengaturan Sistem / Log Audit / Profil / 
+PASS | UI-14 login guru ke dashboard | path=/guru/dashboard
+PASS | UI-15 dashboard guru | /guru/dashboard len=722 :: LearnTrace / RUANG BELAJAR / Dashboard / Kelas / Tugas / Profil / Proses dicatat transparan /  / Aktivitas
+PASS | UI-16 daftar tugas guru | /guru/tugas len=1562 :: LearnTrace / RUANG BELAJAR / Dashboard / Kelas / Tugas / Profil / Proses dicatat transparan /  / Aktivitas
+PASS | UI-16 daftar tugas berisi data | len=1562
+PASS | UI-17 daftar kelas guru | /guru/kelas len=381 :: LearnTrace / RUANG BELAJAR / Dashboard / Kelas / Tugas / Profil / Proses dicatat transparan /  / Aktivitas
+PASS | UI-18 detail kelas guru | /guru/kelas/1 len=1862 :: LearnTrace / RUANG BELAJAR / Dashboard / Kelas / Tugas / Profil / Proses dicatat transparan /  / Aktivitas
+PASS | UI-19 monitoring tugas | /guru/monitoring/10 len=1278 :: LearnTrace / RUANG BELAJAR / Dashboard / Kelas / Tugas / Profil / Proses dicatat transparan /  / Aktivitas
+PASS | UI-20 detail tugas guru | /guru/tugas/10 len=753 :: LearnTrace / RUANG BELAJAR / Dashboard / Kelas / Tugas / Profil / Proses dicatat transparan /  / Aktivitas
+PASS | UI-21 edit tugas | /guru/tugas/10/edit len=1141 :: LearnTrace / RUANG BELAJAR / Dashboard / Kelas / Tugas / Profil / Proses dicatat transparan /  / Aktivitas
+PASS | UI-23 profil guru | /guru/profil len=494 :: LearnTrace / RUANG BELAJAR / Dashboard / Kelas / Tugas / Profil / Proses dicatat transparan /  / Aktivitas
+PASS | UI-24 login siswa ke dashboard | path=/siswa/dashboard
+PASS | UI-25 dashboard siswa | /siswa/dashboard len=754 :: LearnTrace / RUANG BELAJAR / Dashboard / Tugas Saya / Profil / Proses dicatat transparan /  / Aktivitas 
+PASS | UI-26 daftar tugas siswa | /siswa/tugas len=1508 :: LearnTrace / RUANG BELAJAR / Dashboard / Tugas Saya / Profil / Proses dicatat transparan /  / Aktivitas 
+PASS | UI-26 daftar tugas siswa termuat | len=1508
+PASS | UI-27 detail tugas siswa | /siswa/tugas/19 len=810 :: LearnTrace / RUANG BELAJAR / Dashboard / Tugas Saya / Profil / Proses dicatat transparan /  / Aktivitas 
+PASS | UI-28 hasil siswa | /siswa/hasil/5 len=714 :: LearnTrace / RUANG BELAJAR / Dashboard / Tugas Saya / Profil / Proses dicatat transparan /  / Aktivitas 
+PASS | UI-28 halaman hasil memuat konten | len=714
+PASS | UI-29 profil siswa | /siswa/profil len=451 :: LearnTrace / RUANG BELAJAR / Dashboard / Tugas Saya / Profil / Proses dicatat transparan /  / Aktivitas 
+PASS | UI-30 siswa ditolak dari halaman admin | path=/403
+PASS | UI-31 mulai pengerjaan dari detail tugas | path=/siswa/workspace/16
+PASS | UI-32 workspace memuat aksi kumpulkan | hasKumpul=true len=315
+
+=== RINGKASAN UI: PASS=37 FAIL=0 TOTAL=37 ===

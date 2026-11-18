@@ -71,7 +71,7 @@ type ChatFunc = aigateway.ChatFunc
 type SystemSettingService interface {
 	Get() (*dto.SystemSettingResponse, error)
 	Update(adminUserID int64, req *dto.UpdateSystemSettingRequest) (*dto.SystemSettingResponse, error)
-	TestConnection() (*dto.SystemSettingTestResponse, string, error)
+	TestConnection(override ...*dto.TestConnectionRequest) (*dto.SystemSettingTestResponse, string, error)
 	// AIConfig mengembalikan koneksi AI terkini untuk gateway pemanggil AI.
 	AIConfig() (aigateway.Config, error)
 	// PasteDefaults mengembalikan ambang tempel default untuk tugas baru.
@@ -85,8 +85,8 @@ type systemSettingService struct {
 	// chat dipakai untuk uji koneksi; bisa diganti saat test.
 	chat ChatFunc
 
-	mu         sync.Mutex
-	cached     map[string]model.SystemSetting
+	mu          sync.Mutex
+	cached      map[string]model.SystemSetting
 	cachedUntil time.Time
 }
 
@@ -199,11 +199,32 @@ func (s *systemSettingService) Update(adminUserID int64, req *dto.UpdateSystemSe
 // Return kedua adalah kode error (AI_CONNECT_FAILED, AI_AUTH_FAILED,
 // AI_TIMEOUT) untuk ditampilkan handler; string kosong berarti sukses. Saat
 // gagal, respons tetap berisi ok=false dan latency_ms yang terukur.
-func (s *systemSettingService) TestConnection() (*dto.SystemSettingTestResponse, string, error) {
+// Parameter override opsional memungkinkan pengujian nilai dari form sebelum disimpan.
+func (s *systemSettingService) TestConnection(override ...*dto.TestConnectionRequest) (*dto.SystemSettingTestResponse, string, error) {
 	cfg, err := s.AIConfig()
-	if err != nil {
+	if err != nil && (len(override) == 0 || override[0] == nil) {
 		return nil, "AI_NOT_CONFIGURED", ErrAISettingsNotConfigured
 	}
+
+	if len(override) > 0 && override[0] != nil {
+		req := override[0]
+		if strings.TrimSpace(req.AIBaseURL) != "" {
+			if !isValidBaseURL(strings.TrimSpace(req.AIBaseURL)) {
+				return nil, "URL_INVALID", ErrSettingsURLInvalid
+			}
+			cfg.BaseURL = strings.TrimSpace(req.AIBaseURL)
+		}
+		if strings.TrimSpace(req.AIAPIKey) != "" {
+			cfg.APIKey = strings.TrimSpace(req.AIAPIKey)
+		}
+		if len(req.AIModels) > 0 {
+			if err := validateModels(req.AIModels); err != nil {
+				return nil, "MODEL_LIST_INVALID", err
+			}
+			cfg.Models = req.AIModels
+		}
+	}
+
 	if !cfg.IsComplete() {
 		return nil, "AI_NOT_CONFIGURED", ErrAISettingsNotConfigured
 	}
@@ -477,8 +498,36 @@ func connectionFailureText(code string, err error) string {
 	case "AI_TIMEOUT":
 		return "Penyedia tidak menjawab dalam batas waktu. Coba lagi nanti."
 	default:
-		// Kegagalan jaringan lain: pesan singkat tanpa isi error mentah.
-		_ = err
-		return "Server AI tidak bisa dihubungi. Periksa base URL dan koneksi internet."
+		if err != nil {
+			errStr := err.Error()
+			switch {
+			case strings.Contains(errStr, "HTTP 404"):
+				return "Server AI menjawab HTTP 404 (Not Found). Periksa kembali Base URL (pastikan menyertakan /v1 jika menggunakan 9Router)."
+			case strings.Contains(errStr, "HTTP 400"):
+				return fmt.Sprintf("Server AI menolak permintaan (HTTP 400): %s", extractDetail(errStr, "Periksa apakah nama model sesuai dengan yang didukung penyedia."))
+			case strings.Contains(errStr, "HTTP 429"):
+				return "Batas kuota/rate limit penyedia terlampaui (HTTP 429). Coba beberapa saat lagi atau periksa kuota penyedia."
+			case strings.Contains(errStr, "HTTP 500") || strings.Contains(errStr, "HTTP 502") || strings.Contains(errStr, "HTTP 503"):
+				return fmt.Sprintf("Server AI mengalami kendala internal: %s", extractDetail(errStr, "Periksa status server atau provider di penyedia AI."))
+			case strings.Contains(errStr, "jawaban kosong") || strings.Contains(errStr, "format yang diharapkan"):
+				return "Server AI menjawab tetapi format jawaban tidak sesuai standar OpenAI."
+			}
+		}
+		return "Server AI tidak bisa dihubungi. Periksa base URL dan pastikan server AI aktif."
 	}
+}
+
+func extractDetail(errStr, fallback string) string {
+	idx := strings.Index(errStr, ": ")
+	if idx != -1 && idx+2 < len(errStr) {
+		detail := errStr[idx+2:]
+		if nextIdx := strings.Index(detail, ": "); nextIdx != -1 && nextIdx+2 < len(detail) {
+			detail = detail[nextIdx+2:]
+		}
+		trimmed := strings.TrimSpace(detail)
+		if len(trimmed) > 0 && len(trimmed) <= 150 {
+			return trimmed
+		}
+	}
+	return fallback
 }

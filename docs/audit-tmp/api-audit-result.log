@@ -1,0 +1,213 @@
+PASS | F-AUTH-01 login admin valid | status=200 allowed=200 :: Login berhasil
+PASS | F-AUTH-01 login guru valid | status=200 allowed=200 :: Login berhasil
+PASS | F-AUTH-01 login guru2 valid | status=200 allowed=200 :: Login berhasil
+PASS | F-AUTH-01 login siswa valid | status=200 allowed=200 :: Login berhasil
+PASS | F-AUTH-01 login siswa2-5 valid | status=200 allowed=200 :: 
+PASS | F-AUTH-01 login password salah | status=401 allowed=401 :: INVALID_CREDENTIALS
+PASS | F-AUTH-01 login email tidak terdaftar | status=401 allowed=401 :: INVALID_CREDENTIALS
+PASS | F-AUTH-01 login body kosong | status=400 allowed=400 :: Key: 'LoginRequest.Email' Error:Field validation for 'Email' failed on the 'required' tag
+Key: 'LoginRequest.Password' E
+PASS | F-AUTH-01 login email format invalid | status=400 allowed=400 :: Key: 'LoginRequest.Email' Error:Field validation for 'Email' failed on the 'email' tag
+PASS | F-AUTH-02 me tanpa token | status=401 allowed=401 :: MISSING_TOKEN
+PASS | F-AUTH-02 me token sampah | status=401 allowed=401 :: INVALID_TOKEN
+PASS | F-AUTH-02 me token valid | status=200 allowed=200 :: Data diri berhasil diambil
+PASS | Otorisasi siswa -> admin/users | status=403 allowed=403 :: FORBIDDEN
+PASS | Otorisasi siswa -> teacher/assignments | status=403 allowed=403 :: FORBIDDEN
+PASS | Otorisasi guru -> admin/users | status=403 allowed=403 :: FORBIDDEN
+PASS | Otorisasi guru -> student/dashboard | status=403 allowed=403 :: FORBIDDEN
+PASS | Otorisasi admin -> teacher/assignments | status=403 allowed=403 :: FORBIDDEN
+PASS | Otorisasi admin -> student/dashboard | status=403 allowed=403 :: FORBIDDEN
+PASS | Otorisasi tanpa token -> admin/users | status=401 allowed=401 :: MISSING_TOKEN
+PASS | F-ADM-U01 user-options | status=200 allowed=200 :: Pilihan form pengguna berhasil diambil
+PASS | F-ADM-U02 daftar pengguna | status=200 allowed=200 :: Daftar pengguna berhasil diambil
+PASS | F-ADM-U02 filter role | status=200 allowed=200 :: Daftar pengguna berhasil diambil
+PASS | F-ADM-U02 page invalid | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-ADM-U02 limit tidak wajar | status=200 allowed=200/400 :: Daftar pengguna berhasil diambil
+PASS | F-ADM-U03 detail pengguna | status=200 allowed=200 :: Data pengguna berhasil diambil
+PASS | F-ADM-U03 detail tidak ada | status=404 allowed=404 :: USER_NOT_FOUND
+PASS | F-ADM-U03 detail id invalid | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-ADM-U04 tambah pengguna siswa | status=201 allowed=201 :: Pengguna berhasil dibuat
+PASS | F-ADM-U04 respons memuat student_id | student_id=12
+PASS | F-ADM-U04 email duplikat | status=409 allowed=409 :: EMAIL_ALREADY_USED
+PASS | F-ADM-U04 role tidak diizinkan (admin) | status=400 allowed=400 :: ROLE_NOT_ALLOWED
+PASS | F-ADM-U04 password pendek | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-ADM-U04 siswa tanpa kelas | status=400 allowed=400 :: CLASS_REQUIRED
+PASS | F-ADM-U05 ubah pengguna | status=200 allowed=200 :: Data pengguna berhasil diperbarui
+PASS | F-ADM-U05 ubah email ke milik orang lain | status=409 allowed=409 :: EMAIL_ALREADY_USED
+PASS | F-ADM-U05 ubah id tidak ada | status=404 allowed=404 :: USER_NOT_FOUND
+PASS | F-ADM-U06 nonaktifkan pengguna | status=200 allowed=200 :: Status pengguna berhasil diperbarui
+PASS | F-AUTH-01 login akun nonaktif | status=403 allowed=401/403 :: ACCOUNT_INACTIVE
+PASS | F-ADM-U06 aktifkan kembali | status=200 allowed=200 :: Status pengguna berhasil diperbarui
+PASS | F-ADM-U06 status body kosong | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-AUTH-01 login akun baru | status=200 allowed=200 :: Login berhasil
+PASS | F-ADM-U07 reset password | status=200 allowed=200 :: Password berhasil direset
+PASS | F-AUTH-04 token lama gugur setelah reset | status=401 allowed=401 :: SESSION_REVOKED
+PASS | F-ADM-U07 login password lama gagal | status=401 allowed=401 :: INVALID_CREDENTIALS
+PASS | F-ADM-U07 login password sementara | status=200 allowed=200 :: Login berhasil
+PASS | F-ADM-U08 pratinjau ganti mapel guru | status=200 allowed=200 :: Pratinjau ganti mapel berhasil diambil
+PASS | F-ADM-U08 pratinjau untuk siswa | status=404 allowed=400/404/409 :: TEACHER_NOT_FOUND
+PASS | F-ADM-U08 pratinjau id tidak ada | status=404 allowed=404 :: USER_NOT_FOUND
+PASS | F-ADM-U09 ganti mapel subject_id kosong | status=400 allowed=400/409 :: SUBJECT_REQUIRED
+PASS | F-ADM-U10 impor akun CSV valid | status=200 allowed=200 :: Impor akun selesai
+PASS | F-ADM-U10 impor CSV header salah | status=400 allowed=400 :: HEADER_INVALID
+PASS | F-ADM-U10 impor CSV hanya header | status=400 allowed=400 :: EMPTY_FILE
+PASS | F-ADM-U10 impor tanpa file | status=400 allowed=400 :: FILE_MISSING
+PASS | F-ADM-U11 audit log memuat aksi user | status=200 allowed=200 :: Daftar log audit berhasil diambil
+PASS | F-ADM-C01 daftar kelas | status=200 allowed=200 :: Daftar kelas berhasil diambil
+PASS | F-ADM-C02 tambah kelas | status=201 allowed=201 :: Kelas berhasil dibuat
+PASS | F-ADM-C02 nama kelas kosong | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-ADM-C02 nama kelas duplikat | status=409 allowed=409 :: CLASS_NAME_ALREADY_USED
+PASS | F-ADM-C03 detail kelas | status=200 allowed=200 :: Detail kelas berhasil diambil
+PASS | F-ADM-C03 detail kelas tidak ada | status=404 allowed=404 :: CLASS_NOT_FOUND
+PASS | F-ADM-C04 ubah kelas | status=200 allowed=200 :: Kelas berhasil diperbarui
+PASS | F-ADM-C06 tambah siswa ke kelas | status=200 allowed=200/201 :: Siswa berhasil dimasukkan ke kelas
+PASS | F-ADM-C06 tambah siswa duplikat | status=409 allowed=400/409 :: STUDENT_ALREADY_IN_THIS_CLASS
+PASS | F-ADM-C06 tambah siswa tidak ada | status=404 allowed=400/404 :: STUDENT_NOT_FOUND
+PASS | F-ADM-C07 lepas siswa | status=200 allowed=200/204 :: Siswa berhasil dikeluarkan dari kelas
+PASS | F-ADM-C07 lepas siswa tidak terdaftar | status=404 allowed=404 :: STUDENT_NOT_IN_THIS_CLASS
+PASS | F-ADM-C08 impor siswa CSV | status=200 allowed=200 :: Impor keanggotaan kelas selesai
+PASS | F-ADM-C08 impor kelas tidak ada | status=404 allowed=404 :: CLASS_NOT_FOUND
+PASS | F-ADM-C05 hapus kelas berisi siswa | status=409 allowed=409 :: CLASS_NOT_EMPTY
+PASS | F-ADM-C05 hapus kelas kosong | status=200 allowed=200/204 :: Kelas berhasil dihapus
+PASS | F-ADM-S01 daftar mapel | status=200 allowed=200 :: Daftar mata pelajaran berhasil diambil
+PASS | F-ADM-S02 tambah mapel | status=201 allowed=201 :: Mata pelajaran berhasil dibuat
+PASS | F-ADM-S02 mapel duplikat | status=409 allowed=409 :: SUBJECT_NAME_ALREADY_USED
+PASS | F-ADM-S02 mapel kosong | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-ADM-S03 detail mapel | status=200 allowed=200 :: Detail mata pelajaran berhasil diambil
+PASS | F-ADM-S03 detail mapel tidak ada | status=404 allowed=404 :: SUBJECT_NOT_FOUND
+PASS | F-ADM-S04 ubah mapel | status=200 allowed=200 :: Mata pelajaran berhasil diubah
+PASS | F-ADM-S06 pilihan guru | status=200 allowed=200 :: Pilihan guru berhasil diambil
+PASS | F-ADM-S07 daftar class-subjects | status=200 allowed=200 :: Daftar penautan mata pelajaran ke kelas berhasil diambil
+PASS | F-ADM-S08 tautkan kelas-mapel-guru | status=201 allowed=200/201 :: Penautan mata pelajaran ke kelas berhasil dibuat
+PASS | F-ADM-S08 tautan duplikat | status=409 allowed=409 :: CLASS_SUBJECT_ALREADY_EXISTS
+PASS | F-ADM-S08 tautan FK invalid | status=404 allowed=400/404 :: CLASS_NOT_FOUND
+PASS | F-ADM-S08 tautan guru-mapel tidak cocok | status=400 allowed=400/409 :: TEACHER_SUBJECT_MISMATCH
+PASS | F-ADM-S09 hapus tautan | status=200 allowed=200/204 :: Penautan mata pelajaran ke kelas berhasil dihapus
+PASS | F-ADM-S05 hapus mapel | status=200 allowed=200/204 :: Mata pelajaran berhasil dihapus
+PASS | F-ADM-SET01 baca pengaturan | status=200 allowed=200 :: Pengaturan sistem berhasil diambil
+PASS | F-ADM-SET01 API key tidak bocor mentah | response fields=ai_base_url,ai_api_key_set,ai_api_key_masked,ai_models,similarity_high,similarity_medium,paste_high,paste_medium,updated_at,updated_by_name
+PASS | F-ADM-SET02 simpan URL invalid | status=400 allowed=400 :: URL_INVALID
+PASS | F-ADM-SET02 simpan model kurang dari 5 | status=400 allowed=400 :: MODEL_LIST_INVALID
+PASS | F-ADM-SET02 simpan similarity di luar rentang | status=400 allowed=400 :: SIMILARITY_RANGE_INVALID
+PASS | F-ADM-SET02 simpan pengaturan valid | status=200 allowed=200 :: Pengaturan sistem berhasil disimpan
+PASS | F-ADM-SET03 uji koneksi tanpa API key | status=400 allowed=400 :: AI_NOT_CONFIGURED
+PASS | F-ADM-A01 daftar log audit | status=200 allowed=200 :: Daftar log audit berhasil diambil
+PASS | F-ADM-A01 log audit page invalid | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-ADM-D01 dashboard admin | status=200 allowed=200 :: Ringkasan dashboard berhasil diambil
+PASS | F-TCH-D01 dashboard guru | status=200 allowed=200 :: Ringkasan dashboard guru berhasil diambil
+PASS | F-TCH-C01 daftar kelas guru | status=200 allowed=200 :: Daftar kelas guru berhasil diambil
+PASS | F-TCH-C02 detail kelas sendiri | status=200 allowed=200 :: Detail kelas berhasil diambil
+PASS | F-TCH-C02 detail kelas guru lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-TCH-C02 detail kelas tidak ada | status=404 allowed=404 :: CLASS_NOT_FOUND
+PASS | F-TCH-A01 default form tugas | status=200 allowed=200 :: Default tugas berhasil diambil
+PASS | F-TCH-A02 daftar tugas guru | status=200 allowed=200 :: Daftar tugas berhasil diambil
+PASS | F-TCH-A02 filter status invalid | status=200 allowed=200/400 :: Daftar tugas berhasil diambil
+PASS | F-TCH-A02 filter class_id invalid | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-TCH-A03 tipe soal invalid | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-TCH-A03 code tanpa language | status=400 allowed=400 :: LANGUAGE_REQUIRED
+PASS | F-TCH-A03 short tanpa answer_key | status=400 allowed=400 :: ANSWER_KEY_REQUIRED
+PASS | F-TCH-A03 weight nol | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-TCH-A03 order_no duplikat | status=400 allowed=400 :: DUPLICATE_ORDER_NO
+PASS | F-TCH-A03 soal kosong | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-TCH-A03 draft deadline lampau dibuat | status=201 allowed=201 :: Tugas berhasil dibuat
+PASS | F-TCH-A07 publish deadline lampau ditolak | status=400 allowed=400 :: DEADLINE_IN_PAST
+PASS | F-TCH-A03 kelas bukan milik guru | status=403 allowed=403/404 :: CLASS_NOT_TAUGHT_BY_YOU
+PASS | F-TCH-A03 buat tugas 4 tipe | status=201 allowed=201 :: Tugas berhasil dibuat
+PASS | F-TCH-A04 detail tugas sendiri | status=200 allowed=200 :: Detail tugas berhasil diambil
+PASS | F-TCH-A04 detail tugas guru lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-TCH-A04 detail tugas tidak ada | status=404 allowed=404 :: ASSIGNMENT_NOT_FOUND
+PASS | F-TCH-A05 ubah tugas | status=200 allowed=200 :: Tugas berhasil diubah
+PASS | F-TCH-A05 ubah oleh guru lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-TCH-A07 publish tugas | status=200 allowed=200 :: Tugas berhasil diterbitkan
+PASS | F-TCH-A07 publish ulang | status=400 allowed=400 :: ASSIGNMENT_ALREADY_PUBLISHED
+PASS | F-TCH-A07 publish oleh guru lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-STU-D01 dashboard siswa | status=200 allowed=200 :: Dashboard siswa berhasil diambil
+PASS | F-STU-A01 daftar tugas siswa | status=200 allowed=200 :: Daftar tugas berhasil diambil
+PASS | F-STU-A01 tugas published terlihat siswa | assignment=10 visible=true
+PASS | F-STU-A02 detail tugas | status=200 allowed=200 :: Detail tugas berhasil diambil
+PASS | F-STU-A02 detail tugas tidak ada | status=404 allowed=404 :: ASSIGNMENT_NOT_FOUND
+PASS | F-STU-A02 detail tugas kelas lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-STU-A03 start tanpa consent | status=400 allowed=400/403 :: CONSENT_REQUIRED
+PASS | F-STU-A03 start dengan consent | status=200 allowed=200/201 :: Pengerjaan tugas berhasil dimulai
+PASS | F-STU-A03 start ulang memakai submission sama | first=5 second=5 status=200
+PASS | F-STU-W01 workspace | status=200 allowed=200 :: Workspace pengerjaan berhasil diambil
+PASS | F-STU-W01 workspace submission orang lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-STU-W02 detail submission sendiri | status=200 allowed=200 :: Detail pengerjaan berhasil diambil
+PASS | F-STU-W02 detail submission orang lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-STU-W03 autosave jawaban | status=200 allowed=200 :: Jawaban berhasil disimpan
+PASS | F-STU-W03 autosave tanpa field content | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-STU-W03 autosave jawaban kosong diperbolehkan | status=200 allowed=200 :: Jawaban berhasil disimpan
+PASS | F-STU-W03 autosave jawaban siswa lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-STU-W03 autosave answer id tidak ada | status=404 allowed=403/404 :: ANSWER_NOT_FOUND
+PASS | F-STU-W04 events batch kosong | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-STU-W04 events 201 item | status=413 allowed=400/413 :: BATCH_TOO_LARGE
+PASS | F-STU-W04 events seq duplikat | status=400 allowed=400/409 :: VALIDATION_ERROR
+PASS | F-STU-W04 events tipe invalid | status=400 allowed=400 :: INVALID_EVENT_TYPE
+PASS | F-STU-W04 events offset negatif | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-STU-W04 events payload >64KB | status=413 allowed=400/413 :: PAYLOAD_TOO_LARGE
+PASS | F-STU-W04 events payload bukan objek | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-STU-W04 events batch valid | status=200 allowed=200/201 :: Catatan aktivitas berhasil diterima
+PASS | F-STU-W04 events retry seq duplikat idempoten | status=200 accepted=0 skipped=1
+PASS | F-STU-W04 events seq melompat mundur | status=400 allowed=400/409 :: INVALID_SEQ
+PASS | F-STU-W04 events submission orang lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-TCH-M01 daftar pengerjaan | status=200 allowed=200 :: Daftar pengerjaan berhasil diambil
+PASS | F-TCH-M01 daftar pengerjaan guru lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-TCH-M01 filter status invalid | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-TCH-M02 detail pengerjaan | status=200 allowed=200 :: Detail pengerjaan berhasil diambil
+PASS | F-TCH-M02 detail pengerjaan guru lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-TCH-M03 replay | status=200 allowed=200 :: Data replay pengerjaan berhasil diambil
+PASS | F-TCH-M04 timeline | status=200 allowed=200 :: Linimasa pengerjaan berhasil diambil
+PASS | F-TCH-M04 timeline guru lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-TCH-G01 nilai sebelum submit ditolak | status=409 allowed=409 :: SUBMISSION_NOT_SUBMITTED
+PASS | F-STU-A04 submit pengerjaan | status=200 allowed=200 :: Tugas berhasil dikumpulkan
+PASS | F-STU-A04 submit ulang | status=409 allowed=409 :: ALREADY_SUBMITTED
+PASS | F-STU-A04 submit submission orang lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-STU-A05 hasil pengerjaan | status=200 allowed=200 :: Hasil pengerjaan berhasil diambil
+PASS | F-STU-A05 hasil siswa lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-STU-W03 autosave setelah submit ditolak | status=409 allowed=400/403/409 :: SUBMISSION_LOCKED
+PASS | F-STU-A03 start tugas yang sudah disubmit | status=409 allowed=400/409 :: ALREADY_SUBMITTED
+PASS | F-STU-W01 workspace setelah submit (baca-saja) | status=200 allowed=200/400/403/409 :: Workspace pengerjaan berhasil diambil
+PASS | F-TCH-G02 auto-grade setelah submit | status=200 allowed=200 :: Penilaian otomatis berhasil dijalankan
+PASS | F-TCH-G01 skor melebihi bobot | status=400 allowed=400 :: SCORE_EXCEEDS_WEIGHT
+PASS | F-TCH-G01 skor negatif | status=400 allowed=400 :: INVALID_SCORE
+PASS | F-TCH-G01 answers kosong | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-TCH-G01 answer duplikat | status=400 allowed=400 :: VALIDATION_ERROR
+PASS | F-TCH-G01 answer bukan milik submission | status=400 allowed=400 :: ANSWER_NOT_IN_SUBMISSION
+PASS | F-TCH-G01 nilai guru lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-TCH-G01 nilai manual valid | status=200 allowed=200 :: Penilaian berhasil disimpan
+PASS | F-TCH-G01 nilai ulang setelah dinilai | status=200 allowed=200/409 :: Penilaian berhasil disimpan
+PASS | F-TCH-E01 ekspor CSV | status=200 ct=text/csv; charset=utf-8 bytes=168
+PASS | F-TCH-E01 ekspor tugas guru lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-TCH-SIM01 daftar kemiripan | status=200 allowed=200 :: Daftar kemiripan jawaban berhasil diambil
+PASS | F-TCH-SIM01 kemiripan guru lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-TCH-REF01 daftar referensi AI | status=200 allowed=200 :: Daftar referensi AI berhasil diambil
+PASS | F-TCH-REF02 regenerasi tanpa AI terkonfigurasi | status=400 allowed=400/404 :: AI_NOT_CONFIGURED
+PASS | F-TCH-REF02 soal tidak ada | status=404 allowed=400/404 :: QUESTION_NOT_FOUND
+PASS | F-TCH-SUG01 saran nilai tanpa AI terkonfigurasi | status=400 allowed=400 :: AI_NOT_CONFIGURED
+PASS | F-TCH-SUG01 saran nilai submission guru lain | status=403 allowed=400/403/404 :: FORBIDDEN
+PASS | F-TCH-SUM01 ringkasan proses (fallback) | status=200 allowed=200/201 :: Ringkasan proses berhasil dibuat
+PASS | F-TCH-SUM02 baca ringkasan | status=200 allowed=200/404 :: Ringkasan proses berhasil diambil
+PASS | F-TCH-SUM02 ringkasan answer tidak ada | status=404 allowed=404 :: ANSWER_NOT_FOUND
+PASS | F-TCH-EXP01 penjelasan AI jawaban essay (tipe tak didukung) | status=400 allowed=400 :: TYPE_NOT_SUPPORTED
+PASS | F-TCH-EXP01 penjelasan jawaban kode kosong | status=400 allowed=400 :: CONTENT_EMPTY
+PASS | F-TCH-EXP01 penjelasan answer tidak ada | status=404 allowed=404 :: ANSWER_NOT_FOUND
+PASS | F-TCH-MIS01 miskonsepsi soal short (jawaban kurang) | status=409 allowed=400/404/409 :: TOO_FEW_ANSWERS
+PASS | F-TCH-A08 tutup tugas | status=200 allowed=200 :: Tugas berhasil ditutup
+PASS | F-TCH-A08 tutup ulang | status=400 allowed=400 :: ASSIGNMENT_ALREADY_CLOSED
+PASS | F-TCH-A08 tutup oleh guru lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-STU-A03 start tugas closed | status=403 allowed=400/403/409 :: ASSIGNMENT_NOT_AVAILABLE
+PASS | F-TCH-A06 hapus oleh guru lain | status=403 allowed=403/404 :: FORBIDDEN
+PASS | F-TCH-A06 hapus tugas | status=200 allowed=200 :: Tugas berhasil dihapus
+PASS | F-TCH-A06 hapus tugas dengan submission | status=403 allowed=400/403/409 :: ASSIGNMENT_NOT_EDITABLE
+PASS | F-AUTH-03 ganti password lama salah | status=400 allowed=400/401 :: INVALID_OLD_PASSWORD
+PASS | F-AUTH-03 ganti password baru terlalu pendek | status=400 allowed=400 :: PASSWORD_TOO_SHORT
+PASS | F-AUTH-03 konfirmasi tidak cocok | status=400 allowed=400 :: PASSWORD_MISMATCH
+PASS | F-AUTH-03 ganti password valid | status=200 allowed=200 :: Password berhasil diubah
+PASS | F-AUTH-04 token lama gugur setelah ganti password | status=401 allowed=401 :: SESSION_REVOKED
+PASS | F-AUTH-03 login dengan password baru | status=200 allowed=200 :: Login berhasil
+PASS | X-LEG-01 protected/profile | status=200 allowed=200 :: Profil berhasil diakses
+PASS | X-LEG-02 protected/admin/dashboard sebagai admin | status=200 allowed=200 :: Selamat datang di dashboard Admin
+PASS | X-LEG-03 protected/teacher/dashboard sebagai admin | status=403 allowed=403 :: FORBIDDEN
+PASS | X-LEG-04 protected/student/dashboard sebagai siswa | status=200 allowed=200 :: Selamat datang di dashboard Siswa
+
+=== RINGKASAN: PASS=210 FAIL=0 TOTAL=210 ===
