@@ -38,7 +38,6 @@ docs: |-
   {
     "success": false,
     "message": "Akun Anda dinonaktifkan, silakan hubungi administrator",
-    "data": null,
     "error": "ACCOUNT_INACTIVE"
   }
   ```

@@ -103,7 +103,6 @@ docs: |-
   {
     "success": false,
     "message": "Anda tidak mengajar kelas ini",
-    "data": null,
     "error": "FORBIDDEN"
   }
   ```

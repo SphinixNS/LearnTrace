@@ -39,7 +39,6 @@ docs: |-
   {
     "success": false,
     "message": "mata pelajaran tidak ditemukan",
-    "data": null,
     "error": "SUBJECT_NOT_FOUND"
   }
   ```

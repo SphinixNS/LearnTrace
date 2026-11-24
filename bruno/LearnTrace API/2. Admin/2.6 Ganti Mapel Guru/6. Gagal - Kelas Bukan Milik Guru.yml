@@ -44,7 +44,6 @@ docs: |-
   {
     "success": false,
     "message": "penautan kelas tidak ditemukan atau bukan milik guru ini",
-    "data": null,
     "error": "CLASS_SUBJECT_NOT_FOUND"
   }
   ```

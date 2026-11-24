@@ -29,7 +29,6 @@ docs: |-
   {
     "success": false,
     "message": "Akses ditolak",
-    "data": null,
     "error": "FORBIDDEN"
   }
   ```

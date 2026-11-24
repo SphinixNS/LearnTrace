@@ -41,7 +41,6 @@ docs: |-
   {
     "success": false,
     "message": "siswa sudah memiliki kelas lain; konfirmasi pemindahan dengan move=true",
-    "data": null,
     "error": "STUDENT_ALREADY_HAS_CLASS"
   }
   ```

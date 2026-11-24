@@ -6,9 +6,10 @@ info:
 http:
   method: DELETE
   url: "{{BaseUrl}}/api/v1/admin/classes/1/students/1"
-  auth:
-    type: bearer
-    token: "{{token}}"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
 
 settings:
   encodeUrl: true
@@ -16,3 +17,19 @@ settings:
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengeluarkan seorang siswa dari sebuah kelas (kasus admin).
+
+  Versi lengkap dengan semua kondisi gagal ada di koleksi **LearnTrace API**,
+  folder `2. Admin / 2.3 Kelas / 11. Keluarkan Siswa.yml`.
+
+  **Token:** `{{adminToken}}` (login admin di koleksi utama).
+
+  - Ganti angka `1` pertama pada URL dengan ID kelas, angka `1` kedua dengan
+    **ID profil Student** (bukan ID User).
+  - ID profil siswa bisa dilihat di `2.2 Daftar Pengguna.yml` pada koleksi utama.
+
+  **Hasil yang diharapkan — 200 OK** dengan `success: true`.
+  **Kalau gagal:** `400 VALIDATION_ERROR`, `404 CLASS_NOT_FOUND` /
+  `STUDENT_NOT_FOUND`, `404 STUDENT_NOT_IN_THIS_CLASS`.

@@ -42,7 +42,6 @@ docs: |-
   {
     "success": false,
     "message": "guru yang dipilih bukan pemegang mata pelajaran tersebut",
-    "data": null,
     "error": "TEACHER_SUBJECT_MISMATCH"
   }
   ```

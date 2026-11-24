@@ -59,8 +59,8 @@ docs: |-
   | HTTP | Kode | Arti |
   |---|---|---|
   | 401 | `MISSING_TOKEN` | header `Authorization` tidak ada |
-  | 401 | `INVALID_TOKEN_FORMAT` | bukan `Bearer <token>`, atau variabel token masih berisi `TEMPEL_TOKEN_...` |
-  | 401 | `INVALID_TOKEN` | token palsu / bukan terbitan backend ini |
+  | 401 | `INVALID_TOKEN_FORMAT` | header bukan `Bearer <token>` atau token kosong (variabel belum diisi) |
+  | 401 | `INVALID_TOKEN` | token tidak sah, termasuk placeholder `TEMPEL_TOKEN_...` yang belum diganti |
   | 401 | `TOKEN_EXPIRED` | lewat 24 jam, login ulang |
   | 401 | `SESSION_REVOKED` | password berubah setelah token terbit |
   | 403 | `ACCOUNT_INACTIVE` | akun dinonaktifkan admin |

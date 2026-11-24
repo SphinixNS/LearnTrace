@@ -1,0 +1,45 @@
+info:
+  name: 2. Gagal - Jawaban Kurang Dari Lima
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1/questions/101/misconception-summary"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuktikan ringkasan miskonsepsi hanya dibuat bila jawaban
+  yang terkumpul cukup untuk menyimpulkan pola berulang (minimal **5**).
+
+  **Token:** `{{guruToken}}`. **Isi permintaan kosong.** Pakai tugas dan soal
+  yang sama dengan request `1. Ringkasan Miskonsepsi.yml`, tetapi pilih soal
+  yang baru dikumpulkan oleh 3 siswa atau kurang.
+
+  **Cara menyiapkan data:** minta tiga siswa mengumpulkan jawaban untuk soal
+  itu, atau buat tugas baru dengan soal `essay` lalu kumpulkan 3 jawaban.
+  Jangan memakai soal `short` — itu akan kena `TYPE_NOT_SUPPORTED`, bukan
+  `TOO_FEW_ANSWERS`.
+
+  **Hasil yang diharapkan — 409 Conflict:**
+
+  ```json
+  {
+    "success": false,
+    "message": "jawaban terkumpul masih kurang dari 5",
+    "error": "TOO_FEW_ANSWERS"
+  }
+  ```
+
+  **Kalau responsnya 200:** jumlah jawaban `submitted`/`graded` sudah mencapai
+  5 atau lebih. Pilih soal lain dengan jawaban lebih sedikit.

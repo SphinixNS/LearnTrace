@@ -31,6 +31,6 @@ docs: |-
   {
     "success": false,
     "message": "Pengerjaan belum dikumpulkan",
-    "code": "SUBMISSION_NOT_SUBMITTED"
+    "error": "SUBMISSION_NOT_SUBMITTED"
   }
   ```

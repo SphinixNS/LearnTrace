@@ -1,0 +1,86 @@
+info:
+  name: 5. Simpan Penilaian
+  type: http
+  seq: 5
+
+http:
+  method: PUT
+  url: "{{BaseUrl}}/api/v1/teacher/submissions/1/grade"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  body:
+    type: json
+    data: |-
+      {
+        "answers": [
+          {
+            "answer_id": 1,
+            "score": 20,
+            "feedback": "Penjelasan sudah tepat."
+          }
+        ],
+        "general_feedback": "Pertahankan pemahaman konsepnya."
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menyimpan nilai dan feedback untuk satu atau beberapa jawaban
+  pada sebuah pengerjaan.
+
+  **Token:** `{{guruToken}}`. Ganti angka `1` dengan `submission_id` dari
+  `1. Daftar Pengerjaan Tugas.yml`. `answer_id` didapat dari
+  `2. Detail Pengerjaan.yml`.
+
+  **Aturan isi permintaan:**
+
+  - Minimal satu `answer_id` harus dikirim; `answer_id` ganda ditolak.
+  - `score` harus antara `0` dan bobot soal yang bersangkutan.
+  - `feedback` per soal dan `general_feedback` boleh kosong.
+  - Jawaban yang tidak disertakan tidak diubah. `general_feedback` yang tidak
+    dikirim tidak menghapus feedback lama.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Penilaian berhasil disimpan",
+    "data": {
+      "submission_id": 1,
+      "total_score": 20,
+      "graded_at": "2026-11-20T10:00:00Z",
+      "answers": [
+        {
+          "answer_id": 1,
+          "score": 20,
+          "feedback": "Penjelasan sudah tepat.",
+          "auto_graded": false
+        }
+      ]
+    }
+  }
+  ```
+
+  Setelah disimpan, server menghitung `total_score`, mengubah status menjadi
+  `graded`, serta mengisi `graded_at` dan `graded_by`. Jawaban tanpa nilai
+  berkontribusi `0` ke total.
+
+  **Kalau gagal:**
+
+  | HTTP | `error` | Penyebab |
+  |---|---|---|
+  | 400 | `INVALID_SCORE` | Nilai bukan angka, negatif, atau tidak valid |
+  | 400 | `SCORE_EXCEEDS_WEIGHT` | Nilai melebihi bobot soal |
+  | 400 | `ANSWER_NOT_IN_SUBMISSION` | Jawaban bukan bagian dari pengerjaan |
+  | 400 | `VALIDATION_ERROR` | Isi permintaan tidak valid / `answer_id` ganda |
+  | 403 | `FORBIDDEN` | Pengerjaan bukan milik guru ini |
+  | 404 | `SUBMISSION_NOT_FOUND` | Pengerjaan tidak ada |
+  | 409 | `SUBMISSION_NOT_SUBMITTED` | Pengerjaan belum dikumpulkan |

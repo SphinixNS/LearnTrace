@@ -36,7 +36,6 @@ docs: |-
   {
     "success": false,
     "message": "penautan kelas masih punya tugas",
-    "data": null,
     "error": "CLASS_SUBJECT_IN_USE"
   }
   ```

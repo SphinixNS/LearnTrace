@@ -37,7 +37,6 @@ docs: |-
   {
     "success": false,
     "message": "nama mata pelajaran sudah digunakan",
-    "data": null,
     "error": "SUBJECT_NAME_ALREADY_USED"
   }
   ```

@@ -31,6 +31,6 @@ docs: |-
   {
     "success": false,
     "message": "jawaban kosong atau terlalu pendek untuk dijelaskan",
-    "code": "CONTENT_EMPTY"
+    "error": "CONTENT_EMPTY"
   }
   ```

@@ -1,0 +1,11 @@
+name: Local
+variables:
+  - name: BaseUrl
+    value: http://localhost:8080
+    description: Alamat backend lokal. Jangan tambahkan /api/v1 — setiap request sudah menambahkannya sendiri.
+  - name: adminToken
+    value: TEMPEL_TOKEN_ADMIN
+    description: "Tempel data.token dari koleksi LearnTrace API / 0. Mulai di Sini / 3. Login Admin. Tanpa kata Bearer."
+  - name: guruToken
+    value: TEMPEL_TOKEN_GURU
+    description: "Tempel data.token dari koleksi LearnTrace API / 0. Mulai di Sini / 4. Login Guru. Tanpa kata Bearer."

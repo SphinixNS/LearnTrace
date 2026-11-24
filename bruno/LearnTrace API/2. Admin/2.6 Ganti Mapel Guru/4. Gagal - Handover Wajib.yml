@@ -46,7 +46,6 @@ docs: |-
   {
     "success": false,
     "message": "kelas yang sudah punya tugas harus diserahterimakan ke guru pengganti",
-    "data": null,
     "error": "SUBJECT_CHANGE_HANDOVER_REQUIRED"
   }
   ```

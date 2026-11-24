@@ -5,3 +5,12 @@ info:
 
 request:
   auth: inherit
+
+docs: |-
+  # 6. CRUD Kelas (contoh ringkas)
+
+  Dua contoh request admin untuk mengelola keanggotaan kelas. Keduanya
+  memakai `{{adminToken}}` dari environment **Local**.
+
+  Dokumentasi lengkap (termasuk buat/ubah/hapus kelas dan impor CSV) ada di
+  koleksi **LearnTrace API**, folder `2. Admin / 2.3 Kelas`.

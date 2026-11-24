@@ -48,7 +48,6 @@ docs: |-
   {
     "success": false,
     "message": "satu kelas hanya boleh muncul sekali di handovers",
-    "data": null,
     "error": "VALIDATION_ERROR"
   }
   ```

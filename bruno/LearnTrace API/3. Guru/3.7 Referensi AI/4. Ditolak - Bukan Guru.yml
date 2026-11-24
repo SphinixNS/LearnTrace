@@ -8,7 +8,7 @@ http:
   url: "{{BaseUrl}}/api/v1/teacher/assignments/1/ai-references"
   headers:
     - name: Authorization
-      value: Bearer {{siswaToken}}
+      value: Bearer {{adminToken}}
   auth: inherit
 
 settings:
@@ -19,11 +19,13 @@ settings:
   forwardAuthorizationHeader: false
 
 docs: |-
-  **Tujuan:** membuktikan route referensi AI hanya untuk guru. Token siswa
-  (atau admin) dibalas `403 FORBIDDEN` sebelum menyentuh service — referensi
-  jawaban tidak pernah bocor ke siswa.
+  **Tujuan:** membuktikan route referensi AI hanya untuk guru. Token admin
+  (valid, tetapi salah peran) dibalas `403 FORBIDDEN` sebelum menyentuh service
+  — referensi jawaban tidak pernah bocor ke peran lain.
 
-  **Token:** `{{siswaToken}}` dari `0. Mulai di Sini / 3. Login Siswa`.
+  **Token:** `{{adminToken}}` dari `0. Mulai di Sini / 3. Login Admin`.
+  Gunakan token yang valid: token placeholder akan ditolak di `401 INVALID_TOKEN`
+  lebih awal, sehingga tidak membuktikan penolakan peran.
 
   **Hasil yang diharapkan — 403 Forbidden:**
 
@@ -31,6 +33,6 @@ docs: |-
   {
     "success": false,
     "message": "Akses ditolak",
-    "code": "FORBIDDEN"
+    "error": "FORBIDDEN"
   }
   ```

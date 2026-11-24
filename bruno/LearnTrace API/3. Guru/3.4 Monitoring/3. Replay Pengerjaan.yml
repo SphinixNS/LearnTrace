@@ -1,0 +1,82 @@
+info:
+  name: 3. Replay Pengerjaan
+  type: http
+  seq: 3
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/submissions/1/replay"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memutar kembali urutan event mengetik jawaban siswa.
+
+  **Token:** `{{guruToken}}`. Ganti angka `1` dengan `submission_id` dari
+  `1. Daftar Pengerjaan Tugas.yml`.
+
+  **Query opsional (tambahkan di akhir URL):**
+
+  | Parameter | Arti |
+  |---|---|
+  | `answer_id` | hanya replay satu jawaban |
+  | `after_seq` | lanjutkan setelah `seq` terakhir dari halaman sebelumnya |
+  | `limit` | jumlah event per halaman (default 5000, maksimal 10000) |
+
+  Contoh: `.../replay?answer_id=10&limit=1000`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Data replay pengerjaan berhasil diambil",
+    "data": {
+      "submission_id": 1,
+      "answers": [
+        { "answer_id": 10, "question_id": 101, "type": "essay" }
+      ],
+      "events": [
+        {
+          "seq": 1,
+          "type": "session_start",
+          "answer_id": null,
+          "client_offset_ms": 0,
+          "payload": {},
+          "created_at": "2026-11-20T09:00:00Z"
+        }
+      ],
+      "has_more": false,
+      "replay_unavailable": false
+    }
+  }
+  ```
+
+  - `replay_unavailable: true` berarti seluruh soal pengerjaan ini bertipe
+    `short`, sehingga `answers` kosong dan replay tidak bisa diputar.
+  - Event diurutkan berdasarkan `seq`.
+  - Replay hanya tersedia untuk soal `essay`, `code`, dan `query`; soal `short`
+    tidak disertakan.
+  - Event sesi seperti `session_start` dan `submit` ikut saat tanpa filter
+    `answer_id` dan memiliki `answer_id: null`.
+  - Lanjutkan permintaan dengan `?after_seq=<seq terakhir>` selama `has_more`
+    bernilai `true`.
+
+  **Kalau gagal:**
+
+  | HTTP | `error` | Penyebab |
+  |---|---|---|
+  | 400 | `REPLAY_UNAVAILABLE` | Soal `short` tidak mendukung replay |
+  | 400 | `VALIDATION_ERROR` | Parameter tidak valid |
+  | 403 | `FORBIDDEN` | Pengerjaan bukan milik guru ini |
+  | 404 | `SUBMISSION_NOT_FOUND` | Pengerjaan tidak ada |
+  | 404 | `ANSWER_NOT_FOUND` | Jawaban tidak ada pada pengerjaan |

@@ -1,0 +1,41 @@
+info:
+  name: 3. Gagal - Soal Short
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1/questions/104/misconception-summary"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menunjukkan bahwa ringkasan miskonsepsi tidak tersedia untuk
+  soal `short`. Soal `short` dinilai benar/salah memakai kunci jawaban, jadi
+  tidak ada "pola salah berulang" yang bermakna untuk diringkas.
+
+  **Token:** `{{guruToken}}`. Ganti `104` dengan `questionId` soal bertipe
+  `short` pada tugas yang dimiliki guru (lihat
+  `3.3 Tugas / 4. Get Detail Tugas`). **Isi permintaan kosong.**
+
+  **Hasil yang diharapkan — 400 Bad Request:**
+
+  ```json
+  {
+    "success": false,
+    "message": "ringkasan miskonsepsi hanya tersedia untuk soal essay, code, dan query",
+    "error": "TYPE_NOT_SUPPORTED"
+  }
+  ```
+
+  Pemeriksaan tipe terjadi sebelum jumlah jawaban dihitung, jadi hasilnya tetap
+  `TYPE_NOT_SUPPORTED` walaupun jawaban soal itu lebih dari 5.

@@ -1,0 +1,41 @@
+info:
+  name: 4. Ditolak - Bukan Guru
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1/questions/101/misconception-summary"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** membuktikan route ini hanya untuk guru. Token admin (valid,
+  tetapi salah peran) ditolak `403 FORBIDDEN` sebelum service dipanggil.
+
+  **Token:** `{{adminToken}}` dari `0. Mulai di Sini / 3. Login Admin`.
+  Gunakan token yang valid — token placeholder akan berhenti di
+  `401 INVALID_TOKEN` lebih awal, sehingga tidak membuktikan penolakan peran.
+
+  **Hasil yang diharapkan — 403 Forbidden:**
+
+  ```json
+  {
+    "success": false,
+    "message": "Akses ditolak: Anda tidak memiliki izin untuk mengakses rute ini",
+    "error": "FORBIDDEN"
+  }
+  ```
+
+  Token guru yang valid tetapi bukan pemilik tugas juga mendapat
+  `403 FORBIDDEN`, tetapi lewat pengecekan service dengan pesan
+  "tugas bukan milik anda".

@@ -37,7 +37,6 @@ docs: |-
   {
     "success": false,
     "message": "nama kelas sudah dipakai",
-    "data": null,
     "error": "CLASS_NAME_ALREADY_USED"
   }
   ```

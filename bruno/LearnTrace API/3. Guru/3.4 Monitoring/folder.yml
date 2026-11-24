@@ -102,8 +102,9 @@ docs: |-
   ## Ekspor nilai CSV (BE-18)
 
   - `GET .../assignments/:id/export.csv` mengembalikan berkas CSV (bukan JSON)
-    dengan header `No,Nama Siswa,Email,Status,Nilai,Feedback Umum,Waktu
-    Submit,Indikator` dan diawali UTF-8 BOM agar terbaca di Excel.
+    dengan header
+    `No,Nama Siswa,Email,Status,Nilai,Feedback Umum,Waktu Submit,Indikator`
+    dan diawali UTF-8 BOM agar terbaca di Excel.
   - Hanya pengerjaan berstatus `submitted` atau `graded` yang ikut; kolom
     `Nilai` kosong selama belum dinilai (bukan 0), dan `Indikator` berisi level
     proses (`rendah`/`sedang`/`tinggi`) yang dihitung dari `ActivityEvent`.

@@ -33,7 +33,7 @@ docs: |-
   {
     "success": false,
     "message": "Penyedia AI tidak menjawab dalam batas waktu. Coba lagi.",
-    "code": "AI_TIMEOUT"
+    "error": "AI_TIMEOUT"
   }
   ```
 

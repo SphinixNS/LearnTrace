@@ -29,7 +29,6 @@ docs: |-
   {
     "success": false,
     "message": "Akses ditolak: token autentikasi tidak valid",
-    "data": null,
     "error": "INVALID_TOKEN"
   }
   ```

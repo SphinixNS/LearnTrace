@@ -29,7 +29,6 @@ docs: |-
   {
     "success": false,
     "message": "Akses ditolak: Anda tidak memiliki izin untuk mengakses rute ini",
-    "data": null,
     "error": "FORBIDDEN"
   }
   ```
@@ -44,4 +43,6 @@ docs: |-
 
   Semua `/admin/...` memakai pemeriksaan peran yang sama. Mengganti URL ke endpoint admin lain menghasilkan `403` yang identik, jadi satu contoh ini cukup untuk mewakili seluruh folder **2. Admin**.
 
-  **Kalau ingin menguji dengan siswa:** ganti header menjadi `Bearer {{siswaToken}}`; hasilnya tetap `403 FORBIDDEN`.
+  **Kalau ingin menguji dengan siswa:** isi `siswaToken` dengan token asli,
+  lalu ganti header menjadi `Bearer {{siswaToken}}`; hasilnya tetap
+  `403 FORBIDDEN`. Token placeholder menghasilkan `401 INVALID_TOKEN`.

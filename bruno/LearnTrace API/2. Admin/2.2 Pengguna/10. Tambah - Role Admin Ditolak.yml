@@ -38,7 +38,6 @@ docs: |-
   {
     "success": false,
     "message": "role hanya boleh teacher atau student",
-    "data": null,
     "error": "ROLE_NOT_ALLOWED"
   }
   ```

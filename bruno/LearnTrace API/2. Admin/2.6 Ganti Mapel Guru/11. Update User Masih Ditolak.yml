@@ -39,7 +39,6 @@ docs: |-
   {
     "success": false,
     "message": "guru masih mengajar kelas dengan mapel lama; gunakan alur ganti mapel (GET/POST /api/v1/admin/users/:id/subject-change)",
-    "data": null,
     "error": "TEACHER_SUBJECT_IN_USE"
   }
   ```

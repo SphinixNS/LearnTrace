@@ -39,7 +39,6 @@ docs: |-
   {
     "success": false,
     "message": "mata pelajaran sudah ditautkan ke kelas ini",
-    "data": null,
     "error": "CLASS_SUBJECT_ALREADY_EXISTS"
   }
   ```

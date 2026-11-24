@@ -33,8 +33,7 @@ docs: |-
   ```json
   {
     "success": true,
-    "message": "Tugas berhasil dihapus",
-    "data": null
+    "message": "Tugas berhasil dihapus"
   }
   ```
 

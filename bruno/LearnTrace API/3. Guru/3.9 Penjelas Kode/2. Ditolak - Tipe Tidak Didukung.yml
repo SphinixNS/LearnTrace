@@ -31,6 +31,6 @@ docs: |-
   {
     "success": false,
     "message": "penjelasan kode hanya tersedia untuk jawaban tipe code dan query",
-    "code": "TYPE_NOT_SUPPORTED"
+    "error": "TYPE_NOT_SUPPORTED"
   }
   ```

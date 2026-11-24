@@ -1,0 +1,50 @@
+info:
+  name: 7. Ekspor Nilai CSV
+  type: http
+  seq: 7
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/assignments/1/export.csv"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** mengunduh nilai tugas sebagai berkas CSV siap dibuka di Excel.
+
+  **Token:** `{{guruToken}}`. Ganti angka `1` dengan `assignment_id` milik
+  guru (lihat `3.3 Tugas / 1. List Tugas`).
+
+  **Cara pakai:** responsnya **berkas CSV, bukan JSON**. Di Bruno pilih *Save
+  response to file* untuk mengunduhnya. Nama berkas dari server:
+  `nilai-tugas-<id>.csv`.
+
+  Berkas diawali **UTF-8 BOM** supaya Excel membacanya sebagai UTF-8. Header
+  tetap: `No,Nama Siswa,Email,Status,Nilai,Feedback Umum,Waktu Submit,Indikator`.
+
+  **Aturan isi:**
+
+  - Hanya siswa berstatus `submitted` atau `graded` yang muncul; siswa yang
+    belum mulai atau masih mengerjakan tidak ikut.
+  - Status ditulis `Sudah Submit` / `Sudah Dinilai`.
+  - Kolom `Nilai` kosong selama belum dinilai (bukan angka `0`).
+  - `Waktu Submit` berformat `YYYY-MM-DD HH:mm:ss`.
+  - `Indikator` berisi level proses: `rendah` / `sedang` / `tinggi`.
+  - Sel teks yang diawali `=`, `+`, `-`, atau `@` diberi awalan `'` agar tidak
+    dijalankan sebagai rumus di Excel.
+
+  **Kalau gagal:**
+
+  | HTTP | `error` | Penyebab |
+  |---|---|---|
+  | 403 | `FORBIDDEN` | Tugas bukan milik guru ini (termasuk admin dan siswa) |
+  | 404 | `ASSIGNMENT_NOT_FOUND` | Tugas tidak ada |

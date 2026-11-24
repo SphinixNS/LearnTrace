@@ -1,0 +1,69 @@
+info:
+  name: 6. Nilai Otomatis Jawaban Singkat
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{BaseUrl}}/api/v1/teacher/submissions/1/auto-grade"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** menilai otomatis jawaban soal `short` memakai kunci jawaban.
+  **Isi permintaan kosong.**
+
+  **Token:** `{{guruToken}}`. Ganti angka `1` dengan `submission_id` dari
+  `1. Daftar Pengerjaan Tugas.yml`.
+
+  **Cara kerja:**
+
+  - Hanya soal `short` yang memiliki `answer_key` yang dinilai.
+  - Jawaban dinormalisasi (huruf kecil, spasi dirapikan), lalu dicocokkan
+    dengan `answer_key` atau salah satu `alt_keywords`.
+  - Jawaban cocok mendapat nilai penuh sesuai bobot; jawaban lain mendapat `0`.
+  - Soal `short` tanpa `answer_key` dilewati tanpa dinilai.
+  - Nilai yang sudah ditimpa guru **tidak diganti**.
+  - Status tetap `submitted` sampai guru menyimpan penilaian manual lewat
+    `5. Simpan Penilaian.yml`. Endpoint ini tidak berlaku untuk pengerjaan
+    yang sudah `graded`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Penilaian otomatis berhasil dijalankan",
+    "data": {
+      "updated_count": 1,
+      "answers": [
+        {
+          "answer_id": 3,
+          "score": 15,
+          "feedback": null,
+          "auto_graded": true
+        }
+      ]
+    }
+  }
+  ```
+
+  `answers[]` hanya memuat jawaban yang berubah.
+
+  **Kalau gagal:**
+
+  | HTTP | `error` | Penyebab |
+  |---|---|---|
+  | 403 | `FORBIDDEN` | Pengerjaan bukan milik guru ini |
+  | 404 | `SUBMISSION_NOT_FOUND` | Pengerjaan tidak ada |
+  | 409 | `SUBMISSION_NOT_SUBMITTED` | Pengerjaan belum dikumpulkan |
+  | 409 | `SUBMISSION_ALREADY_GRADED` | Pengerjaan sudah dinilai, pakai penilaian manual |

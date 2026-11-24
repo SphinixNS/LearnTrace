@@ -39,7 +39,6 @@ docs: |-
   {
     "success": false,
     "message": "mapel baru sama dengan mapel guru saat ini",
-    "data": null,
     "error": "SUBJECT_UNCHANGED"
   }
   ```

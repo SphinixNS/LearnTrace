@@ -1,0 +1,33 @@
+opencollection: 1.0.0
+
+info:
+  name: LearnTrace API (Sederhana)
+
+docs:
+  content: |-
+    # LearnTrace API (Sederhana)
+
+    Koleksi **ringkas** berisi contoh request untuk beberapa endpoint yang
+    sudah ada. Ini bukan dokumentasi lengkap.
+
+    **Gunakan koleksi `LearnTrace API` sebagai acuan utama** — di sana semua
+    endpoint, parameter, dan kondisi gagal dijelaskan lengkap.
+
+    ## Cara pakai
+
+    1. Pilih environment **Local** (BaseUrl + token admin/guru).
+    2. Login lewat koleksi utama `0. Mulai di Sini / 3. Login Admin` atau
+       `4. Login Guru`, lalu salin `data.token`.
+    3. Tempel ke variabel `adminToken` / `guruToken` di environment **Local**.
+    4. Jalankan request di koleksi ini.
+
+    Token awalnya berisi `TEMPEL_TOKEN_...`. Sebelum ditempel, request akan
+    menjawab `401 INVALID_TOKEN`. Token berlaku 24 jam.
+  type: text/markdown
+bundled: false
+
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git

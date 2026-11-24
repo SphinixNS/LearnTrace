@@ -31,7 +31,6 @@ docs: |-
   {
     "success": false,
     "message": "Kelas tidak ditemukan",
-    "data": null,
     "error": "CLASS_NOT_FOUND"
   }
   ```

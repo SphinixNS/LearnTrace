@@ -44,7 +44,6 @@ docs: |-
   {
     "success": false,
     "message": "guru pengganti harus aktif, bukan guru saat ini, dan memegang mapel lama",
-    "data": null,
     "error": "REPLACEMENT_TEACHER_INVALID"
   }
   ```

@@ -26,7 +26,6 @@ docs: |-
   {
     "success": false,
     "message": "Rute tidak ditemukan",
-    "data": null,
     "error": "ROUTE_NOT_FOUND"
   }
   ```

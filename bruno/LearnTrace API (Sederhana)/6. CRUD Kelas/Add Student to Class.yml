@@ -6,6 +6,9 @@ info:
 http:
   method: POST
   url: "{{BaseUrl}}/api/v1/admin/classes/1/students"
+  headers:
+    - name: Authorization
+      value: Bearer {{adminToken}}
   body:
     type: json
     data: |-
@@ -13,9 +16,7 @@ http:
         "student_id": 1,
         "move": false
       }
-  auth:
-    type: bearer
-    token: "{{token}}"
+  auth: inherit
 
 settings:
   encodeUrl: true
@@ -23,3 +24,30 @@ settings:
   followRedirects: true
   maxRedirects: 5
   forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** memasukkan seorang siswa ke dalam sebuah kelas (kasus admin).
+
+  Versi lengkap dengan semua kondisi gagal ada di koleksi **LearnTrace API**,
+  folder `2. Admin / 2.3 Kelas / 9. Tambah Siswa ke Kelas.yml`.
+
+  **Token:** `{{adminToken}}` (login admin di koleksi utama).
+
+  - Ganti angka `1` pada URL dengan ID kelas.
+  - `student_id` adalah **ID profil Student**, bukan ID User. Cari lewat
+    `2.2 Daftar Pengguna.yml` pada koleksi utama, kolom `student_id`.
+  - `move: true` memindahkan siswa dari kelas lama; `move: false` menolak bila
+    siswa sudah punya kelas.
+
+  **Hasil yang diharapkan — 200 OK:**
+  ```json
+  {
+    "success": true,
+    "message": "Siswa berhasil dimasukkan ke kelas",
+    "data": { "class_id": 1, "student_id": 1 }
+  }
+  ```
+
+  **Kalau gagal:** `400 VALIDATION_ERROR`, `404 STUDENT_NOT_FOUND` /
+  `CLASS_NOT_FOUND`, `409 STUDENT_ALREADY_IN_THIS_CLASS` /
+  `STUDENT_ALREADY_HAS_CLASS`.

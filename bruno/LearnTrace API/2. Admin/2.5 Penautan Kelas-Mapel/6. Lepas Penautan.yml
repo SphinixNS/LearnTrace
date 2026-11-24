@@ -32,8 +32,7 @@ docs: |-
   ```json
   {
     "success": true,
-    "message": "Penautan mata pelajaran ke kelas berhasil dihapus",
-    "data": null
+    "message": "Penautan mata pelajaran ke kelas berhasil dihapus"
   }
   ```
 

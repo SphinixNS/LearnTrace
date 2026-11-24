@@ -17,9 +17,13 @@ docs: |-
 
   ## Urutan Pemakaian
 
-  1. Jalankan `2.2 Login Guru` di folder **2. Login (tanpa token)**, lalu salin `data.token`.
-  2. Buka request di folder ini, ganti `TEMPEL_TOKEN_DISINI` dengan token guru.
-  3. Klik **Send**.
+  1. Di koleksi **LearnTrace API**, jalankan `0. Mulai di Sini / 4. Login Guru`,
+     lalu salin `data.token`.
+  2. Tempel token tersebut ke variabel `guruToken` di environment **Local**.
+  3. Klik **Send** pada request di folder ini.
+
+  > Koleksi ini hanya contoh ringkas. Dokumentasi lengkapnya ada di koleksi
+  > **LearnTrace API**, folder `3. Guru / 3.1 Dashboard` dan `3.2 Kelas`.
 
   ---
 

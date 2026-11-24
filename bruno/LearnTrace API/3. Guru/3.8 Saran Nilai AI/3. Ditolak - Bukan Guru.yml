@@ -8,7 +8,7 @@ http:
   url: "{{BaseUrl}}/api/v1/teacher/submissions/1/ai-suggestion"
   headers:
     - name: Authorization
-      value: Bearer {{siswaToken}}
+      value: Bearer {{adminToken}}
   auth: inherit
 
 settings:
@@ -19,10 +19,12 @@ settings:
   forwardAuthorizationHeader: false
 
 docs: |-
-  **Tujuan:** membuktikan route saran nilai hanya untuk guru. Token siswa
-  (atau admin) dibalas `403 FORBIDDEN` sebelum menyentuh service.
+  **Tujuan:** membuktikan route saran nilai hanya untuk guru. Token admin
+  (valid, tetapi salah peran) dibalas `403 FORBIDDEN` sebelum menyentuh service.
 
-  **Token:** `{{siswaToken}}` dari `0. Mulai di Sini / 3. Login Siswa`.
+  **Token:** `{{adminToken}}` dari `0. Mulai di Sini / 3. Login Admin`.
+  Gunakan token yang valid: token placeholder akan ditolak di `401 INVALID_TOKEN`
+  lebih awal, sehingga tidak membuktikan penolakan peran.
 
   **Hasil yang diharapkan — 403 Forbidden:**
 
@@ -30,6 +32,6 @@ docs: |-
   {
     "success": false,
     "message": "Akses ditolak",
-    "code": "FORBIDDEN"
+    "error": "FORBIDDEN"
   }
   ```

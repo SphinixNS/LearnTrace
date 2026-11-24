@@ -40,7 +40,6 @@ docs: |-
   {
     "success": false,
     "message": "kelas tanpa tugas akan dilepas; kirim confirm_detach=true untuk melanjutkan",
-    "data": null,
     "error": "SUBJECT_CHANGE_CONFIRMATION_REQUIRED"
   }
   ```

@@ -38,7 +38,6 @@ docs: |-
   {
     "success": false,
     "message": "siswa wajib memiliki kelas",
-    "data": null,
     "error": "CLASS_REQUIRED"
   }
   ```

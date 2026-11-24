@@ -1,0 +1,68 @@
+info:
+  name: 4. Linimasa Pengerjaan
+  type: http
+  seq: 4
+
+http:
+  method: GET
+  url: "{{BaseUrl}}/api/v1/teacher/submissions/1/timeline"
+  headers:
+    - name: Authorization
+      value: Bearer {{guruToken}}
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+
+docs: |-
+  **Tujuan:** melihat rangkuman kejadian penting selama siswa mengerjakan
+  tugas — mulai mengerjakan, pindah soal, keluar/kembali ke tab, dan pengumpulan.
+
+  **Token:** `{{guruToken}}`. Ganti angka `1` dengan `submission_id` dari
+  `1. Daftar Pengerjaan Tugas.yml`.
+
+  **Hasil yang diharapkan — 200 OK:**
+
+  ```json
+  {
+    "success": true,
+    "message": "Linimasa pengerjaan berhasil diambil",
+    "data": {
+      "items": [
+        {
+          "at": "2026-11-20T09:00:00Z",
+          "type": "session_start",
+          "label": "Mulai mengerjakan",
+          "duration_ms": 0,
+          "answer_id": null
+        },
+        {
+          "at": "2026-11-20T09:12:30Z",
+          "type": "tab_hidden",
+          "label": "Keluar dari tab",
+          "duration_ms": 18000,
+          "answer_id": null
+        }
+      ]
+    }
+  }
+  ```
+
+  - `at` dihitung dari `started_at + client_offset_ms`, bukan waktu server
+    menerima event. Event yang dikirim dalam satu batch tidak tampak terjadi
+    bersamaan.
+  - `duration_ms` untuk keluar tab dihitung dari pasangan `tab_hidden` dan
+    `tab_visible`. Event tanpa pasangan, serta pasangan `blur`/`focus`,
+    bernilai `0`.
+  - `label` ditulis dalam bahasa Indonesia yang netral.
+
+  **Kalau gagal:**
+
+  | HTTP | `error` | Penyebab |
+  |---|---|---|
+  | 403 | `FORBIDDEN` | Pengerjaan bukan milik guru ini |
+  | 404 | `SUBMISSION_NOT_FOUND` | Pengerjaan tidak ada |

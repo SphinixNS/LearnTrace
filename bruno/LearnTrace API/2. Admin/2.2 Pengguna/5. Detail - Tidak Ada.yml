@@ -29,7 +29,6 @@ docs: |-
   {
     "success": false,
     "message": "Pengguna tidak ditemukan",
-    "data": null,
     "error": "USER_NOT_FOUND"
   }
   ```

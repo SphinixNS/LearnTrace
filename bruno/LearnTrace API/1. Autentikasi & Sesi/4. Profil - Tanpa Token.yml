@@ -26,7 +26,6 @@ docs: |-
   {
     "success": false,
     "message": "Akses ditolak: token autentikasi tidak ditemukan",
-    "data": null,
     "error": "MISSING_TOKEN"
   }
   ```

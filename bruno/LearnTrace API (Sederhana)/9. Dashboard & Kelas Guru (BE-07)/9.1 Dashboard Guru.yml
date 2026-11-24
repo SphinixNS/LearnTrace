@@ -5,10 +5,10 @@ info:
 
 http:
   method: GET
-  url: http://localhost:8080/api/v1/teacher/dashboard
+  url: "{{BaseUrl}}/api/v1/teacher/dashboard"
   headers:
     - name: Authorization
-      value: Bearer TEMPEL_TOKEN_DISINI
+      value: Bearer {{guruToken}}
   auth: inherit
 
 settings:
@@ -21,7 +21,9 @@ settings:
 docs: |-
   **Tujuan:** mengambil angka ringkas untuk dashboard guru.
 
-  **Cara pakai:** jalankan `2.2 Login Guru`, salin `data.token`, ganti `TEMPEL_TOKEN_DISINI`, lalu **Send**.
+  **Cara pakai:** jalankan `0. Mulai di Sini / 4. Login Guru` di koleksi
+  **LearnTrace API**, salin `data.token`, tempel ke variabel `guruToken` pada
+  environment **Local**, lalu **Send**.
 
   **Hasil yang diharapkan — 200 OK:**
 

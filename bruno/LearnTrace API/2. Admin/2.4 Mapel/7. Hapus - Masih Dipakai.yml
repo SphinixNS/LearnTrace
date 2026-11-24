@@ -31,7 +31,6 @@ docs: |-
   {
     "success": false,
     "message": "mata pelajaran masih digunakan oleh guru atau kelas",
-    "data": null,
     "error": "SUBJECT_IN_USE"
   }
   ```

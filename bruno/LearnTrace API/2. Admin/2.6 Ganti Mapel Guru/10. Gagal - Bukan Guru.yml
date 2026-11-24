@@ -31,7 +31,6 @@ docs: |-
   {
     "success": false,
     "message": "guru tidak ditemukan",
-    "data": null,
     "error": "TEACHER_NOT_FOUND"
   }
   ```

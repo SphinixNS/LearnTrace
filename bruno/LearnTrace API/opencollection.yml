@@ -28,12 +28,12 @@ docs:
     | **0. Mulai di Sini** | Cek server, login tiga peran, contoh login gagal, uji 404. |
     | **1. Autentikasi & Sesi** | `GET /auth/me` untuk tiap peran, ganti password beserta semua kegagalannya, token lama yang ditolak. |
     | **2. Admin** | Semua endpoint `/admin/...`, dikelompokkan per fitur: Dashboard, Pengguna, Kelas, Mapel, Penautan Kelas-Mapel, Ganti Mapel Guru, Pengaturan Sistem, dan Log Audit (termasuk impor CSV akun/keanggotaan). |
-    | **3. Guru** | Endpoint guru: dashboard, kelas, tugas (BE-07..BE-09), monitoring pengerjaan (BE-15..BE-18), kemiripan antar siswa (BE-22), ringkasan proses (BE-23), referensi AI per soal (BE-24), saran nilai AI (BE-25), dan penjelas kode (BE-26). |
+    | **3. Guru** | Endpoint guru: dashboard, kelas, tugas (BE-07..BE-09), monitoring pengerjaan (BE-15..BE-18), kemiripan antar siswa (BE-22), ringkasan proses (BE-23), referensi AI per soal (BE-24), saran nilai AI (BE-25), penjelas kode (BE-26), dan ringkasan miskonsepsi per soal (BE-27). |
     | **4. Siswa** | Endpoint siswa: tugas, mulai mengerjakan, workspace & autosave, catatan aktivitas, dan hasil (BE-10..BE-14). |
 
     Kondisi gagal tidak lagi diletakkan di folder terpisah. Setiap kondisi berada di **folder fitur yang bersangkutan** — misalnya penolakan input pengguna ada di `2. Admin/2.2 Pengguna`, penolakan akses admin ada di `2. Admin/2.1 Dashboard`.
 
-    ## Cara menjalankan (sekali saja)
+    ## Cara menyiapkan environment
 
     1. Nyalakan MySQL, lalu dari folder `backend`:
 
@@ -48,7 +48,9 @@ docs:
     5. Buka **Environment → Local**, tempel token tadi ke variabel `adminToken`.
     6. Ulangi untuk `0.4 Login Guru` → `guruToken` dan `0.5 Login Siswa` → `siswaToken`.
 
-    Setelah langkah ini, **semua request langsung bisa dijalankan** tanpa mengedit file apa pun. Kalau token kedaluwarsa (berlaku 24 jam) atau sesi dicabut, login ulang lalu perbarui nilainya di environment.
+    Setelah ketiga token ditempel, request bisa dijalankan sesuai perannya. Token berlaku 24 jam dan dicabut saat password pemiliknya diubah. Kalau muncul `401 TOKEN_EXPIRED` atau `SESSION_REVOKED`, login ulang lalu perbarui environment.
+
+    > **Request penolakan peran** (`Ditolak - Bukan Guru/Admin`) sengaja memakai token yang **valid tetapi salah peran**: pakai `adminToken` untuk route guru dan `guruToken` untuk route admin. Jangan pakai token placeholder — permintaan akan berhenti di `401 INVALID_TOKEN` sebelum pengecekan peran, jadi tidak membuktikan `403 FORBIDDEN`.
 
     ## Variabel environment
 
@@ -59,7 +61,7 @@ docs:
     | `guruToken` | header `Authorization` request guru | token dari `0.4 Login Guru` |
     | `siswaToken` | header `Authorization` request siswa | token dari `0.5 Login Siswa` |
 
-    Nilai awal token sengaja diisi teks `TEMPEL_TOKEN_...` agar permintaan yang belum disiapkan menjawab `401 INVALID_TOKEN`, bukan diam-diam memakai akun lain.
+    Ketiga token awalnya berisi teks `TEMPEL_TOKEN_...` (bukan JWT asli). Request yang memakainya akan menjawab `401 INVALID_TOKEN` sampai Anda login dan menempel token asli. Ini disengaja supaya tidak ada request yang diam-diam memakai akun lain.
 
     ## Akun demo dari seeder
 
@@ -89,18 +91,27 @@ docs:
 
     ## Bentuk respons
 
-    Semua respons memakai bentuk yang sama:
+    Semua respons memakai envelope yang sama. Field yang kosong **tidak dikirim** (`omitempty`), jadi bentuk suksesnya:
 
     ```json
     {
       "success": true,
       "message": "pesan untuk manusia",
-      "data": {},
-      "error": null
+      "data": {}
     }
     ```
 
-    Saat gagal, `success` bernilai `false`, `data` bernilai `null`, dan `error` berisi kode mesin (misalnya `VALIDATION_ERROR`). Kode HTTP mengikuti arti kesalahan: `400` isian salah, `401` belum/tidak terautentikasi, `403` peran tidak diizinkan atau akun nonaktif, `404` data tidak ada, `409` bentrok dengan data lain.
+    Bentuk gagalnya:
+
+    ```json
+    {
+      "success": false,
+      "message": "pesan kesalahan",
+      "error": "VALIDATION_ERROR"
+    }
+    ```
+
+    Ringkasnya: **`data` tidak ada saat gagal**, **`error` tidak ada saat sukses**, dan kode kesalahan memakai field **`error`** (bukan `code`). Kode HTTP mengikuti arti kesalahan: `400` isian salah, `401` belum/tidak terautentikasi, `403` peran tidak diizinkan atau akun nonaktif, `404` data tidak ada, `409` bentrok dengan data lain, `502` gangguan penyedia AI.
 
     ## Kode kesalahan yang berlaku di semua request ber-token
 
@@ -117,7 +128,7 @@ docs:
 
     ## Ketersediaan route
 
-    Sampai BE-25 (P2), route yang tersedia meliputi seluruh route P1: replay & linimasa pengerjaan (BE-16), penilaian dan penilaian otomatis (BE-17), ekspor CSV (BE-18), pengaturan sistem (BE-19), log audit (BE-20), impor CSV akun dan keanggotaan (BE-21), kemiripan antar siswa (BE-22), ringkasan proses (BE-23), referensi jawaban AI (BE-24), serta saran nilai dan feedback AI (BE-25).
+    Sampai BE-27 (P2), seluruh route P1 dan P2 sudah tersedia: replay & linimasa pengerjaan (BE-16), penilaian dan penilaian otomatis (BE-17), ekspor CSV (BE-18), pengaturan sistem (BE-19), log audit (BE-20), impor CSV akun dan keanggotaan (BE-21), kemiripan antar siswa (BE-22), ringkasan proses (BE-23), referensi jawaban AI (BE-24), saran nilai dan feedback AI (BE-25), penjelas kode AI (BE-26), dan ringkasan miskonsepsi per soal (BE-27).
   type: text/markdown
 bundled: false
 

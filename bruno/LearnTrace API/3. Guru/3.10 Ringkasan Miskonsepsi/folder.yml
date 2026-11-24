@@ -1,0 +1,47 @@
+info:
+  name: 3.10 Ringkasan Miskonsepsi
+  type: folder
+  seq: 10
+
+request:
+  auth: inherit
+
+docs: |-
+  # 3.10 Ringkasan Miskonsepsi (BE-27)
+
+  Endpoint untuk guru meminta AI merangkum **pola salah yang berulang** pada
+  jawaban siswa untuk satu soal. Dipakai di halaman Detail Tugas guru.
+
+  | No | Method | Alamat | Kegunaan |
+  |---|---|---|---|
+  | 1 | POST | `/api/v1/teacher/assignments/:id/questions/:questionId/misconception-summary` | buat ringkasan miskonsepsi satu soal |
+
+  ## Cara kerja
+
+  1. Isi permintaan **kosong** — backend yang menyusun payload ke AI.
+  2. Hanya soal bertipe `essay`, `code`, dan `query` yang dilayani. Soal `short`
+     ditolak `TYPE_NOT_SUPPORTED` karena penilaiannya benar/salah baku.
+  3. Minimal **5 jawaban** berstatus `submitted`/`graded` dibutuhkan. Di bawah
+     itu ditolak `TOO_FEW_ANSWERS` supaya AI tidak mengira pola dari 1–2 jawaban.
+  4. Jawaban dikirim ke AI **tanpa nama, email, atau kelas siswa** (label
+     `Jawaban 1..N` diacak urutannya). Respons selalu membawa `anonymized: true`.
+  5. Maksimal 40 jawaban dibaca; tiap jawaban dipotong pada 4.000 karakter
+     dengan penanda potong bila terlalu panjang.
+  6. **Hasil tidak disimpan database.** Menekan tombol lagi memanggil AI lagi.
+  7. Timeout 60 detik. Gangguan AI dijawab `502` dengan kode `AI_*`, bukan `500`.
+
+  ## Token dan ID
+
+  - Token memakai `{{guruToken}}` dari `0. Mulai di Sini / 4. Login Guru`.
+  - `assignment_id` didapat dari `3.3 Tugas / 1. List Tugas`.
+  - `questionId` didapat dari `3.3 Tugas / 4. Get Detail Tugas` — pilih soal
+    `essay`/`code`/`query`, bukan `short`.
+
+  ## Daftar request
+
+  | File | Kasus | Hasil |
+  |---|---|---|
+  | `1. Ringkasan Miskonsepsi.yml` | soal valid, jawaban cukup | 200 + ringkasan |
+  | `2. Gagal - Jawaban Kurang Dari Lima.yml` | baru 3 jawaban masuk | 409 `TOO_FEW_ANSWERS` |
+  | `3. Gagal - Soal Short.yml` | soal bertipe `short` | 400 `TYPE_NOT_SUPPORTED` |
+  | `4. Ditolak - Bukan Guru.yml` | token admin (salah peran) | 403 `FORBIDDEN` |

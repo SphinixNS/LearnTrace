@@ -41,7 +41,6 @@ docs: |-
   {
     "success": false,
     "message": "email sudah dipakai akun lain",
-    "data": null,
     "error": "EMAIL_ALREADY_USED"
   }
   ```
